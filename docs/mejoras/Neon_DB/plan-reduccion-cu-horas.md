@@ -78,7 +78,7 @@ Proyecto `dawn-salad-70652393` (SC-Sentinel, región `aws-us-east-2`):
 
 **Nivel de autorización:** N1 (código) + N3 (rebuild + restart del servicio Windows).
 
-**Estado:** ✅ implementado (commit pendiente de push).
+**Estado:** ✅ código en `main` desde `879c9a6` (2026-11-28). El efecto sobre el consumo requiere el rebuild y el restart del servicio (N3), que no están verificados aquí.
 
 ### B. AI cron cada 15 min (config externa) — APROBADO
 
@@ -108,7 +108,7 @@ Proyecto `dawn-salad-70652393` (SC-Sentinel, región `aws-us-east-2`):
 
 **Nivel de autorización:** N1 (código) + N2 (push a main despliega producción).
 
-**Estado:** ✅ implementado (commit pendiente de push).
+**Estado:** ✅ código en `main` desde `879c9a6` (2026-11-28); el push a `main` despliega producción (no se comprobó el bundle servido).
 
 ### D. Límite de consumo por proyecto (Neon API) — APROBADO
 
