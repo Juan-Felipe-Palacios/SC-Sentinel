@@ -118,6 +118,44 @@ export default function ThirdPartyNotices() {
       </section>
 
       <section className="mt-10 space-y-3">
+        <h2 className="font-display text-xl font-semibold tracking-tight text-sc-text">2 bis. Fuentes web</h2>
+        <p className="text-sm leading-relaxed text-sc-text-muted">
+          Space Grotesk e IBM Plex Mono se sirven desde el propio build (archivos <code>woff2</code> del proyecto),
+          no desde Google Fonts. Ambas usan SIL Open Font License 1.1 y se distribuyen sin modificar ni renombrar.
+        </p>
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm leading-relaxed text-sc-text-muted">
+            <thead>
+              <tr className="text-left text-[11px] uppercase tracking-[0.18em] text-sc-text-muted">
+                <th className="border-b sc-hairline pb-2 font-mono font-medium">Componente</th>
+                <th className="border-b sc-hairline pb-2 font-mono font-medium">Uso</th>
+                <th className="border-b sc-hairline pb-2 font-mono font-medium">Licencia / condición</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td className="border-b sc-hairline py-2 pr-4">Space Grotesk (variable 400–700, latin)</td>
+                <td className="border-b sc-hairline py-2 pr-4">Tipografía de interfaz</td>
+                <td className="border-b sc-hairline py-2">
+                  SIL OFL-1.1 — Copyright 2020 The Space Grotesk Project Authors
+                </td>
+              </tr>
+              <tr>
+                <td className="border-b sc-hairline py-2 pr-4">IBM Plex Mono (400 / 500, latin)</td>
+                <td className="border-b sc-hairline py-2 pr-4">Tipografía monoespaciada</td>
+                <td className="border-b sc-hairline py-2">
+                  SIL OFL-1.1 — Copyright © 2017 IBM Corp. (Reserved Font Name &quot;Plex&quot;)
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p className="text-sm leading-relaxed text-sc-text-muted">
+          El texto completo de ambas licencias está en <code>docs/legal/fonts/</code> del repositorio.
+        </p>
+      </section>
+
+      <section className="mt-10 space-y-3">
         <h2 className="font-display text-xl font-semibold tracking-tight text-sc-text">3. Software del entorno (no redistribuido)</h2>
         <ul className="list-disc space-y-1 pl-6 text-sm leading-relaxed text-sc-text-muted">
           <li><strong>Npcap (Windows)</strong> — driver de captura de paquetes. Lo instala el usuario; SC-Sentinel no lo redistribuye.</li>

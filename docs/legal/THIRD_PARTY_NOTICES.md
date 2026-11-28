@@ -16,6 +16,15 @@ Las adaptaciones y modificaciones de Strategic Connex son propiedad de Strategic
 |---|---|---|
 | MaxMind GeoLite2 (Country / ASN, .mmdb) | geolocalización de hosts (sc-geo) | GeoLite EULA (12-feb-2026): incorpora obligaciones de CC BY-SA 4.0, pero **no es** CC BY-SA 4.0 — ver `maxmind-notice.md` |
 
+## 2b. Fuentes web (se sirven al navegador)
+
+| Componente | Uso | Licencia / condición |
+|---|---|---|
+| Space Grotesk variable (wght 400–700, subset latin) | tipografía de interfaz (`--font-space-grotesk`) | SIL OFL-1.1 — Copyright 2020 The Space Grotesk Project Authors (https://github.com/floriankarsten/space-grotesk) |
+| IBM Plex Mono (400 / 500, subset latin) | tipografía monoespaciada (`--font-plex-mono`) | SIL OFL-1.1 — Copyright © 2017 IBM Corp. con Reserved Font Name «Plex» |
+
+Los `woff2` viven en `web/app/fonts/` y se sirven desde el propio build: no se consulta `fonts.googleapis.com` ni `fonts.gstatic.com` en build ni en runtime. Se redistribuyen sin modificar ni renombrar, y el aviso de copyright con el texto completo de la OFL-1.1 está en `docs/legal/fonts/OFL-SpaceGrotesk.txt` y `docs/legal/fonts/OFL-IBMPlexMono.txt`.
+
 ## 3. Software del entorno (no redistribuido)
 
 | Componente | Uso | Condición |

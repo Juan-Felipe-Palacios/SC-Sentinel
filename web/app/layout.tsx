@@ -2,19 +2,22 @@
 import "./globals.css";
 // Banderas SVG locales: los emoji de bandera no se ven como bandera en Windows.
 import "flag-icons/css/flag-icons.min.css";
-import { Space_Grotesk, IBM_Plex_Mono } from "next/font/google";
+import localFont from "next/font/local";
 import { Analytics } from "@vercel/analytics/next";
 
-const spaceGrotesk = Space_Grotesk({
-  subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
+// Fuentes locales (subset latin, los mismos archivos woff2 que servía Google):
+// el build ya no descarga de fonts.googleapis.com y no puede fallar por red.
+const spaceGrotesk = localFont({
+  src: [{ path: "./fonts/space-grotesk-latin-var.woff2", weight: "400 700", style: "normal" }],
   variable: "--font-space-grotesk",
   display: "swap",
 });
 
-const plexMono = IBM_Plex_Mono({
-  subsets: ["latin"],
-  weight: ["400", "500"],
+const plexMono = localFont({
+  src: [
+    { path: "./fonts/plex-mono-latin-400.woff2", weight: "400", style: "normal" },
+    { path: "./fonts/plex-mono-latin-500.woff2", weight: "500", style: "normal" },
+  ],
   variable: "--font-plex-mono",
   display: "swap",
 });
