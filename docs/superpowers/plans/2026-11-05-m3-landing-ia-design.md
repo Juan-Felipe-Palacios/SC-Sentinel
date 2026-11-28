@@ -203,7 +203,7 @@
 
 1. ~~**Entrega real de `/api/contact`**~~ — **cerrado (2026-11-04)**: el sitio ya no recolecta mensajes; el canal es el perfil de LinkedIn (ver §9.1).
 2. ~~**Migración `0001_ai-insights`**~~ — **cerrado (2026-11-14)**: verificada aplicada en producción (`scripts/__verify*`-style check contra `web/.env.production.local`: tabla `ai_insights` con columnas `input_tokens`, `output_tokens`, `cost_usd`, `latency_ms`, `status_code` = `VERIFICADO OK`).
-3. ~~**Cron externo de IA**~~ — **cerrado por vía alternativa**: en lugar de cron-job.org, el disparo corre en **GitHub Actions** (`.github/workflows/ai-cron.yml`, `*/15 * * * *`) contra `/api/ai/cron` con los secrets `AI_CRON_URL` y `CRON_SECRET` definidos en el repo.
+3. ~~**Cron externo de IA**~~ — **cerrado en cron-job.org**: el disparo corre en cron-job.org cada ~15 min contra `/api/ai/cron` con `x-cron-secret`. (El repositorio también contiene `.github/workflows/ai-cron.yml` con `*/15`, pero el disparador real es cron-job.org.)
 4. ~~**`OPENROUTER_API_KEY`/`AI_MODELS`**~~ — **obsoleto**: la capa IA evolucionó a **Gemini como proveedor primario con Groq de respaldo** (`AI_PROVIDER`, `GEMINI_API_KEY`, `GROQ_API_KEY` en `web/.env.local`); la cadena de fallback multi-proveedor del diseño original no se mantiene tal cual.
 5. ~~**Verificación visual del panel IA**~~ — **obsoleto (M3 cerrado)**: el panel IA quedó implementado como `AiInsightCard` en `/dashboard/overview` (commit de producto en `web/components/dashboard/`) y se usa desde el cierre de M3.
 6. ~~**Bug conocido del agente** (`confirm()` incondicional)~~ — **obsoleto**: el bug no existe en el código actual de `sc-gui`.
