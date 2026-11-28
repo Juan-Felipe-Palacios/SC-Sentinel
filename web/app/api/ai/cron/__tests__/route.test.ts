@@ -112,11 +112,27 @@ describe('/api/ai/cron', () => {
     await expect(response.json()).resolves.toEqual({
       error: 'internal_error',
       error_name: 'ECONNREFUSED',
+      code: 'db_unavailable',
     });
 
     const logged = String(errorSpy.mock.calls[0]?.[0] ?? '');
     expect(logged).toContain('"event":"ai_cron_failed"');
     expect(logged).toContain('"code":"db_unavailable"');
     expect(logged).toContain('fetch failed');
+  });
+
+  it('marca la cuota agotada de Neon para que el cron no la confunda con una caída', async () => {
+    // Neon responde 402 cuando se agota la cuota de CU-horas del plan Free; el
+    // disparador externo tolera solo ese estado (ver .github/workflows/ai-cron.yml).
+    const quotaError = Object.assign(new Error('exceeded compute time quota'), { status: 402 });
+    mockedBudget.mockRejectedValue(quotaError);
+
+    const response = await POST(cronRequest());
+
+    expect(response.status).toBe(503);
+    await expect(response.json()).resolves.toMatchObject({
+      error: 'internal_error',
+      code: 'db_quota',
+    });
   });
 });

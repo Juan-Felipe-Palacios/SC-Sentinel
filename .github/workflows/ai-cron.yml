@@ -5,6 +5,9 @@
 # Vercel Hobby no permite vercel.json crons sub-diarios, por eso el disparo vive aquí.
 # El objetivo (producción o preview) va en el secret AI_CRON_URL; el secreto
 # x-cron-secret va en CRON_SECRET. Ver https://docs.github.com/actions/workflows.
+# Un 503 con code=db_quota (cuota de CU-horas de Neon agotada) es un estado
+# operativo conocido y no un fallo del disparador: se reporta como warning. El
+# resto de las respuestas no 2xx sí fallan el job.
 name: ai-cron
 
 on:
@@ -27,7 +30,38 @@ jobs:
           AI_CRON_URL: ${{ secrets.AI_CRON_URL }}
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
         run: |
-          curl -fsS -X POST "$AI_CRON_URL/api/ai/cron" \
+          set -u
+          body=$(mktemp)
+          status=$(curl -sS -X POST "$AI_CRON_URL/api/ai/cron" \
             -H "x-cron-secret: $CRON_SECRET" \
             --max-time 90 \
-            -o /dev/null -w 'http_status=%{http_code}\n'
+            -o "$body" -w '%{http_code}') || {
+              echo "::error::No se pudo contactar $AI_CRON_URL (revisa AI_CRON_URL y la red del runner)"
+              exit 1
+            }
+          code=$(sed -n 's/.*"code":"\([a-z_]*\)".*/\1/p' "$body" | head -n 1)
+          echo "http_status=$status code=${code:-ninguno}"
+          case "$status" in
+            2??)
+              echo "::notice::Analisis IA disparado (HTTP $status)"
+              ;;
+            503)
+              if [ "$code" = 'db_quota' ]; then
+                # Neon suspende el compute al agotar la cuota de CU-horas del plan
+                # Free; la base vuelve al reiniciarse la cuota. Documentado en
+                # docs/mejoras/Neon_DB/plan-reduccion-cu-horas.md.
+                echo "::warning::Neon sin cuota (503 db_quota): el pipeline IA queda en pausa hasta el reinicio de la cuota"
+              else
+                echo "::error::Dependencia no disponible (HTTP 503, code=${code:-desconocido})"
+                exit 1
+              fi
+              ;;
+            401)
+              echo "::error::CRON_SECRET no coincide con el del despliegue (HTTP 401)"
+              exit 1
+              ;;
+            *)
+              echo "::error::Respuesta inesperada del endpoint (HTTP $status)"
+              exit 1
+              ;;
+          esac

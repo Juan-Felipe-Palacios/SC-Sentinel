@@ -98,11 +98,14 @@ export async function POST(request: NextRequest) {
     // Solo el código operativo: nada de SQL, parámetros, URLs ni payloads.
     // El nombre del error (errorCode) se incluye en la respuesta para diagnóstico;
     // el mensaje completo va solo a los logs de Vercel (includeMessage).
+    // `code` es el código clasificado (db_quota, db_unavailable, …): permite que
+    // el disparador externo distinga la cuota agotada de una caída real sin
+    // interpretar el mensaje.
     const code = classifyOperationalError(error);
     const name = errorCode(error);
     logServerError('ai_cron_failed', error, { code, includeMessage: true });
     return NextResponse.json(
-      { error: 'internal_error', error_name: name },
+      { error: 'internal_error', error_name: name, code },
       { status: isUnavailableCode(code) ? 503 : 500, headers: noStoreHeaders }
     );
   }
