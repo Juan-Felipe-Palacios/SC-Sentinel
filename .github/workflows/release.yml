@@ -77,6 +77,13 @@ jobs:
             exit 0
           }
           $flags = "--remap-path-prefix=$cargoHome=/cargo"
+          # Tambien la carpeta del checkout: `file!()` de los crates del propio
+          # workspace deja la ruta del runner (D:\a\... o /home/runner/work/...).
+          $workspace = $env:GITHUB_WORKSPACE
+          if ($workspace -and ($workspace -notmatch '\s')) {
+            $workspace = $workspace -replace '\\', '/'
+            $flags = "$flags --remap-path-prefix=$workspace=/build/sc-sentinel"
+          }
           if ($env:RUSTFLAGS) { $flags = "$env:RUSTFLAGS $flags" }
           "RUSTFLAGS=$flags" >> $env:GITHUB_ENV
           Write-Host "RUSTFLAGS=$flags"

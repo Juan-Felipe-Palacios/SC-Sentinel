@@ -53,6 +53,41 @@ function Write-TextNoBom {
 
 $repo = (Resolve-Path $RepoRoot).Path
 
+# Gate de higiene del binario: rustc incrusta en el ejecutable la ruta de los
+# fuentes de cada dependencia (`file!()`). Compilado en local, esa ruta es el
+# registro de cargo del usuario (C:\Users\<usuario>\.cargo\registry\...), asi
+# que el paquete publicado revelaria la maquina de build. Se compila con
+# --remap-path-prefix (release.yml ya lo hace) y este gate corta el empaquetado
+# si aun asi queda una ruta local. Las rutas de la std precompilada del
+# toolchain no dependen de este repo y no se pueden remapear aqui.
+function Assert-BinaryHygiene {
+  param([Parameter(Mandatory = $true)][string]$Path)
+
+  $cargoHome = if ($env:CARGO_HOME) { $env:CARGO_HOME } elseif ($env:USERPROFILE) { Join-Path $env:USERPROFILE '.cargo' } else { '' }
+  $cargoHomeWin = $cargoHome -replace '\\', '/'
+  $repoWin = $repo -replace '\\', '/'
+
+  $patterns = [ordered]@{
+    'CARGO_MANIFEST_DIR'         = @('CARGO_MANIFEST_DIR')
+    'ruta del registro de cargo' = @('.cargo\registry', '.cargo/registry')
+  }
+  $patterns['ruta del repo de build'] = if ($repoWin -ne $repo) { @($repo, $repoWin) } else { @($repo) }
+
+  $bytes = [System.IO.File]::ReadAllBytes($Path)
+  $ascii = [System.Text.Encoding]::ASCII.GetString($bytes)
+  $leaks = @()
+  foreach ($label in $patterns.Keys) {
+    foreach ($pattern in $patterns[$label]) {
+      if ($ascii.Contains($pattern)) { $leaks += "$label ($pattern)"; break }
+    }
+  }
+  if ($leaks.Count -gt 0) {
+    $fix = "RUSTFLAGS=`"--remap-path-prefix=$cargoHomeWin=/cargo --remap-path-prefix=$repoWin=/build/sc-sentinel`""
+    throw "El binario $(Split-Path -Leaf $Path) filtra rutas de compilacion ($($leaks -join ', ')). Recompilalo con $fix, o empaqueta el artefacto que compila release.yml."
+  }
+  Write-Host "==> Gate higiene del binario: OK ($(Split-Path -Leaf $Path))"
+}
+
 $esWindows = $Target -eq 'windows-x64'
 # El sensor Linux es el tercer artefacto: captura pasiva con libpcap, a
 # diferencia de `linux-x64`, que es el colector NetFlow/IPFIX sin libpcap.
@@ -107,6 +142,8 @@ if ($esWindows -or $esSensor) {
   }
   Write-Host "==> Gate captura live: OK ($binaryPath)"
 }
+
+Assert-BinaryHygiene $binaryPath
 
 $stage = Join-Path ([System.IO.Path]::GetTempPath()) "sc-sentinel-pkg-$Target"
 if (Test-Path $stage) { Remove-Item $stage -Recurse -Force }
@@ -182,6 +219,7 @@ if ($esWindows) {
   if (-not (Test-Path $guiSource)) {
     throw "No existe $guiSource. Compila antes: cargo build --release -p sc-gui"
   }
+  Assert-BinaryHygiene $guiSource
   Copy-Item $guiSource (Join-Path $stage 'sc-gui.exe') -Force
   $copied['sc-gui.exe'] = $guiSource
 } else {
