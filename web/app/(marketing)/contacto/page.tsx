@@ -32,7 +32,7 @@ export const metadata = {
     siteName: "SC-Sentinel",
     locale: "es_AR",
     type: "website",
-    images: [{ url: "/opengraph-image", width: 1200, height: 630, alt: "SC-Sentinel — contacto" }],
+    images: [{ url: "/opengraph-image.png", width: 1200, height: 630, alt: "SC-Sentinel — contacto" }],
   },
 };
 
