@@ -92,7 +92,7 @@ Proyecto `dawn-salad-70652393` (SC-Sentinel, región `aws-us-east-2`):
 
 **Nivel de autorización:** N3 (servicio externo).
 
-**Estado:** ⏳ pendiente de ejecutar en cron-job.org (pasos en §7).
+**Estado:** ⏳ bloqueado (2026-11-28): no hay credenciales de cron-job.org en el repo (los `.env` solo tienen `Neon_Api_Key`), y `docs/superpowers/plans/2026-11-05-m3-landing-ia-design.md:206` registra que el disparo se cerró con GitHub Actions (`*/15 * * * *`) **en lugar de** cron-job.org. Falta que el propietario confirme en la consola si el job de 5 min existe: si no existe, B no tiene nada que cambiar.
 
 ### C. Refresh del dashboard 5 s → 30 s (código web) — APROBADO
 
@@ -120,7 +120,7 @@ Proyecto `dawn-salad-70652393` (SC-Sentinel, región `aws-us-east-2`):
 
 **Nivel de autorización:** N3 (servicio externo).
 
-**Estado:** ⏳ pendiente de ejecutar en Neon (pasos en §7).
+**Estado:** ✅ aplicado 2026-11-28 por API: `settings.quota = {active_time_seconds: 1296000, compute_time_seconds: 324000}` (360 h activas y 90 CU-hr a 0,25 CU). Verificado con un `GET` del proyecto, que devuelve ese mismo objeto `quota`. El efecto (suspensión automática al alcanzar el tope) solo se puede observar desde el ciclo de diciembre: en el ciclo actual ambas métricas ya están por encima (`active_time_seconds` 1 521 567 y `compute_time_seconds` 396 685, del `GET` del 2026-11-28) y el compute sigue sin poder arrancar, HTTP 402, hasta el reset del 2026-12-01. Reversión: `PATCH` con `quota` a 0 en ambas métricas (= sin límite).
 
 ### E. Borrar ramas no usadas — OPCIONAL (no en bundle)
 
@@ -196,10 +196,12 @@ curl -s -X PATCH \
   -H "Authorization: Bearer $NEON_API_KEY" \
   -H "Content-Type: application/json" \
   "https://console.neon.tech/api/v2/projects/dawn-salad-70652393" \
-  -d '{"consumption_limit":{"compute_time_seconds":324000}}'
+  -d '{"project":{"settings":{"quota":{"active_time_seconds":1296000,"compute_time_seconds":324000}}}}'
 ```
 
-(324 000 s = 90 CU-hr a 0,25 CU; ajustar si se quiere otro tope.)
+- 324 000 s = 90 CU-hr a 0,25 CU; 1 296 000 s = 360 h de `active_time` (mismo presupuesto a 0,25 CU). Ajustar ambos si se quiere otro tope.
+- El cuerpo va anidado en `project.settings.quota` (API v2). Un `consumption_limit` en la raíz devuelve `invalid request: ... project (field required)`; ese campo no existe en el `PATCH` del proyecto.
+- Un valor 0 en una métrica significa «sin límite».
 
 Opción consola: Neon Console → proyecto SC-Sentinel → Settings → Consumption limits → fijar 90 CU-hr.
 
