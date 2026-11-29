@@ -9,7 +9,14 @@ import { clientIp } from '@/lib/http/client-ip';
 import { checkRateLimit } from '@/lib/rate-limit/ingest';
 import { readIngestBody } from '@/lib/ingest/read-body';
 import { logServerError } from '@/lib/logging/error';
-import { IngestEnvelopeSchema, OtBlockSchema, type OtBlock } from '@/lib/schemas/ingest';
+import {
+  IngestEnvelopeSchema,
+  OtBlockSchema,
+  sanitizeClassCValue,
+  sanitizeEvidenceMap,
+  sanitizeSnapshotForPersistence,
+  type OtBlock,
+} from '@/lib/schemas/ingest';
 import {
   alertsFromOtBlock,
   applyConfidenceCeiling,
@@ -189,7 +196,14 @@ export async function POST(request: NextRequest) {
       }
       // Eventos OT confirmados → alertas del feed, con `client`/`server` en
       // `evidence` (E7) para que E8.1 pueda dibujar aristas reales.
-      const otAlerts = otBlock ? alertsFromOtBlock(otBlock) : [];
+      // A1: las alertas OT no pasan por AlertSchema; se sanea aquí su texto y
+      // su evidence (claves incluidas) antes de INSERT.
+      const otAlerts = (otBlock ? alertsFromOtBlock(otBlock) : []).map((a) => ({
+        ...a,
+        title: sanitizeClassCValue(a.title),
+        description: sanitizeClassCValue(a.description),
+        evidence: sanitizeEvidenceMap(a.evidence) ?? {},
+      }));
 
       const health = envelope.snapshot.health;
       const statements = buildPersistStatements(sql as unknown as SqlTag, {
@@ -199,11 +213,13 @@ export async function POST(request: NextRequest) {
         start: new Date(envelope.window.start),
         end: new Date(envelope.window.end),
         sequence: envelope.window.sequence,
-        snapshot: envelope.snapshot,
+        // A2: `snapshot_json` se persiste saneado; el hash de la ventana sigue
+        // calculado sobre el payload original recibido.
+        snapshot: sanitizeSnapshotForPersistence(envelope.snapshot),
         hostStats: envelope.snapshot.top_hosts.map((h) => ({
-          hostKey: h.host_key,
+          hostKey: sanitizeClassCValue(h.host_key),
           // IP legible solo cuando el agente envía anonymize_hosts=false.
-          ipDisplay: h.ip_display ?? null,
+          ipDisplay: h.ip_display ? sanitizeClassCValue(h.ip_display) : null,
           bytesIn: h.bytes_in,
           bytesOut: h.bytes_out,
           packets: h.packets,
@@ -214,7 +230,7 @@ export async function POST(request: NextRequest) {
         // Top ASNs de la ventana (presente solo si el agente cargó GeoLite2-ASN).
         asnStats: (envelope.snapshot.top_asns ?? []).map((a) => ({
           asn: a.asn,
-          asnOrg: a.asn_org ?? null,
+          asnOrg: a.asn_org ? sanitizeClassCValue(a.asn_org) : null,
           bytes: a.bytes,
           hosts: a.hosts,
         })),
@@ -224,7 +240,7 @@ export async function POST(request: NextRequest) {
             severity: a.severity,
             title: a.title,
             description: a.description ?? '',
-            evidence: a.evidence ?? null,
+            evidence: sanitizeEvidenceMap(a.evidence) ?? null,
           })),
           ...otAlerts.map((a) => ({
             ruleId: a.rule_id,
@@ -234,7 +250,7 @@ export async function POST(request: NextRequest) {
             evidence: a.evidence,
           })),
         ],
-        otAssets: otBlock ? assetsFromOtBlock(otBlock) : [],
+        otAssets: otBlock ? sanitizeSnapshotForPersistence(assetsFromOtBlock(otBlock)) : [],
         health: {
           captureStatus: health.capture_status,
           packetsSeen: health.packets_seen,

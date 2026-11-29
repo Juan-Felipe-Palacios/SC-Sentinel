@@ -97,14 +97,29 @@ describe('redacción de Trust Pages', () => {
   });
 
   it('elimina identificadores internos y redacta todo el texto del insight', () => {
-    const result = redactTrustInsight(insight);
+    const enriched = {
+      ...insight,
+      summary: `Equipo 2001:db8::1 / plc01.planta.local / AA:BB:CC:DD:EE:FF`,
+      findings: insight.findings.map((f) => ({
+        ...f,
+        description: `${f.description} desde host203.0.113.7`,
+      })),
+      recommendations: [`Bloquear 198.51.100.9 en fe80::1`],
+    };
+    const result = redactTrustInsight(enriched);
 
     expect(result).not.toBeNull();
+    expect(result!.id).toBe('');
     expect(result!.device_id).toBe('');
+    expect(result!.period_start).toBe('');
+    expect(result!.period_end).toBe('');
     expect(result!.facts_hash).toBe('');
-    expect(result!.summary).not.toContain('203.0.113.7');
-    expect(result!.findings[0].description).not.toContain('203.0.113.7');
-    expect(result!.recommendations[0]).not.toContain('203.0.113.7');
+    expect(JSON.stringify(result)).not.toContain('2001:db8::1');
+    expect(JSON.stringify(result)).not.toContain('plc01.planta.local');
+    expect(JSON.stringify(result)).not.toContain('AA:BB:CC:DD:EE:FF');
+    expect(JSON.stringify(result)).not.toContain('203.0.113.7');
+    expect(JSON.stringify(result)).not.toContain('198.51.100.9');
+    expect(JSON.stringify(result)).not.toContain('fe80::1');
     expect(result!.model).toBe('gemini-2.5-flash');
   });
 

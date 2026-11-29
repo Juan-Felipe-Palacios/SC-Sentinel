@@ -56,19 +56,31 @@ export function redactTrustAlert(alert: AlertItem): AlertItem {
   };
 }
 
-/** Insight público: sin identificadores internos y con IPv4 redactada en el texto. */
+/**
+ * Insight público: allow-list explícito. No se usa spread: cualquier campo
+ * nuevo del registro se queda fuera del payload RSC. Los textos pasan por el
+ * mismo saneador que ingest (IPv4, IPv6, MAC y hostnames).
+ */
 export function redactTrustInsight(insight: AiInsightRecord | null): AiInsightRecord | null {
   if (!insight) return null;
 
   return {
-    ...insight,
+    id: '',
     device_id: '',
-    facts_hash: '',
-    summary: redactIpv4(insight.summary),
+    period_start: '',
+    period_end: '',
+    model: insight.model,
+    status: insight.status,
+    language: insight.language,
+    risk_level: insight.risk_level,
+    summary: sanitizeClassCValue(insight.summary),
     findings: insight.findings.map((finding) => ({
-      ...finding,
-      description: redactIpv4(finding.description),
+      type: sanitizeClassCValue(finding.type),
+      description: sanitizeClassCValue(finding.description),
+      severity: sanitizeClassCValue(finding.severity),
     })),
-    recommendations: insight.recommendations.map(redactIpv4),
+    recommendations: insight.recommendations.map(sanitizeClassCValue),
+    facts_hash: '',
+    created_at: insight.created_at,
   };
 }
