@@ -34,10 +34,10 @@ Hay tres vías equivalentes. La **1.1** es la recomendada: es el único archivo 
 
 ### 1.1 Instalador `.exe` (recomendado)
 
-1. Descargar `sc-sentinel-agent-v0.1.11-windows-x64-setup.exe` de la release y verificar su SHA256 contra `SHA256SUMS.txt`:
+1. Descargar `sc-sentinel-agent-v0.1.12-windows-x64-setup.exe` de la release y verificar su SHA256 contra `SHA256SUMS.txt`:
 
    ```powershell
-   Get-FileHash .\sc-sentinel-agent-v0.1.11-windows-x64-setup.exe -Algorithm SHA256
+   Get-FileHash .\sc-sentinel-agent-v0.1.12-windows-x64-setup.exe -Algorithm SHA256
    ```
 
 2. Doble clic. Windows pide permisos de administrador: pulsar «Sí».
@@ -69,7 +69,7 @@ Modo desatendido (GPO, Intune), sin UI:
 ```powershell
 $env:SCS_INSTALL_DEVICE_ID = 'dev_2f1c…'
 $env:SCS_INSTALL_TOKEN     = 'sc_dev_9a04…'   # el token va por entorno y el instalador lo borra al leerlo
-.\sc-sentinel-agent-v0.1.11-windows-x64-setup.exe /S /D=C:\Program Files\SC-Sentinel
+.\sc-sentinel-agent-v0.1.12-windows-x64-setup.exe /S /D=C:\Program Files\SC-Sentinel
 Remove-Item Env:SCS_INSTALL_TOKEN, Env:SCS_INSTALL_DEVICE_ID
 ```
 
@@ -77,11 +77,11 @@ Remove-Item Env:SCS_INSTALL_TOKEN, Env:SCS_INSTALL_DEVICE_ID
 
 ### 1.2 Instalador de un clic (ZIP de la release)
 
-1. Descargar el paquete de la release: `https://github.com/Juan-Felipe-Palacios/SC-Sentinel/releases/download/v0.1.11/sc-sentinel-agent-v0.1.11-windows-x64.zip` (la última versión siempre está en <https://github.com/Juan-Felipe-Palacios/SC-Sentinel/releases/latest>).
+1. Descargar el paquete de la release: `https://github.com/Juan-Felipe-Palacios/SC-Sentinel/releases/download/v0.1.12/sc-sentinel-agent-v0.1.12-windows-x64.zip` (la última versión siempre está en <https://github.com/Juan-Felipe-Palacios/SC-Sentinel/releases/latest>).
 2. Verificar el hash del artefacto contra `SHA256SUMS.txt` (mismo directorio en la release):
 
    ```powershell
-   Get-FileHash .\sc-sentinel-agent-v0.1.11-windows-x64.zip -Algorithm SHA256
+   Get-FileHash .\sc-sentinel-agent-v0.1.12-windows-x64.zip -Algorithm SHA256
    ```
 
 3. Descomprimir **todo** el ZIP en una carpeta (no solo el `.exe`).
@@ -159,7 +159,7 @@ Desinstalación simétrica: `.\scripts\uninstall-agent.ps1` (usa `-PurgeData` pa
 ## 2. Instalación manual (sin instalador)
 
 ```powershell
-Invoke-WebRequest -Uri "https://github.com/Juan-Felipe-Palacios/SC-Sentinel/releases/download/v0.1.11/sc-sentinel-agent-v0.1.11-windows-x64.zip" -OutFile agent.zip
+Invoke-WebRequest -Uri "https://github.com/Juan-Felipe-Palacios/SC-Sentinel/releases/download/v0.1.12/sc-sentinel-agent-v0.1.12-windows-x64.zip" -OutFile agent.zip
 Expand-Archive agent.zip -DestinationPath ".\sc-sentinel" -Force
 
 New-Item -ItemType Directory -Path "C:\ProgramData\SC-Sentinel\{config,spool,logs}" -Force

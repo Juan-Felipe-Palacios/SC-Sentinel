@@ -454,7 +454,7 @@ if ($Service) {
   try { $log = Get-Content $logFile -Tail 400 -ErrorAction Stop | Out-String } catch { }
   if ($log) {
     Write-Info "Log: $logFile"
-    Test-Expect ($log -match 'GeoIP: base GeoLite2 cargada') 'El log registra la carga de GeoLite2' 'El log no registra la carga de GeoLite2'
+    Test-Expect ($log -match 'GeoIP: base GeoLite2 (Country|ASN) cargada') 'El log registra la carga de GeoLite2' 'El log no registra la carga de GeoLite2'
     $hasSync = [bool]($log -match 'spool_flushed|sync_final_drain|sync_ok')
     # Los 401/403 anteriores al ultimo arranque no cuentan: tras re-enrolar, el
     # log conserva el historial del token viejo (un WARN cada 60 s) y durante

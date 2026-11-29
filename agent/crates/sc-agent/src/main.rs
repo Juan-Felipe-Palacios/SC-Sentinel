@@ -68,8 +68,6 @@ struct Args {
     fixture: Option<PathBuf>,
     #[arg(long)]
     endpoint: Option<String>,
-    #[arg(long)]
-    api_key: Option<String>,
     /// Ruta del `config.toml` (sin esto se usan defaults + overrides SC_*).
     #[arg(long)]
     config: Option<PathBuf>,
@@ -284,21 +282,19 @@ pub(crate) async fn run_agent(args: Args) -> i32 {
         }
     };
 
-    // El token nunca viaja por CLI ni por el archivo: se resuelve en memoria.
-    let api_key = match args.api_key.clone() {
-        Some(key) => Some(key),
-        None => match config.resolve_token() {
-            Ok(token) => Some(token),
-            Err(error) => {
-                eprintln!("sc-sentinel-agent: {error}");
-                tracing::error!(
-                    event = "startup_failed",
-                    motivo = "token",
-                    "no se pudo resolver el token de ingesta: {error}"
-                );
-                return 2;
-            }
-        },
+    // El token no se acepta por CLI (argv queda en logs del servicio): se
+    // resuelve desde el entorno/archivo con ACL y se mantiene en memoria.
+    let api_key = match config.resolve_token() {
+        Ok(token) => Some(token),
+        Err(error) => {
+            eprintln!("sc-sentinel-agent: {error}");
+            tracing::error!(
+                event = "startup_failed",
+                motivo = "token",
+                "no se pudo resolver el token de ingesta: {error}"
+            );
+            return 2;
+        }
     };
 
     let health = HealthRegistry::new();
@@ -689,15 +685,6 @@ pub(crate) async fn run_agent(args: Args) -> i32 {
                 );
             }
             let now = chrono::Utc::now();
-            let mut s = spool_clone.lock().await;
-            // La secuencia vive en el spool: un contador en memoria reiniciaba en 1 en
-            // cada arranque y el backend descartaba las ventanas como duplicadas (§9.2).
-            // El base por época mantiene los ids crecientes aunque el spool sea nuevo.
-            let seq = match s.next_sequence() {
-                Ok(v) => seq_base + v,
-                Err(_) => continue,
-            };
-            let window_id = format!("win_{:016x}", seq);
             // Historial para `/status`: se registra al construir la ventana y no
             // al enviarla, porque un 2xx borra la fila del spool (ADR-0008) y la
             // GUI necesita el histórico reciente para su tabla y su gráfico.
@@ -709,6 +696,32 @@ pub(crate) async fn run_agent(args: Args) -> i32 {
                 packets_dropped: snapshot.health.packets_dropped,
                 parse_errors: snapshot.health.parse_errors,
             });
+            // Las ventanas sin tráfico y sin alertas no se persisten: spolearlas
+            // despertaba el cómputo de Neon cada intervalo sin aportar datos.
+            let no_traffic = signals.hosts.is_empty()
+                && signals.ports.is_empty()
+                && snapshot.top_hosts.is_empty()
+                && snapshot.top_ports.is_empty()
+                && snapshot.top_countries.is_empty()
+                && snapshot.top_asns.is_empty()
+                && snapshot.ot.is_none();
+            if no_traffic && detected.alerts.is_empty() {
+                tracing::debug!(
+                    event = "empty_window_skipped",
+                    window = %window.id,
+                    "ventana sin tráfico ni alertas: no se persiste en el spool"
+                );
+                continue;
+            }
+            let mut s = spool_clone.lock().await;
+            // La secuencia vive en el spool: un contador en memoria reiniciaba en 1 en
+            // cada arranque y el backend descartaba las ventanas como duplicadas (§9.2).
+            // El base por época mantiene los ids crecientes aunque el spool sea nuevo.
+            let seq = match s.next_sequence() {
+                Ok(v) => seq_base + v,
+                Err(_) => continue,
+            };
+            let window_id = format!("win_{:016x}", seq);
             // Los extremos son los de la ventana real agregada (alineada a 30 s),
             // no el instante en que el spool la persiste.
             let env = build_envelope(

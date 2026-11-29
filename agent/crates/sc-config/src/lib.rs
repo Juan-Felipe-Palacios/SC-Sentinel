@@ -389,6 +389,20 @@ impl AgentConfig {
             });
         }
         let url = self.ingest.url.trim();
+        let authority = url
+            .split_once("://")
+            .map(|(_, rest)| rest)
+            .unwrap_or(url)
+            .split(['/', '?', '#'])
+            .next()
+            .unwrap_or("");
+        if authority.contains('@') {
+            return Err(ConfigError::Invalid {
+                field: "ingest.url",
+                value: url.to_string(),
+                expected: "URL sin userinfo (user:pass@host)",
+            });
+        }
         if !(url.starts_with("https://") || is_loopback_http(url)) {
             return Err(ConfigError::Invalid {
                 field: "ingest.url",
@@ -660,6 +674,11 @@ fn is_loopback_http(url: &str) -> bool {
         return false;
     };
     let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
+    // `http://localhost:8080@evil.com/` tiene userinfo: el host real es
+    // `evil.com`. Rechazarlo evita enviar el Bearer por HTTP a un tercero.
+    if authority.contains('@') {
+        return false;
+    }
     let host = if let Some(bracketed) = authority.strip_prefix('[') {
         bracketed.split(']').next().unwrap_or("")
     } else {
@@ -1000,6 +1019,26 @@ mod tests {
             let raw = format!("[ingest]\nurl = \"{url}\"\n");
             let config = AgentConfig::parse(&raw).expect("loopback permitido");
             assert_eq!(config.ingest.url, url);
+        }
+    }
+
+    #[test]
+    fn rechaza_userinfo_en_la_url_de_ingest() {
+        // `localhost` como userinfo no es el host: el Bearer viajaría a evil.com.
+        for url in [
+            "http://localhost:8080@evil.com/api/ingest",
+            "http://localhost@evil.com/api/ingest",
+            "https://user@localhost:8080/api/ingest",
+        ] {
+            let raw = format!("[ingest]\nurl = \"{url}\"\n");
+            let error = AgentConfig::parse(&raw).expect_err("userinfo rechazado");
+            assert!(matches!(
+                error,
+                ConfigError::Invalid {
+                    field: "ingest.url",
+                    ..
+                }
+            ));
         }
     }
 

@@ -18,7 +18,7 @@ name: Instalador Windows (NSIS)
 #     pararlo, y una ejecucion en consola con los argumentos de su ImagePath.
 #     Tampoco publica nada.
 #
-# La version por defecto es 0.1.11: 0.1.10 queda reservada al release
+# La version por defecto es 0.1.12: 0.1.10 queda reservada al release
 # reproducible y estos instaladores son de prueba del gate.
 #
 # El agente se compila con la feature `sc-capture/live` (el setup que se
@@ -35,7 +35,7 @@ on:
       version:
         description: 'Version del instalador de prueba (x.y.z); 0.1.10 queda para el release'
         required: false
-        default: '0.1.11'
+        default: '0.1.12'
       diagnose:
         description: 'true: ademas vuelca el diagnostico del servicio (no publica nada)'
         type: boolean

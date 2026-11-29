@@ -13,8 +13,68 @@ Formato: Keep a Changelog 1.1 (semantic entries) publicado también en cada GitH
 - (Web) Puertos OT (102, 502, 20000, 2404) con badge en la matriz de conexiones
   y pestaña «Activos OT» en Conexiones.
 - (Sensor) Gate pasivo de CI (`scripts/verify-passive.sh`, ADR-0022) y target
-  `linux-x64-sensor` en el empaquetador. El sensor Linux **no** forma parte de
-  esta release: hasta su embarque la captura OT es solo por puerto.
+  `linux-x64-sensor` en el empaquetador. El sensor Linux **sí** forma parte de
+  la release 0.1.11 (`sc-sentinel-agent-v0.1.11-linux-x64-sensor.tar.gz`).
+
+## [0.1.12] — 2026-11-29
+
+Consolidación de la auditoría completa del repositorio. Los nueve commits de
+la rama `feat/v0.1.11-triage-context` se publican en esta versión; el tag
+`v0.1.11` y sus cinco assets permanecen intactos (AGENTS.md §7.5).
+
+### Added
+- (Web) Las bandas `medium` de `port_scan`, `inbound_port_scan`,
+  `volume_anomaly` y `parse_errors` tienen plantilla propia: 14 pares
+  `rule_id|severidad` en total, con fallback para reglas futuras.
+- (Web) Test directo de `fallbackExplanationFor` y fixtures alineados con las
+  bandas reales de `sc-detect`.
+- (Docs) `docs/roadmap.md` registra el intervalo de sync vigente (15 min,
+  mínimo 60 s) frente al diseño original SYNC-30.
+
+### Fixed
+- (Agent) `is_loopback_http` y `validate()` rechazan userinfo en
+  `ingest.url`: `http://localhost@evil.com/...` ya no pasa el gate.
+- (Agent) Eliminado el flag `--api-key` y el volcado de argv al log del
+  servicio; el token se resuelve solo desde configuración o entorno.
+- (Agent) No se spolean ventanas vacías; `/status` sigue registrando el
+  historial de ventanas.
+- (GUI) El payload de enrolamiento usa un nombre imprevisible y recibe ACL
+  antes de escribir el token; se borra si falla `icacls` o UAC.
+- (Ops) `verify-agent.ps1` reconoce `GeoLite2 Country/ASN`; la interfaz de
+  captura se reutiliza del `ImagePath` en `enable-live-capture.ps1`.
+- (Web) `health.last_error` se sanea antes de persistirse y la versión
+  mostrada en la web coincide con el tag.
+- (Docs/CI) Conteos del índice, checklist y contratos corregidos; el gate de
+  versiones cubre la web y `release.yml` ya no usa `--clobber`.
+
+### Security
+- Sin credenciales en argv, logs ni mensajes de error del servicio.
+
+## [0.1.11] — 2026-11-29
+
+Tag `v0.1.11` publicado sobre el merge del PR #11 (`9ead440`). Los artefactos
+publicados corresponden a ese commit; los correctivos de seguimiento del
+PR #12 (`3a7300d`) se documentan aquí y **no reemplazan** los assets publicados.
+
+### Added
+- (Web) Contexto de triage determinista en el dashboard: tres bloques («Qué
+  pasó», «Señal que la disparó», «Qué hacer») para 10 pares
+  `rule_id|severity`, con fallback genérico, `template_version=1`, evidencia
+  colapsable y glosario en `docs/operations/alert-lifecycle.md`.
+
+### Fixed
+- (Ops) Restaurada la versión `0.1.10` de la dependencia de terceros
+  `ab_glyph_rasterizer` en `agent/Cargo.lock` (el bump había cambiado también
+  esa entrada; los 12 crates `sc-*` sí quedaron en `0.1.11`).
+- (Security) Sanitización de clase C en OT y en `snapshot_json`: alertas OT,
+  `host_key`, `ip_display`, `asn_org`, claves/valores de `evidence`, `ot` y
+  `health.last_error` pasan por el detector IPv4/IPv6/hostname/MAC antes de
+  persistirse en Neon o reenviarse al proveedor de IA (PR #12).
+- (Security) `redactTrustInsight` usa allow-list explícito y sanea IPv6,
+  hostnames y MAC en Trust Pages; los cuatro campos derivados quedan `null`
+  en `redactTrustAlert` (PR #12).
+- (Ops) `verify-agent.ps1` ya no imprime valores de credenciales de prueba:
+  solo comprueba su forma con `-like` y oculta los valores (PR #12).
 
 ## [0.1.10] — 2026-11-24
 
@@ -114,12 +174,12 @@ NSIS/`.sh`. Sustituye a 0.1.9, que queda publicada como está.
   `geolite2.rs`, con el titular correcto (Giuliano Bellini y colaboradores).
   ADR-0019 y los avisos dejan de afirmar que no hay código de terceros.
 
-## [0.1.6] � 2026-11-14
+## [0.1.6] — 2026-11-14
 
 ### Added
 - (Agent) Soporte opcional de GeoLite2-ASN: `top_asns` en el snapshot y flags
   `geo_asn_loaded`/`geo_country_loaded` en `/status`. La base ASN se carga de
-  forma independiente; si falta, `top_asns` queda vac�o sin impedir el arranque.
+  forma independiente; si falta, `top_asns` queda vacío sin impedir el arranque.
 
 ### Changed
 - (Agent) `WindowSnapshot` y Zod/JSON Schema aceptan `top_asns` como campo opcional.

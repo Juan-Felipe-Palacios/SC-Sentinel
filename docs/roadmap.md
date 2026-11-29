@@ -34,6 +34,14 @@ inmediato al arrancar el servicio y disparo manual para verificación. El contra
 por lotes: varias ventanas por request, manteniendo la idempotencia por
 `window_id`.
 
+> **Estado implementado (registro documental 2026-11-29):** la decisión
+> posterior aprobada en `docs/mejoras/Neon_DB/plan-reduccion-cu-horas.md` §4.A
+> fija el default en **15 min (900 s)** y el mínimo en **60 s** mediante
+> `SC_SYNC_INTERVAL_SECS`, y `sync_pass` drena todo el spool en cada sync. El
+> código vigente (`agent/crates/sc-agent/src/main.rs`, `sync_interval()`) ya
+> sigue esa decisión. La tabla siguiente describe el diseño original SYNC-30
+> y no debe leerse como el default actual.
+
 ### 2.2 Piezas afectadas (archivo y línea)
 
 | Pieza | Ubicación actual | Cambio propuesto |

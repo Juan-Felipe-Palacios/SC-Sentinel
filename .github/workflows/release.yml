@@ -302,8 +302,10 @@ jobs:
           $repo = "${{ github.repository }}"
           gh release view $env:TAG --repo $repo *> $null
           if ($LASTEXITCODE -eq 0) {
-            Write-Host "La release $env:TAG ya existe: se suben los artefactos."
-            gh release upload $env:TAG $files --repo $repo --clobber
+            # AGENTS.md §7.5: no se reemplazan assets publicados. Si la release
+            # ya existe, fallar en vez de sobreescribirla (--clobber prohibido).
+            Write-Error "La release $env:TAG ya existe; no se reemplazan assets. Publicar una version nueva."
+            exit 1
           } else {
             gh api "repos/$repo/git/ref/tags/$env:TAG" --silent
             Write-Host "Creando la release $env:TAG."

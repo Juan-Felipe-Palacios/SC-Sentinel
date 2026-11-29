@@ -1,8 +1,8 @@
 # Diseño — release 0.1.10: reproducible, instaladores NSIS y shell
 
-**Fecha:** 2026-11-22. **Estado:** diseño; no se escribió código, no se creó tag, no se hizo push. **Alcance:** N0/documentación. Este archivo queda **sin versionar** hasta que el propietario lo autorice.
+**Fecha:** 2026-11-22. **Estado histórico:** diseño aprobado para 0.1.10; **ya versionado**. **Actualización 2026-11-29:** 0.1.10 **sí se publicó** y fue sucedida por `v0.1.11` (ver `docs/release/changelog.md`); este documento se conserva como registro de diseño, no como estado vigente.
 
-**Recorte:** una sola release, **0.1.10** (nunca publicada): `FileVersion`/`ProductVersion`, hash del GUI verificado, asset Linux e instaladores NSIS/`.sh` (§4–§8). El propietario unificó aquí la versión para no publicar 0.1.10 sin instaladores y volver a etiquetar 0.1.11 con el mismo código. Fuera de esta release: firma Authenticode, `.deb`/`.rpm` y EULA.
+**Recorte original:** una sola release, **0.1.10** (en su momento prevista como no publicada): `FileVersion`/`ProductVersion`, hash del GUI verificado, asset Linux e instaladores NSIS/`.sh` (§4–§8). El propietario unificó aquí la versión para no publicar 0.1.10 sin instaladores y volver a etiquetar 0.1.11 con el mismo código. Fuera de esta release: firma Authenticode, `.deb`/`.rpm` y EULA.
 
 **Decisiones del propietario:** I-1, I-2, I-3 (§2). **Documento predecesor:** `docs/designs/windows-installer.md` (sin versionar, no se modifica en esta ronda).
 

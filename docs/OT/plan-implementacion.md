@@ -229,12 +229,13 @@ Resuelve las dos ambigüedades detectadas en la base y en el código. Detalle en
   (`scripts/validate-contracts.js`) no implementa `oneOf`.
 - **Archivos:** `docs/contracts/window-snapshot.v1.schema.json`,
   `web/lib/schemas/ingest.ts`, `agent/crates/sc-core/src/types.rs:193-201`,
-  `docs/contracts/examples/` (hoy `examples/` está vacío: el golden 0.1.8 hay que
-  generarlo, no existe).
+  `docs/contracts/examples/` (hoy contiene 8 ejemplos; el golden 0.1.8 ya está
+  generado).
 - **Depende de:** E2.0.
 - **Hecho:** `scripts/verify-contracts.sh`, `scripts/validate-contracts.js` y
-  `scripts/test-contracts-zod.mjs` en verde con 4 fixtures: 0.1.8 sin `ot`, válido,
-  malformado y oversize.
+  `scripts/test-contracts-zod.mjs` en verde: `validate-contracts.js` valida
+  6 fixtures y el directorio contiene 8 ejemplos (0.1.8 sin `ot`, válido,
+  malformado, oversize y variantes OT).
 - **Verificación:** `bash scripts/verify-contracts.sh`;
   `node scripts/validate-contracts.js`;
   `cd web && node --experimental-strip-types ../scripts/test-contracts-zod.mjs`;

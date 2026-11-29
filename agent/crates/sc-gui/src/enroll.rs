@@ -12,9 +12,10 @@ use crate::actions::ServiceState;
 use crate::scm;
 use crate::status_client;
 use serde::{Deserialize, Serialize};
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 /// Device id: `dev_` + uuid/alias, sin espacios.
 pub fn validate_device_id(raw: &str) -> Result<String, String> {
@@ -80,15 +81,31 @@ pub struct EnrollRequest {
     pub token: String,
 }
 
-/// Escribe el payload en `%TEMP%` y le quita la herencia de ACL: solo SYSTEM,
-/// Administradores y el usuario que lo creó (que necesita poder borrarlo).
+/// Escribe el payload en `%TEMP%` con nombre imprevisible y ACL restringida
+/// aplicada **antes** de escribir el token: solo SYSTEM, Administradores y el
+/// usuario que lo creó (que necesita poder borrarlo).
 pub fn write_payload(request: &EnrollRequest) -> Result<PathBuf, String> {
-    let path = std::env::temp_dir().join(format!("sc-sentinel-enroll-{}.json", std::process::id()));
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let path = std::env::temp_dir().join(format!(
+        "sc-sentinel-enroll-{}-{nanos}.json",
+        std::process::id()
+    ));
     let body = serde_json::to_vec(request).map_err(|error| error.to_string())?;
-    std::fs::write(&path, body)
-        .map_err(|error| format!("no se pudo escribir el payload: {error}"))?;
+
+    // Crear vacío y restringir la ACL antes de volcar el secreto. Si `icacls`
+    // falla, se borra el fichero vacío y se aborta: nunca quedaría un token a
+    // la vista de otros usuarios.
+    let mut file = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&path)
+        .map_err(|error| format!("no se pudo crear el payload: {error}"))?;
 
     // SIDs, no nombres: en un Windows en español «Administrators» no existe.
+    #[cfg(windows)]
     let mut acl_args: Vec<String> = vec![
         "/inheritance:r".to_string(),
         "/grant:r".to_string(),
@@ -97,23 +114,35 @@ pub fn write_payload(request: &EnrollRequest) -> Result<PathBuf, String> {
     ];
     // El dueño conserva acceso: sin esto el payload queda ilegible también para
     // quien lo escribió y nadie puede limpiarlo.
+    #[cfg(windows)]
     if let Ok(user) = std::env::var("USERNAME") {
         let user = user.trim();
         if !user.is_empty() {
             acl_args.push(format!("{user}:F"));
         }
     }
+    #[cfg(windows)]
     let acl = Command::new("icacls").arg(&path).args(&acl_args).output();
-    if let Ok(output) = acl {
-        if !output.status.success() {
-            // Sin ACL el fichero sigue siendo válido; se avisa por stderr y se
-            // sigue, porque bloquear el enrolamiento por esto sería peor.
-            eprintln!(
-                "sc-gui: no se pudo restringir la ACL del payload: {}",
-                String::from_utf8_lossy(&output.stderr).trim()
-            );
-        }
+    #[cfg(windows)]
+    let acl_ok = matches!(&acl, Ok(output) if output.status.success());
+    #[cfg(not(windows))]
+    let acl_ok = true; // no hay icacls fuera de Windows; el test es sintético
+    if !acl_ok {
+        drop(file);
+        let _ = std::fs::remove_file(&path);
+        #[cfg(windows)]
+        let detail = match &acl {
+            Ok(output) => String::from_utf8_lossy(&output.stderr).trim().to_string(),
+            Err(error) => error.to_string(),
+        };
+        #[cfg(not(windows))]
+        let detail = String::new();
+        return Err(format!(
+            "no se pudo restringir la ACL del payload: {detail}"
+        ));
     }
+    file.write_all(&body)
+        .map_err(|error| format!("no se pudo escribir el payload: {error}"))?;
     Ok(path)
 }
 
@@ -130,11 +159,17 @@ pub fn launch_elevated(payload: &Path) -> Result<(), String> {
         exe.display(),
         payload.display()
     );
-    Command::new("powershell")
+    let status = Command::new("powershell")
         .args(["-NoProfile", "-WindowStyle", "Hidden", "-Command", &script])
-        .spawn()
-        .map(|_| ())
-        .map_err(|error| format!("no se pudo pedir elevación: {error}"))
+        .status()
+        .map_err(|error| format!("no se pudo pedir elevación: {error}"))?;
+    if !status.success() {
+        // UAC rechazado o fallido: el payload con el token no debe quedarse en
+        // %TEMP%. `apply_elevated` ya no llega a ejecutarse en este caso.
+        let _ = std::fs::remove_file(payload);
+        return Err("elevación rechazada o fallida; payload temporal eliminado".to_string());
+    }
+    Ok(())
 }
 
 /// Helper elevado: aplica el enrolamiento y espera a que el servicio vuelva.
