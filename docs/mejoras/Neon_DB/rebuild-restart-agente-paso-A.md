@@ -3,7 +3,7 @@
 **Proyecto:** SC-Sentinel
 **Autor:** agente (ingeniero senior SC-Sentinel)
 **Fecha:** 2026-11-28
-**Estado:** preparado, **no ejecutado**. Requiere autorización explícita del propietario (N3 de `AGENTS.md` §3) para correr.
+**Estado:** **ejecución intentada el 2026-11-28 y bloqueada** en el paso 3 (drenaje) por un device sin enrolar. Ver §8.
 **Objetivo del paso A:** poner en ejecución el código ya en `main` (commit `879c9a6` y posteriores) que cambia `SYNC_INTERVAL` de 1 s a 900 s y drena todo el spool en cada sync, para que el compute de Neon pueda suspenderse entre syncs.
 
 ---
@@ -122,15 +122,30 @@ Alternativa sin rebuild: fijar `SC_SYNC_INTERVAL_SECS=60` (mínimo) en el entorn
 
 ## 7. Checklist de ejecución (para marcar al correr)
 
-- [ ] Autorización explícita del propietario recibida ("dale" para N3).
-- [ ] Precondiciones §2 verificadas.
-- [ ] Gates Rust §4.1 en verde (fmt, clippy, test).
-- [ ] Rebuild + restart §4.2 completado sin errores.
-- [ ] Verificación manual §4.3 OK (proceso vivo, log sin errores, spool drena).
+- [x] Autorización explícita del propietario recibida ("dale" para N3, 2026-11-28).
+- [x] Precondiciones §2 verificadas (cargo 1.99.1, Npcap runtime y SDK, `.device-token`/`.device-id`/`sc-agent.toml` presentes).
+- [x] Gates Rust §4.1 en verde (fmt, clippy, test — ver §8).
+- [ ] Rebuild + restart §4.2 completado sin errores → **bloqueado**: `ABORTA (16)` en el paso 3; el binario instalado no cambió.
+- [ ] Verificación manual §4.3 OK (proceso vivo, log sin errores, spool drena) → **no**: el sync devuelve 401/403 (device sin enrolar) desde ≥ 2026-11-26.
 - [ ] Medición de `active_time` a los 7 días registrada.
 - [ ] Medición de `active_time` a los 30 días registrada; objetivo ≤ 320 h/mes confirmado.
 - [ ] Entrada en el plan (`plan-reduccion-cu-horas.md` §4.A) actualizada de "código listo" a "ejecutado y verificado" con fechas.
 
 ---
 
-**Nota:** este documento no modifica código ni ejecuta comandos. Para actualizar el estado del plan tras la ejecución, editar `plan-reduccion-cu-horas.md` §4.A y §5 (paso 4) con la fecha y el resultado de la medición.
+## 8. Ejecución del 2026-11-28 — bloqueada
+
+**Qué se hizo:**
+
+1. `cargo fmt --check` → 0; `cargo clippy --workspace -- -D warnings` → 0; `cargo test --workspace` → 0 (todas las líneas `test result: ok`, 0 fallos, 1 ignorado).
+2. Build de release con `--features sc-capture/live` vía `agent/scripts/restart-agent.ps1` → binario nuevo `sha256 FDEAB6EB…` (9 182 208 B, 2026-11-28T23:50Z).
+3. `scripts/deploy-agent-service.ps1 -DryRun` (elevado) → `VEREDICTO: Deploy puede ejecutarse`: `.bak` verificado (`sha DD90ACDE…` = su `.sha256`), ACL de la carpeta segura (dueño BUILTIN\Administradores), instalado `sha 9E36512E…`.
+4. `scripts/deploy-agent-service.ps1` (elevado, modo real) → **`ABORTA (16): el drenaje no confirmo spool_flushed pending=0; no se copio nada`**. El script reintentó el arranque: servicio `Running`, `sha instalado 9E36512E…` (sin cambios).
+
+**Causa raíz (previa, no causada por este cambio):** el device no está enrolado. El log del servicio (`C:\ProgramData\SC-Sentinel\logs\agent.log`) repite `sync: el device necesita enrolarse; batches retenidos en el spool` desde al menos `2026-11-26T06:17:33Z`; en las últimas 4 000 líneas: 3 982 ocurrencias, 0 `sync_confirmed`. Sin drenaje posible, la compuerta `spool_flushed pending=0` del paso 3 nunca se cumple.
+
+**Efecto lateral registrado:** el despliegue abortado rotó el respaldo: el `.bak` anterior (`sha DD90ACDE…`) quedó como `sc-sentinel-agent.exe.bak-20261128214020` y el nuevo `.bak` es el binario instalado (`sha 9E36512E…`, verificado). No se borró nada.
+
+**Cómo desbloquear:** (1) el propietario enrola/re-enrola el device y aplica el token nuevo (GUI o dashboard; el token no viaja por chat, §5.5); (2) confirmar que el spool drena (`spool_flushed pending=0`); (3) repetir `deploy-agent-service.ps1 -DryRun` y luego el modo real; (4) medir `active_time` a los 7 y 30 días.
+
+**Nota sobre el procedimiento:** `agent/scripts/restart-agent.ps1` arranca una instancia en modo usuario que choca con el servicio de Windows `SC-Sentinel-Agent` (dos agentes sobre el mismo device, puerto 8387 ocupado y token distinto). Para el servicio instalado, el camino oficial es `scripts/deploy-agent-service.ps1`.

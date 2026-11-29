@@ -82,7 +82,11 @@ Proyecto `dawn-salad-70652393` (SC-Sentinel, región `aws-us-east-2`):
 
 **Nivel de autorización:** N1 (código) + N3 (rebuild + restart del servicio Windows).
 
-**Estado:** ✅ código en `main` desde `879c9a6` (2026-11-28). El efecto sobre el consumo requiere el rebuild y el restart del servicio (N3), que no están verificados aquí.
+**Estado:** ⚠️ código en `main` desde `879c9a6` (2026-11-28); **rebuild y restart del servicio INTENTADOS el 2026-11-28 y BLOQUEADOS**. `scripts/deploy-agent-service.ps1` (modo real, paso 3) abortó con `ABORTA (16): el drenaje no confirmo spool_flushed pending=0; no se copio nada`: el binario instalado sigue siendo el del 2026-11-24 (sha `9E36512E…`, `SYNC_INTERVAL` = 1 s) y el servicio volvió a `Running` con ese binario.
+
+**Causa del bloqueo:** el device no está enrolado. El log del servicio repite `sync: el device necesita enrolarse; batches retenidos en el spool` desde al menos `2026-11-26T06:17:33Z` (3 982 ocurrencias en las últimas 4 000 líneas, 0 `sync_confirmed`); con 401/403 el spool nunca llega a `pending=0` y la compuerta de drenaje del despliegue no puede pasar. No es un efecto del cambio de A: es previo (≥ 2026-11-26) y bloquea cualquier despliegue del binario nuevo por el procedimiento oficial.
+
+**Pendiente para desbloquear:** el propietario debe enrolar/re-enrolar el device (token nuevo, vía GUI o dashboard) y, con el spool drenado, repetir `deploy-agent-service.ps1` (DryRun primero). Después, medir `active_time` a los 7 y 30 días.
 
 ### B. AI cron cada ~15 min (config externa: cron-job.org) — APROBADO
 
