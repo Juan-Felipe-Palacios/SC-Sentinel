@@ -68,6 +68,42 @@ foreach ($file in $candidates) {
   }
 }
 
+# Fuentes que la web muestra como "version vigente". No se includes en el
+# bucle anterior porque los ficheros de notas citan versiones historicas y el
+# patron generico daria falsos fallos: aqui solo se compara la entrada actual.
+$webFacts = Join-Path $repo 'web/lib/product-facts.ts'
+if (Test-Path $webFacts) {
+  $text = Get-Content $webFacts -Raw
+  $m = [regex]::Match($text, 'version:\s*"([0-9]+\.[0-9]+\.[0-9]+)"')
+  if (-not $m.Success -or $m.Groups[1].Value -ne $Version) {
+    $problems += "web/lib/product-facts.ts cita la version vigente incorrecta (se esperaba $Version)"
+  }
+}
+$webReleases = Join-Path $repo 'web/lib/releases.ts'
+if (Test-Path $webReleases) {
+  $text = Get-Content $webReleases -Raw
+  $m = [regex]::Match($text, 'version:\s*"([0-9]+\.[0-9]+\.[0-9]+)"')
+  if (-not $m.Success -or $m.Groups[1].Value -ne $Version) {
+    $problems += "web/lib/releases.ts no empieza por la version vigente (se esperaba $Version)"
+  }
+}
+$readme = Join-Path $repo 'README.md'
+if (Test-Path $readme) {
+  $text = Get-Content $readme -Raw
+  $m = [regex]::Match($text, 'última publicada[^\r\n]*?([0-9]+\.[0-9]+\.[0-9]+)')
+  if (-not $m.Success -or $m.Groups[1].Value -ne $Version) {
+    $problems += "README.md cita como ultima publicada una version distinta (se esperaba $Version)"
+  }
+}
+$changelog = Join-Path $repo 'docs/release/changelog.md'
+if (Test-Path $changelog) {
+  $text = Get-Content $changelog -Raw
+  $m = [regex]::Match($text, '(?m)^## \[([0-9]+\.[0-9]+\.[0-9]+)\]')
+  if (-not $m.Success -or $m.Groups[1].Value -ne $Version) {
+    $problems += "docs/release/changelog.md no empieza por la version vigente (se esperaba $Version)"
+  }
+}
+
 if ($problems) {
   Write-Host ''
   foreach ($p in $problems) { Write-Host "  [FALLO] $p" -ForegroundColor Red }
