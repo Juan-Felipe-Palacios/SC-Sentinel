@@ -363,16 +363,18 @@ if ($Service) {
     # (sc_dev_...) emparejado con su device_id (dev_...). Con credenciales de
     # prueba el sync SIEMPRE responde 401/403 y nunca hay drain: no es un
     # defecto del agente, asi que hay que distinguirlo antes de fallar.
-    $tokenValue = (($envVal | Where-Object { $_ -like 'SC_INGEST_TOKEN=*' }) -split '=', 2)[-1]
-    $deviceValue = (($envVal | Where-Object { $_ -like 'SC_SENTINEL_DEVICE_ID=*' }) -split '=', 2)[-1]
-    $tokenShape = [bool]($tokenValue -match '^sc_dev_')
-    $deviceShape = [bool]($deviceValue -match '^dev_')
+    # Solo se comprueba la FORMA con `-like`; nunca se extrae ni se imprime el
+    # valor (AGENTS.md §5: secretos fuera de logs, transcripciones y procesos).
+    $tokenEntry = @($envVal | Where-Object { $_ -like 'SC_INGEST_TOKEN=*' })[0]
+    $deviceEntry = @($envVal | Where-Object { $_ -like 'SC_SENTINEL_DEVICE_ID=*' })[0]
+    $tokenShape = [bool]($tokenEntry -like 'SC_INGEST_TOKEN=sc_dev_*')
+    $deviceShape = [bool]($deviceEntry -like 'SC_SENTINEL_DEVICE_ID=dev_*')
     $credsPlaceholder = -not ($tokenShape -and $deviceShape)
     if ($credsPlaceholder) {
-      Write-Warn "Credenciales de PRUEBA instaladas: token='$tokenValue' device_id='$deviceValue'."
-      Write-Info 'El backend solo acepta un token real (sc_dev_...) con su device_id (dev_...); con estos valores el sync responde 401/403 y por eso no hay drain ni sync.'
+      Write-Warn "Credenciales de PRUEBA instaladas (forma: token=$tokenShape, device_id=$deviceShape). Los valores no se muestran."
+      Write-Info 'El backend solo acepta un token real (sc_dev_...) con su device_id (dev_...); con credenciales de prueba el sync responde 401/403 y por eso no hay drain ni sync.'
     } else {
-      Write-Ok "Credenciales con forma valida: device_id='$deviceValue'"
+      Write-Ok 'Credenciales con forma valida: device_id con prefijo dev_ (valor oculto)'
     }
 
     # El colector debe tener sockets UDP abiertos: prueba de que el servicio
