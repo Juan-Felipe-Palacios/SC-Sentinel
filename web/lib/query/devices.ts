@@ -140,6 +140,9 @@ export async function rotateDeviceToken(
  * medio borrar. Las tablas sin FK (alerts, host_stats) se limpian por el
  * `window_id` lógico de las ventanas del device (flow_windows.window_id),
  * que es la columna que ambas referencian.
+ *
+ * `ot_assets` es la única FK a `devices` sin `ON DELETE CASCADE` (ADR-0021 §5),
+ * así que sus filas se borran aquí, en el mismo statement que el device.
  */
 export async function deleteDevice(
   deviceId: string,
@@ -161,6 +164,9 @@ export async function deleteDevice(
         ),
         deleted_agent_health AS (
           DELETE FROM agent_health WHERE device_id = ${deviceId}
+        ),
+        deleted_ot_assets AS (
+          DELETE FROM ot_assets WHERE device_id = ${deviceId}
         ),
         deleted_flow_windows AS (
           DELETE FROM flow_windows WHERE device_id = ${deviceId}
