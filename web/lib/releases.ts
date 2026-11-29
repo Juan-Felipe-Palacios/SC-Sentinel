@@ -20,6 +20,38 @@ export interface ReleaseNote {
 
 export const RELEASES: ReleaseNote[] = [
   {
+    version: "0.1.12",
+    date: "29 nov 2026",
+    title: "Consolidación de la auditoría y versión coherente",
+    summary:
+      "Cierre de la auditoría completa: se refuerza la validación de la URL de ingest, se eliminan secretos de argv y logs, se omiten ventanas vacías y se alinea toda la documentación con la versión publicada.",
+    highlight:
+      "14 pares de triage, URL de ingest sin userinfo, sin token en argv y releases que nunca reemplazan assets.",
+    groups: {
+      added: [
+        "Plantillas medium para port_scan, inbound_port_scan, volume_anomaly y parse_errors (14 pares en total).",
+        "Test directo de fallbackExplanationFor y fixtures alineados con sc-detect.",
+        "Gate de versiones ampliado a product-facts.ts, releases.ts, README.md y changelog.",
+      ],
+      changed: [
+        "docs/roadmap.md registra el intervalo de sync vigente (15 min / mínimo 60 s).",
+        "Índice de documentación, checklist de release y contratos con conteos reales.",
+      ],
+      fixed: [
+        "ingest.url rechaza userinfo: http://localhost@evil.com/... no pasa el gate.",
+        "Eliminados --api-key y el volcado de argv en service.rs.",
+        "No se spolean ventanas vacías; /status conserva el historial.",
+        "Payload de enrolamiento con ACL antes de escribir el token y borrado si falla UAC.",
+        "verify-agent.ps1 reconoce GeoLite2 Country/ASN; enable-live-capture.ps1 reutiliza la interfaz del ImagePath.",
+        "health.last_error saneado antes de persistir.",
+        "release.yml falla si la release ya existe: no reemplaza assets.",
+      ],
+      security: [
+        "El token de ingesta no viaja por argv ni queda en logs; el payload de enrolamiento se protege antes de contener secretos.",
+      ],
+    },
+  },
+  {
     version: "0.1.11",
     date: "29 nov 2026",
     title: "Contexto de triage y saneamiento de clase C",

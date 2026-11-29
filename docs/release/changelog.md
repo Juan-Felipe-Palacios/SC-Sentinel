@@ -16,6 +16,40 @@ Formato: Keep a Changelog 1.1 (semantic entries) publicado también en cada GitH
   `linux-x64-sensor` en el empaquetador. El sensor Linux **sí** forma parte de
   la release 0.1.11 (`sc-sentinel-agent-v0.1.11-linux-x64-sensor.tar.gz`).
 
+## [0.1.12] — 2026-11-29
+
+Consolidación de la auditoría completa del repositorio. Los nueve commits de
+la rama `feat/v0.1.11-triage-context` se publican en esta versión; el tag
+`v0.1.11` y sus cinco assets permanecen intactos (AGENTS.md §7.5).
+
+### Added
+- (Web) Las bandas `medium` de `port_scan`, `inbound_port_scan`,
+  `volume_anomaly` y `parse_errors` tienen plantilla propia: 14 pares
+  `rule_id|severidad` en total, con fallback para reglas futuras.
+- (Web) Test directo de `fallbackExplanationFor` y fixtures alineados con las
+  bandas reales de `sc-detect`.
+- (Docs) `docs/roadmap.md` registra el intervalo de sync vigente (15 min,
+  mínimo 60 s) frente al diseño original SYNC-30.
+
+### Fixed
+- (Agent) `is_loopback_http` y `validate()` rechazan userinfo en
+  `ingest.url`: `http://localhost@evil.com/...` ya no pasa el gate.
+- (Agent) Eliminado el flag `--api-key` y el volcado de argv al log del
+  servicio; el token se resuelve solo desde configuración o entorno.
+- (Agent) No se spolean ventanas vacías; `/status` sigue registrando el
+  historial de ventanas.
+- (GUI) El payload de enrolamiento usa un nombre imprevisible y recibe ACL
+  antes de escribir el token; se borra si falla `icacls` o UAC.
+- (Ops) `verify-agent.ps1` reconoce `GeoLite2 Country/ASN`; la interfaz de
+  captura se reutiliza del `ImagePath` en `enable-live-capture.ps1`.
+- (Web) `health.last_error` se sanea antes de persistirse y la versión
+  mostrada en la web coincide con el tag.
+- (Docs/CI) Conteos del índice, checklist y contratos corregidos; el gate de
+  versiones cubre la web y `release.yml` ya no usa `--clobber`.
+
+### Security
+- Sin credenciales en argv, logs ni mensajes de error del servicio.
+
 ## [0.1.11] — 2026-11-29
 
 Tag `v0.1.11` publicado sobre el merge del PR #11 (`9ead440`). Los artefactos

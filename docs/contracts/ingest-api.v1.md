@@ -4,7 +4,7 @@
 
 > Cambiar este contrato = cambiar agente + web + `docs/contracts/*.schema.json` + ejemplos en el mismo PR (ADR-0001).
 
-> **Nota de compatibilidad:** el saneamiento de clase C descrito en la regla 1.2 se aplica en el endpoint de ingest desde `main` (commit `d844e2a`, PR #12). El tag `v0.1.11` publicado (`9ead440`) es anterior y no incluye ese cambio; los artefactos publicados no se reemplazan (AGENTS.md §7.5).
+> **Nota de compatibilidad:** el saneamiento de clase C descrito en la regla 1.2 se aplica en el endpoint de ingest desde `main` (commit `d844e2a`, PR #12). El tag `v0.1.11` publicado (`9ead440`) es anterior y no incluye ese cambio; `v0.1.12` sí lo incorpora. Los artefactos publicados no se reemplazan (AGENTS.md §7.5).
 
 ## 1. Request
 
