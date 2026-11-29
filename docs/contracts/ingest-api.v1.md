@@ -1,8 +1,10 @@
 # Contrato de API — `/api/ingest` v1
 
-**Estado:** Congelado para v1 · **Fuente:** spec v2.1 §5.1, §6, §8, §9 · **Última actualización:** 2026-11-03
+**Estado:** Congelado para v1 · **Fuente:** spec v2.1 §5.1, §6, §8, §9 · **Última actualización:** 2026-11-29
 
 > Cambiar este contrato = cambiar agente + web + `docs/contracts/*.schema.json` + ejemplos en el mismo PR (ADR-0001).
+
+> **Nota de compatibilidad:** el saneamiento de clase C descrito en la regla 1.2 se aplica en el endpoint de ingest desde `main` (commit `d844e2a`, PR #12). El tag `v0.1.11` publicado (`9ead440`) es anterior y no incluye ese cambio; los artefactos publicados no se reemplazan (AGENTS.md §7.5).
 
 ## 1. Request
 
@@ -39,7 +41,7 @@ Ejemplo completo válido: `examples/ingest-request.valid.json`. Contraejemplo: `
 ### 1.3 Límites
 
 - Payload máximo comprimido: **128 KB**; sin comprimir: **512 KB** (413 si se excede).
-- `top_hosts` ≤ 50 · `top_ports` ≤ 50 · `top_countries` ≤ 30 · `alerts` ≤ 50 por ventana.
+- `top_hosts` ≤ 50 · `top_ports` ≤ 50 · `top_countries` ≤ 30 · `alerts` ≤ 50 por ventana. El tope de alertas está aplicado en el agente (`agent/crates/sc-detect/src/lib.rs:113`, `alerts.truncate(config.max_alerts)`, default 50 en `:60`), además del límite de Zod en la web.
 
 ### 1.4 Rate limit
 

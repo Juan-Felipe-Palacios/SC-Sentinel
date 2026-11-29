@@ -6,7 +6,7 @@ Aplica a cada tag `vX.Y.Z` (SemVer estricto: breaking=major · features=minor ·
 
 - [ ] CI verde en todos los jobs (rust.yml en windows+ubuntu, web.yml, contracts.yml).
 - [ ] `cargo audit` y `cargo deny check` sin advertencias críticas nuevas.
-- [ ] Contratos: los 4 schemas + 4 ejemplos pasan; zod↔serde fixtures en verde en ambos lados.
+- [ ] Contratos: los 3 schemas + 8 ejemplos pasan; zod↔serde fixtures en verde en ambos lados.
 - [ ] Golden tests de agregación revisados (diff de snapshots aceptado conscientemente).
 - [ ] CHANGELOG actualizado (`docs/release/changelog.md`) con entrada de la versión.
 - [ ] Documentación actualizada si el comportamiento cambió: spec (changelog §C si aplica), runbooks, ADRs nuevos.
@@ -21,10 +21,10 @@ Aplica a cada tag `vX.Y.Z` (SemVer estricto: breaking=major · features=minor ·
   - `sc-sentinel-agent-vX.Y.Z-windows-x64.zip`
   - `sc-sentinel-agent-vX.Y.Z-linux-x64.tar.gz`
   - `SHA256SUMS.txt` (hashes de TODOS los binarios, generado por CI).
-- [ ] Artefacto verificado con el script: `pwsh ./scripts/verify-agent.ps1 -ZipPath <zip>` → hash, 10 ficheros (incluidos `sc-gui.exe` y `abrir-gui.bat`), sumas internas, `--version`, `--list-interfaces` con la captura live, higiene del binario y arranque con GeoLite2. Debe salir "TODO CORRECTO" y código 0.
+- [ ] Artefacto verificado con el script: `pwsh ./scripts/verify-agent.ps1 -ZipPath <zip>` → hash, 15 ficheros (incluidos `sc-gui.exe` y `abrir-gui.bat`), sumas internas, `--version`, `--list-interfaces` con la captura live, higiene del binario y arranque con GeoLite2. Debe salir "TODO CORRECTO" y código 0.
 - [ ] Binarios probados en máquina limpia (o VM): instalar, capturar 2 min, verificar ingesta, desinstalar.
 - [ ] Instalador de un clic probado de verdad: doble clic en `instalar-sc-sentinel.bat` (o modo desatendido con `<device_id>` y el token en `SCS_INSTALL_TOKEN`), UAC aceptado, servicio «SC Sentinel Network Agent» en ejecución, puertos 2055/4739 abiertos y `SC_INGEST_TOKEN`/`SC_SENTINEL_DEVICE_ID` en el `Environment` del servicio.
-- [ ] Instalación verificada con `pwsh ./scripts/verify-agent.ps1 -SkipPackage -Service` **como administrador** → servicio Running, 3 acciones de recovery, binPath con `--config`/`--no-capture`, `.host-key`, spool, log con `GeoIP: base GeoLite2 cargada` y sockets UDP del colector abiertos.
+- [ ] Instalación verificada con `pwsh ./scripts/verify-agent.ps1 -SkipPackage -Service` **como administrador** → servicio Running, 3 acciones de recovery, binPath con `--config`/`--no-capture`, `.host-key`, spool, log con `GeoIP: base GeoLite2 (Country|ASN) cargada` y sockets UDP del colector abiertos.
 - [ ] `desinstalar-sc-sentinel.bat` probado: servicio eliminado (`sc.exe query` → 1060), sin residuos en `C:\Program Files` ni en `C:\ProgramData`.
 
 ## 3. Firma (fase actual: plan registrada)

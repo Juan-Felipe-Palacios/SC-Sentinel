@@ -140,12 +140,12 @@ NSIS/`.sh`. Sustituye a 0.1.9, que queda publicada como está.
   `geolite2.rs`, con el titular correcto (Giuliano Bellini y colaboradores).
   ADR-0019 y los avisos dejan de afirmar que no hay código de terceros.
 
-## [0.1.6] � 2026-11-14
+## [0.1.6] — 2026-11-14
 
 ### Added
 - (Agent) Soporte opcional de GeoLite2-ASN: `top_asns` en el snapshot y flags
   `geo_asn_loaded`/`geo_country_loaded` en `/status`. La base ASN se carga de
-  forma independiente; si falta, `top_asns` queda vac�o sin impedir el arranque.
+  forma independiente; si falta, `top_asns` queda vacío sin impedir el arranque.
 
 ### Changed
 - (Agent) `WindowSnapshot` y Zod/JSON Schema aceptan `top_asns` como campo opcional.

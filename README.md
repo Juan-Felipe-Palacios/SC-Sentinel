@@ -105,14 +105,14 @@ SC-Sentinel/
 │                                 # operators, query, auth, cron/cleanup, csp-report
 ├── docs/                         # spec (fuente de verdad), ADRs, contratos, runbooks
 │   ├── README.md                 # índice verificable de todos los directorios
-│   ├── adr/                      # ADR-0001 … ADR-0022
+│   ├── adr/                      # ADR-0001 … ADR-0023
 │   ├── contracts/                # JSON Schema (window-snapshot/alert/agent-health v1)
 │   │                             # + specs markdown (chat-api, ingest-api v1)
 │   └── OT/                       # plan de M6 (E0–E10): identificación pasiva OT
 ├── scripts/                      # despliegue, verify-*, migraciones, gates de docs
 ├── installer/                    # fuente NSIS (sc-sentinel.nsi)
 └── .github/workflows/            # CI: rust · web · contracts · release
-                                  #      installer-windows · ai-cron
+                                  #      installer-windows · ai-cron · skills
 ```
 
 ## Desarrollo local (requerido: Rust stable, Node 20+, pnpm 10+)
