@@ -22,6 +22,7 @@ import {
 import ArchitectureDiagram from "@/components/marketing/ArchitectureDiagram";
 import DashboardSection from "@/components/marketing/DashboardSection";
 import AIBenefitsSection from "@/components/marketing/AIBenefitsSection";
+import OtSecuritySection from "@/components/marketing/OtSecuritySection";
 import { ChatWidget } from "@/components/chat/ChatWidget";
 import { PRODUCT, PRODUCT_VERSION_LABEL } from "@/lib/product-facts";
 
@@ -362,6 +363,9 @@ export default function MarketingHome() {
           </div>
         </div>
       </section>
+
+      {/* ===================== CIBERSEGURIDAD Y PROTOCOLOS OT ===================== */}
+      <OtSecuritySection />
 
       {/* ===================== DASHBOARD INTERACTIVO Y EXPLICACIÓN DE CARDS ===================== */}
       <DashboardSection />
