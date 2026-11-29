@@ -3,19 +3,60 @@
 
 import { z } from 'zod';
 
+// Clase C (AGENTS.md §8): IP real, nombre de host, MAC, payload. Nunca debe
+// persistirse ni renderizarse. El agente puede incluirla en `evidence` y en
+// `ip_display` cuando corre con `anonymize_hosts=false`; el límite de ingest
+// sanea ambos antes de que lleguen a Neon.
+export const CLASS_C_REDACTED = '[dato omitido]';
+
+const IPV4_RE = /\b(?:(?:25[0-5]|2[0-4]\d|1\d{2}|[1-9]?\d)\.){3}(?:25[0-5]|2[0-4]\d|1\d{2}|[1-9]?\d)\b/g;
+const IPV6_RE = /(?:\b(?:[0-9a-fA-F]{1,4}:){7}[0-9a-fA-F]{1,4}\b|\b(?:[0-9a-fA-F]{1,4}:){1,7}:[0-9a-fA-F]{0,4}\b|::[0-9a-fA-F]{1,4}\b)/g;
+
+export function sanitizeClassCValue(value: string): string {
+  return value.replace(IPV4_RE, CLASS_C_REDACTED).replace(IPV6_RE, CLASS_C_REDACTED);
+}
+
+export function containsClassC(value: string): boolean {
+  IPV4_RE.lastIndex = 0;
+  IPV6_RE.lastIndex = 0;
+  return IPV4_RE.test(value) || IPV6_RE.test(value);
+}
+
+let classCSanitizedCount = 0;
+function logClassCSanitized(field: string, ruleId?: string): void {
+  classCSanitizedCount += 1;
+  // Nunca se registra el valor, solo el campo y un contador (AGENTS.md §5).
+  console.warn(
+    JSON.stringify({
+      event: 'ingest_class_c_sanitized',
+      count: classCSanitizedCount,
+      field,
+      rule_id: ruleId ?? null,
+    })
+  );
+}
+
 export const CounterSchema = z.number().int().min(0);
 
-export const HostStatsSchema = z.object({
-  host_key: z.string().min(8).max(64),
-  ip_display: z.string().nullable(),
-  // ISO 3166-1 alpha-2, o "LAN" cuando el host es una IP privada/reservada
-  // (GeoLite2 no las contiene: marcarlas evita confundirlas con "país desconocido").
-  country: z.string().regex(/^[A-Z]{2,3}$/).nullable().optional(),
-  bytes_in: CounterSchema,
-  bytes_out: CounterSchema,
-  packets: CounterSchema,
-  risk_score: z.number().min(0).max(1).nullable().optional(),
-});
+export const HostStatsSchema = z
+  .object({
+    host_key: z.string().min(8).max(64),
+    ip_display: z.string().nullable(),
+    // ISO 3166-1 alpha-2, o "LAN" cuando el host es una IP privada/reservada
+    // (GeoLite2 no las contiene: marcarlas evita confundirlas con "país desconocido").
+    country: z.string().regex(/^[A-Z]{2,3}$/).nullable().optional(),
+    bytes_in: CounterSchema,
+    bytes_out: CounterSchema,
+    packets: CounterSchema,
+    risk_score: z.number().min(0).max(1).nullable().optional(),
+  })
+  .transform((host) => {
+    if (host.ip_display && containsClassC(host.ip_display)) {
+      logClassCSanitized('ip_display');
+      return { ...host, ip_display: null };
+    }
+    return host;
+  });
 
 export const PortStatSchema = z.object({
   port: z.number().int().min(1).max(65535),
@@ -37,23 +78,60 @@ export const AsnStatSchema = z.object({
   hosts: CounterSchema,
 });
 
-export const AlertSchema = z.object({
-  rule_id: z.string().regex(/^[a-z0-9_]+$/).max(64),
-  severity: z.enum(['info', 'low', 'medium', 'high', 'critical']),
-  title: z.string().min(1).max(200),
-  description: z.string().max(1000).optional(),
-  evidence: z
-    .record(z.string(), z.string())
-    .refine(
-      (ev) => {
-        if (!ev) return true;
-        const keys = Object.keys(ev);
-        return keys.length >= 1 && keys.length <= 32;
-      },
-      { message: 'evidence must contain between 1 and 32 key-value pairs if present' }
-    )
-    .optional(),
-});
+export const AlertSchema = z
+  .object({
+    rule_id: z.string().regex(/^[a-z0-9_]+$/).max(64),
+    severity: z.enum(['info', 'low', 'medium', 'high', 'critical']),
+    title: z.string().min(1).max(200),
+    description: z.string().max(1000).optional(),
+    evidence: z
+      .record(z.string(), z.string())
+      .refine(
+        (ev) => {
+          if (!ev) return true;
+          const keys = Object.keys(ev);
+          return keys.length >= 1 && keys.length <= 32;
+        },
+        { message: 'evidence must contain between 1 and 32 key-value pairs if present' }
+      )
+      .optional(),
+  })
+  .transform((alert) => {
+    const title = sanitizeClassCValue(alert.title);
+    const description =
+      alert.description === undefined ? undefined : sanitizeClassCValue(alert.description);
+    let changed = title !== alert.title || description !== alert.description;
+
+    let evidence = alert.evidence;
+    if (evidence) {
+      const clean: Record<string, string> = {};
+      for (const [key, value] of Object.entries(evidence)) {
+        const sanitized = sanitizeClassCValue(value);
+        if (sanitized !== value) {
+          changed = true;
+          logClassCSanitized(`evidence.${key}`, alert.rule_id);
+        }
+        clean[key] = sanitized;
+      }
+      evidence = clean;
+    }
+    if (title !== alert.title || description !== alert.description) {
+      changed = true;
+      logClassCSanitized(title !== alert.title ? 'title' : 'description', alert.rule_id);
+    }
+    // `changed` se mantiene para futuras métricas; la transformación siempre
+    // devuelve la copia saneada, incluso cuando no había nada que ocultar.
+    void changed;
+    // No propagar `description`/`evidence` como claves obligatorias con valor
+    // undefined: el tipo inferido debe seguir marcándolas opcionales.
+    return {
+      rule_id: alert.rule_id,
+      severity: alert.severity,
+      title,
+      ...(description !== undefined ? { description } : {}),
+      ...(evidence !== undefined ? { evidence } : {}),
+    };
+  });
 
 export const AgentHealthSchema = z.object({
   capture_status: z.enum(['ok', 'degraded', 'error']),

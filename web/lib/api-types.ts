@@ -131,6 +131,11 @@ export interface AlertItem {
   sla_remaining_seconds: number;
   updated_at: string | null;
   notes_count: number;
+  /** Triage Context v1: derivado en la nube; nullable por compatibilidad. */
+  what?: string | null;
+  signal?: string | null;
+  recommendation?: string | null;
+  template_version?: number | null;
 }
 
 export interface AlertsResponse {

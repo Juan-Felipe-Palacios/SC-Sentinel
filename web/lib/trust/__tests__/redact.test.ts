@@ -38,6 +38,10 @@ const alert: AlertItem = {
   sla_remaining_seconds: 3600,
   updated_at: '2026-11-09T00:00:00.000Z',
   notes_count: 0,
+  what: 'Conexión desde 203.0.113.7 en la ventana',
+  signal: 'Coincidencia con 2001:db8::1',
+  recommendation: 'Revisar el host 198.51.100.9',
+  template_version: 1,
 };
 
 const insight: AiInsightRecord = {
@@ -76,8 +80,20 @@ describe('redacción de Trust Pages', () => {
 
     expect(result.description).toBeNull();
     expect(result.evidence).toBeNull();
-    expect(result.title).toContain('•••.•••.•••.•••');
+    expect(result.title).toContain('[dato omitido]');
     expect(result.title).not.toContain('203.0.113.7');
+  });
+
+  it('no filtra los bloques derivados ni su versión a Trust Pages', () => {
+    const result = redactTrustAlert(alert);
+
+    expect(result.what).toBeNull();
+    expect(result.signal).toBeNull();
+    expect(result.recommendation).toBeNull();
+    expect(result.template_version).toBeNull();
+    expect(JSON.stringify(result)).not.toContain('203.0.113.7');
+    expect(JSON.stringify(result)).not.toContain('2001:db8::1');
+    expect(JSON.stringify(result)).not.toContain('198.51.100.9');
   });
 
   it('elimina identificadores internos y redacta todo el texto del insight', () => {

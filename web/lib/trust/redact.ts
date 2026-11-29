@@ -3,6 +3,7 @@
 // IPs ni evidencia de alertas, ni siquiera en el payload RSC que serializa Next.
 
 import type { AiInsightRecord } from '@/lib/ai/analyze';
+import { sanitizeClassCValue } from '@/lib/schemas/ingest';
 import type { AlertItem } from '@/lib/query/alerts';
 import type { HostMetricItem } from '@/lib/query/hosts';
 
@@ -23,13 +24,35 @@ export function redactTrustHost(host: HostMetricItem): HostMetricItem {
   };
 }
 
-/** Alerta pública: sin descripción ni evidencia; el título se conserva redactado. */
+/**
+ * Alerta pública: allow-list explícito. No se usa spread: cualquier campo
+ * nuevo (en particular `what`, `signal` y `recommendation`) queda fuera.
+ */
 export function redactTrustAlert(alert: AlertItem): AlertItem {
   return {
-    ...alert,
-    title: redactIpv4(alert.title),
+    id: alert.id,
+    window_id: '',
+    rule_id: '',
+    severity: alert.severity,
+    title: redactIpv4(sanitizeClassCValue(alert.title)),
     description: null,
     evidence: null,
+    created_at: alert.created_at,
+    status: alert.status,
+    assignee: null,
+    assignee_operator_id: null,
+    acknowledged_at: null,
+    resolved_at: null,
+    sla_due_at: null,
+    expires_at: null,
+    sla_breached: false,
+    sla_remaining_seconds: 0,
+    updated_at: null,
+    notes_count: 0,
+    what: null,
+    signal: null,
+    recommendation: null,
+    template_version: null,
   };
 }
 

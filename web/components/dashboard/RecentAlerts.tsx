@@ -66,6 +66,28 @@ export function RecentAlerts({ alerts }: { alerts: AlertItem[] }) {
                 {alert.description ? (
                   <p className="mt-1 text-[11px] leading-5 text-slate-400 line-clamp-2">{alert.description}</p>
                 ) : null}
+                {alert.what || alert.signal || alert.recommendation ? (
+                  <div className="mt-2 space-y-1">
+                    {alert.what ? (
+                      <p className="text-[11px] leading-5 text-slate-200 line-clamp-2">
+                        <span className="font-mono text-[9px] uppercase tracking-[0.18em] text-sky-400">Qué pasó: </span>
+                        {alert.what}
+                      </p>
+                    ) : null}
+                    {alert.signal ? (
+                      <p className="text-[11px] leading-5 text-slate-200 line-clamp-2">
+                        <span className="font-mono text-[9px] uppercase tracking-[0.18em] text-sky-400">Señal: </span>
+                        {alert.signal}
+                      </p>
+                    ) : null}
+                    {alert.recommendation ? (
+                      <p className="text-[11px] leading-5 text-slate-200 line-clamp-2">
+                        <span className="font-mono text-[9px] uppercase tracking-[0.18em] text-amber-400">Qué hacer: </span>
+                        {alert.recommendation}
+                      </p>
+                    ) : null}
+                  </div>
+                ) : null}
               </li>
             );
           })}

@@ -331,6 +331,28 @@ export function AlertsView({ range }: { range: QueryRange }) {
                     {alert.description ? (
                       <p className="mt-1 text-[12px] leading-5 text-slate-400">{alert.description}</p>
                     ) : null}
+                    {alert.what || alert.signal || alert.recommendation ? (
+                      <div className="mt-3 space-y-2">
+                        {alert.what ? (
+                          <div className="rounded-lg border border-slate-800 bg-slate-950/60 p-3">
+                            <p className="font-mono text-[9px] uppercase tracking-[0.18em] text-sky-400">Qué pasó</p>
+                            <p className="mt-1 text-[12px] leading-5 text-slate-200">{alert.what}</p>
+                          </div>
+                        ) : null}
+                        {alert.signal ? (
+                          <div className="rounded-lg border border-slate-800 bg-slate-950/60 p-3">
+                            <p className="font-mono text-[9px] uppercase tracking-[0.18em] text-sky-400">Señal que la disparó</p>
+                            <p className="mt-1 text-[12px] leading-5 text-slate-200">{alert.signal}</p>
+                          </div>
+                        ) : null}
+                        {alert.recommendation ? (
+                          <div className="rounded-lg border border-slate-800 bg-slate-950/60 p-3">
+                            <p className="font-mono text-[9px] uppercase tracking-[0.18em] text-amber-400">Qué hacer</p>
+                            <p className="mt-1 text-[12px] leading-5 text-slate-200">{alert.recommendation}</p>
+                          </div>
+                        ) : null}
+                      </div>
+                    ) : null}
                     <div className="mt-2 flex flex-wrap items-center gap-3 font-mono text-[9px] uppercase tracking-[0.14em] text-slate-400">
                       <span className="inline-flex items-center gap-1">
                         <User className="size-3" aria-hidden="true" />
@@ -358,9 +380,14 @@ export function AlertsView({ range }: { range: QueryRange }) {
                 {alert.evidence ? (
                   <div className="mt-3 space-y-1.5">
                     <SyntheticEvidenceBadge evidence={alert.evidence} />
-                    <pre className="overflow-x-auto rounded-lg border border-slate-800 bg-slate-950/80 p-3 font-mono text-[10px] leading-5 text-sky-300">
-                      {JSON.stringify(alert.evidence, null, 2)}
-                    </pre>
+                    <details className="rounded-lg border border-slate-800 bg-slate-950/80">
+                      <summary className="cursor-pointer p-3 font-mono text-[9px] uppercase tracking-[0.18em] text-slate-400">
+                        Evidencia técnica
+                      </summary>
+                      <pre className="overflow-x-auto border-t border-slate-800 p-3 font-mono text-[10px] leading-5 text-sky-300">
+                        {JSON.stringify(alert.evidence, null, 2)}
+                      </pre>
+                    </details>
                   </div>
                 ) : null}
 
