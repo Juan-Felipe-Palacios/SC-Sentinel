@@ -13,8 +13,34 @@ Formato: Keep a Changelog 1.1 (semantic entries) publicado también en cada GitH
 - (Web) Puertos OT (102, 502, 20000, 2404) con badge en la matriz de conexiones
   y pestaña «Activos OT» en Conexiones.
 - (Sensor) Gate pasivo de CI (`scripts/verify-passive.sh`, ADR-0022) y target
-  `linux-x64-sensor` en el empaquetador. El sensor Linux **no** forma parte de
-  esta release: hasta su embarque la captura OT es solo por puerto.
+  `linux-x64-sensor` en el empaquetador. El sensor Linux **sí** forma parte de
+  la release 0.1.11 (`sc-sentinel-agent-v0.1.11-linux-x64-sensor.tar.gz`).
+
+## [0.1.11] — 2026-11-29
+
+Tag `v0.1.11` publicado sobre el merge del PR #11 (`9ead440`). Los artefactos
+publicados corresponden a ese commit; los correctivos de seguimiento del
+PR #12 (`3a7300d`) se documentan aquí y **no reemplazan** los assets publicados.
+
+### Added
+- (Web) Contexto de triage determinista en el dashboard: tres bloques («Qué
+  pasó», «Señal que la disparó», «Qué hacer») para 10 pares
+  `rule_id|severity`, con fallback genérico, `template_version=1`, evidencia
+  colapsable y glosario en `docs/operations/alert-lifecycle.md`.
+
+### Fixed
+- (Ops) Restaurada la versión `0.1.10` de la dependencia de terceros
+  `ab_glyph_rasterizer` en `agent/Cargo.lock` (el bump había cambiado también
+  esa entrada; los 12 crates `sc-*` sí quedaron en `0.1.11`).
+- (Security) Sanitización de clase C en OT y en `snapshot_json`: alertas OT,
+  `host_key`, `ip_display`, `asn_org`, claves/valores de `evidence`, `ot` y
+  `health.last_error` pasan por el detector IPv4/IPv6/hostname/MAC antes de
+  persistirse en Neon o reenviarse al proveedor de IA (PR #12).
+- (Security) `redactTrustInsight` usa allow-list explícito y sanea IPv6,
+  hostnames y MAC en Trust Pages; los cuatro campos derivados quedan `null`
+  en `redactTrustAlert` (PR #12).
+- (Ops) `verify-agent.ps1` ya no imprime valores de credenciales de prueba:
+  solo comprueba su forma con `-like` y oculta los valores (PR #12).
 
 ## [0.1.10] — 2026-11-24
 

@@ -31,7 +31,7 @@ Ejemplo completo válido: `examples/ingest-request.valid.json`. Contraejemplo: `
 
 ### 1.2 Reglas de privacidad (normativas)
 
-- Por defecto (`anonymize_hosts = false`) `ip_display` lleva la IP textual del host (IPv4 o IPv6) y el dashboard resuelve el nombre por DNS inverso.
+- El agente envía `ip_display` con la IP textual del host cuando `anonymize_hosts = false`, o `null` cuando `anonymize_hosts = true`. Desde v0.1.11, el endpoint de ingest **anula `ip_display` en la nube** si el valor parece una IP, un nombre de host o una MAC (clase C, §8 de `AGENTS.md`); el dashboard ya no resuelve DNS inverso sobre ese valor. El comportamiento local del agente no cambia.
 - Si `anonymize_hosts = true` (config del agente), `ip_display` se envía **`null`** — la IP real nunca sale del nodo; `host_key` (HMAC truncado) es el único identificador persistente.
 - Las IPs privadas/reservadas (RFC1918, loopback, link-local, CGNAT, ULA IPv6) no están en GeoLite2 y se emiten con `country: "LAN"` para no confundirlas con destinos sin geolocalizar.
 - El snapshot contiene SOLO señales agregadas. Jamás raw packets ni flujos individuales.

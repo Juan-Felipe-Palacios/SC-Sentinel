@@ -61,7 +61,7 @@ export default function Privacy() {
         </ul>
         <h3 className="font-display text-base font-semibold text-sc-text">Identificadores</h3>
         <ul className="list-disc space-y-1 pl-6 text-sm leading-relaxed text-sc-text-muted">
-          <li>IP del destino y clave de host hasheada (`host_key`, HMAC truncada). Por defecto el panel muestra IP y nombre de host para que el operador identifique el destino; el nombre se resuelve por DNS inverso en el servidor.</li>
+          <li>Clave de host hasheada (`host_key`, HMAC truncada). El agente puede incluir la IP textual del host en `ip_display` cuando se configura con `anonymize_hosts=false`, pero desde v0.1.11 el endpoint de ingest la anula en la nube si parece una IP, un nombre de host o una MAC (clase C, §8 de `AGENTS.md`). El panel no muestra esa IP ni resuelve DNS inverso sobre el valor.</li>
           <li>Si se activa <code>anonymize_hosts=true</code> en la configuración del agente, la IP real <strong>no sale del equipo</strong>: el campo `ip_display` se envía `null` y el panel muestra solo la clave hasheada (contrato <code>ingest-api.v1.md</code>).</li>
           <li>Identificadores técnicos del dispositivo (<code>device_id</code>, hostname del nodo, versión del agente) para administrar el enrollment.</li>
         </ul>
