@@ -255,7 +255,11 @@ export function fallbackExplanationFor(
   return genericFallback(safeBuildVars(alert, windowContext));
 }
 
-/** Función pura y sincrónica: convierte una alerta en tres bloques de texto. */
+/**
+ * Sincrónica y determinista para la misma entrada: convierte una alerta en tres
+ * bloques. No es estrictamente pura: solo incrementa un contador y avisa por
+ * `console.warn` cuando sanea datos de clase C.
+ */
 export function explainAlert(alert: ExplainableAlert, windowContext: WindowContext): AlertExplanation {
   const vars = safeBuildVars(alert, windowContext);
   const key = `${alert.rule_id}|${vars.severity}`;
