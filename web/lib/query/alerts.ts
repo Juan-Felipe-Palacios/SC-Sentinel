@@ -6,6 +6,11 @@ import { getRangeBounds, type RangeBounds } from './range';
 import { bigintToNumber, defaultQueryDb, isoOrNull, queryRows, type QueryDb } from './db-rows';
 import { findActiveOperatorById } from './operators';
 import { alertDeadlines } from '@/lib/alerts/policy';
+import {
+  explainAlert,
+  fallbackExplanationFor,
+  windowContextFromEvidence,
+} from '@/lib/alerts/explain';
 import type { QueryRange } from '@/lib/schemas/query';
 
 export const ALERTS_LIMIT = 100;
@@ -50,6 +55,11 @@ export interface AlertItem {
   sla_remaining_seconds: number;
   updated_at: string | null;
   notes_count: number;
+  /** Triage Context v1: derivado en la nube; nullable por compatibilidad con filas antiguas. */
+  what?: string | null;
+  signal?: string | null;
+  recommendation?: string | null;
+  template_version?: number | null;
 }
 
 export type AlertExportItem = Pick<
@@ -196,6 +206,23 @@ function normalizeStatus(value: string | null | undefined): AlertStatus {
 }
 
 function mapAlertRow(row: AlertRow): AlertItem {
+  const evidence = parseJsonObject(row.evidence);
+  const createdAt = isoOrNull(row.created_at);
+  const source = {
+    rule_id: row.rule_id,
+    severity: row.severity,
+    title: row.title,
+    evidence,
+    created_at: createdAt,
+  };
+  const windowContext = windowContextFromEvidence(evidence, createdAt);
+  let explanation;
+  try {
+    explanation = explainAlert(source, windowContext);
+  } catch {
+    explanation = fallbackExplanationFor(source, windowContext);
+  }
+
   return {
     id: row.id,
     window_id: row.window_id,
@@ -203,8 +230,12 @@ function mapAlertRow(row: AlertRow): AlertItem {
     severity: row.severity,
     title: row.title,
     description: row.description,
-    evidence: parseJsonObject(row.evidence),
-    created_at: isoOrNull(row.created_at),
+    evidence,
+    created_at: createdAt,
+    what: explanation.what,
+    signal: explanation.signal,
+    recommendation: explanation.recommendation,
+    template_version: explanation.template_version,
     status: normalizeStatus(row.status),
     assignee: row.assignee ?? null,
     assignee_operator_id: row.assignee_operator_id ?? null,
