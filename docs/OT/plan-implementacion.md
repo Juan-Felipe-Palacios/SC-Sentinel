@@ -2,8 +2,8 @@
 
 ## 1. Estado del documento
 
-- **Versión:** 1.0 — 2026-11-25.
-- **HEAD de referencia:** `68aac69`.
+- **Versión:** 1.1 — 2026-11-29.
+- **HEAD de referencia:** `2252b38`.
 - **Alcance:** identificación pasiva de Modbus TCP, S7comm (incl. S7comm+), DNP3 e
   IEC 60870-5-104; bloque `ot` aditivo en `WindowSnapshot` v1; read model
   `ot_assets`; demo sintética; artefacto sensor Linux.
@@ -12,11 +12,18 @@
   porque las correcciones de §3 están medidas contra el repositorio y la base
   reales, no derivadas del diseño. El diseño sigue siendo la descripción del
   sistema y la fuente de las firmas byte a byte.
-- **Estado del milestone:** **aprobado el 2026-11-25** con **F1 OT en allowlist +
-  descubrimiento manual**; el baseline automático queda para F1.5/F2
-  (`docs/plans/etapa-2-backlog.md:49`). E2.0 está desbloqueada; E2 depende de E2.0
-  y E3–E10 (incl. E8.1/E8.2) del checkpoint E2.0/E2. La aprobación no autoriza
-  ejecución.
+- **Estado del milestone:** **F1 cerrado el 2026-11-29 — 15/15 etapas**, todas en
+  `hecho` en el tablero de [`seguimiento.md`](seguimiento.md); la última cerró el
+  cap de 8192 B del bloque `ot` en `OtBlockSchema`. M6 se aprobó el 2026-11-25 con
+  **F1 OT en allowlist + descubrimiento manual**
+  (`docs/plans/etapa-2-backlog.md:49`) y el propietario saltó el checkpoint
+  E2.0/E2 el 2026-11-26; no quedan etapas pendientes de F1.
+- **Gates vigentes (ningún agente los cierra):** B-028 (rotación de secretos, N4);
+  regeneración del ZIP 0.1.10 por la fuga de `.cargo\registry` (N4); verificación
+  del camino OT contra Neon real (HTTP 402 hasta el reset de cuota); `cargo fuzz`
+  real (decisión del propietario). El baseline automático, las reglas OT
+  restantes, el BPF por CIDR y la topología real IT/OT quedan para F1.5/F2 (§8).
+  Este documento no autoriza ejecución (AGENTS.md §3).
 - **Cards de red (solicitud del propietario, 2026-11-25):** dos cards en
   `/dashboard/connections`: «Mapa OT observado» (E8.1) y «Mapa de exposición IT»
   (E8.2). No son topologías completas: el contrato actual no publica aristas; la
