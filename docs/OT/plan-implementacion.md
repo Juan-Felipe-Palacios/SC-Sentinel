@@ -438,15 +438,16 @@ tabla, no se aplica 0017. Queda como peso muerto documentado.
 
 | Gate | Dónde | Quién decide |
 |---|---|---|
-| Checkpoint E2.0/E2 (4 protocolos + 3 gates de contrato) | §4, E2.0/E2 | propietario |
+| Checkpoint E2.0/E2 (4 protocolos + 3 gates de contrato) | §4, E2.0/E2 | cerrado: **saltado por el propietario el 2026-11-26** (E3 se ejecutó sin él) |
 | Topología real IT/OT (contrato de aristas, §8) | §8 | propietario (default: no en F1) |
 | Aplicar 0017 a la Neon de producción | N3 | propietario |
 | B-028 (rotación de `SC_HMAC_KEY`: discontinuidad vs. versionado) | `docs/plans/etapa-2-backlog.md:111` | propietario |
-| Renombrar `ot_ot_in_it_zone` → `ot_it_zone_crossing` | §3 corrección 5 | propietario (default: sí, antes de que el id entre en `alerts`) |
+| Renombrar `ot_ot_in_it_zone` → `ot_it_zone_crossing` | §3 corrección 5 | cerrado: **D7 (2026-11-26)**; aplicado en docs y en `web/lib/ot/from-snapshot.ts` |
 | "F1" sobrecargado (DPI+blacklists en el backlog vs. fase 1 OT en el diseño) | `docs/plans/etapa-2-backlog.md` vs. diseño | propietario (default: nota, sin renombrar el roadmap) |
 
 La aprobación de M6 se otorgó el 2026-11-25 (`docs/plans/etapa-2-backlog.md:49`);
-el gate vigente es el checkpoint E2.0/E2. Ninguno de estos gates se resuelve por
+F1 está cerrado desde el 2026-11-29 (15/15 etapas); los gates vigentes son B-028,
+el artefacto 0.1.10 y la verificación contra Neon. Ninguno se resuelve por
 cuenta propia (AGENTS.md §13.7).
 
 ## 7. Límites de verificación

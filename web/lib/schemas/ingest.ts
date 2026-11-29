@@ -232,14 +232,30 @@ export const OtEndpointSchema = z.object({
   port: z.number().int().min(1).max(65535),
 });
 
-export const OtBlockSchema = z.object({
-  engine: z.string().min(1).max(32),
-  capture_mode: z.enum(['live', 'offline']),
-  truncated: z.boolean(),
-  events: z.array(OtEventSchema).max(8),
-  protocols: z.array(OtProtocolSchema).max(6),
-  endpoints: z.array(OtEndpointSchema).max(16),
-});
+/** Presupuesto del bloque `ot` (diseño M6 §3.1): 8192 B de JSON UTF-8 sin comprimir. */
+export const OT_BLOCK_MAX_BYTES = 8192;
+
+// El cap de bytes no se puede expresar en JSON Schema; se valida acá, en la
+// segunda pasada del ingest. Un bloque que lo supera se descarta (`ot_block_discarded`)
+// y la ventana sigue: nunca 4xx por `ot` (invariante M6, G2).
+export const OtBlockSchema = z
+  .object({
+    engine: z.string().min(1).max(32),
+    capture_mode: z.enum(['live', 'offline']),
+    truncated: z.boolean(),
+    events: z.array(OtEventSchema).max(8),
+    protocols: z.array(OtProtocolSchema).max(6),
+    endpoints: z.array(OtEndpointSchema).max(16),
+  })
+  .superRefine((block, ctx) => {
+    const bytes = new TextEncoder().encode(JSON.stringify(block)).length;
+    if (bytes > OT_BLOCK_MAX_BYTES) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: `bloque ot de ${bytes} B supera el cap de ${OT_BLOCK_MAX_BYTES} B`,
+      });
+    }
+  });
 
 // Primera pasada (E7): el core acepta `ot` como `unknown` y el bloque se valida
 // aparte con `OtBlockSchema`. Así un bloque OT malformado se descarta (y se

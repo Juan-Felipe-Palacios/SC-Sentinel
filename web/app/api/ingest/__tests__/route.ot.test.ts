@@ -152,4 +152,43 @@ describe('POST /api/ingest · bloque ot (E7)', () => {
     const logged = errorSpy.mock.calls.map((call) => String(call.join(' '))).join('\n');
     expect(logged).toContain('ot_block_discarded');
   });
+
+  it('un bloque `ot` que supera el cap de 8192 B responde 200 y se descarta', async () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const base = snapshot('snapshot-ot-valid.json');
+    // Dentro de los topes estructurales (8 eventos, 32 pares de evidencia de
+    // 128 chars) pero muy por encima del presupuesto de bytes del bloque.
+    const oversizeBytes = {
+      ...base,
+      ot: {
+        engine: 'port_only',
+        capture_mode: 'live',
+        truncated: false,
+        events: Array.from({ length: 8 }, () => ({
+          rule: 'ot_new_master',
+          host_key: 'a'.repeat(32),
+          protocol: 'modbus',
+          confidence: 0.95,
+          evidence: Object.fromEntries(
+            Array.from({ length: 32 }, (_, index) => [`k${index}`, 'x'.repeat(128)])
+          ),
+          client: 'b'.repeat(32),
+          server: 'c'.repeat(32),
+        })),
+        protocols: [],
+        endpoints: [],
+      },
+    };
+    expect(Buffer.byteLength(JSON.stringify(oversizeBytes.ot))).toBeGreaterThan(8192);
+
+    const { status, json } = await post(oversizeBytes as Record<string, unknown>);
+    expect(status).toBe(200);
+    expect(json.status).toBe('processed');
+
+    const texts = h.state.statements.map((s) => s.text).join('\n');
+    expect(texts).not.toContain('INSERT INTO ot_assets');
+    const logged = errorSpy.mock.calls.map((call) => String(call.join(' '))).join('\n');
+    expect(logged).toContain('ot_block_discarded');
+    expect(logged).toContain('8192 B');
+  });
 });
