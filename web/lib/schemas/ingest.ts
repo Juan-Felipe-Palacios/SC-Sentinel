@@ -9,17 +9,62 @@ import { z } from 'zod';
 // sanea ambos antes de que lleguen a Neon.
 export const CLASS_C_REDACTED = '[dato omitido]';
 
-const IPV4_RE = /\b(?:(?:25[0-5]|2[0-4]\d|1\d{2}|[1-9]?\d)\.){3}(?:25[0-5]|2[0-4]\d|1\d{2}|[1-9]?\d)\b/g;
-const IPV6_RE = /(?:\b(?:[0-9a-fA-F]{1,4}:){7}[0-9a-fA-F]{1,4}\b|\b(?:[0-9a-fA-F]{1,4}:){1,7}:[0-9a-fA-F]{0,4}\b|::[0-9a-fA-F]{1,4}\b)/g;
+// Sin \\b: una IP pegada a texto (`host203.0.113.7`) también es clase C.
+const IPV4_RE = /(?:25[0-5]|2[0-4]\d|1\d{2}|[1-9]?\d)(?:\.(?:25[0-5]|2[0-4]\d|1\d{2}|[1-9]?\d)){3}/g;
+// IPv6 y MAC: se aceptan grupos hexadecimales con `::` o con letras, para no
+// confundir marcas de tiempo (`10:30:00`) con direcciones.
+const IPV6_RE = /(?:[0-9a-fA-F]{1,4}:){3,7}[0-9a-fA-F]{0,4}|(?:[0-9a-fA-F]{1,4}:){1,7}:[0-9a-fA-F]{0,4}|::[0-9a-fA-F:]+/g;
+const HOSTNAME_RE = /(?:[A-Za-z0-9_-]+\.)+[A-Za-z]{2,}/g;
+
+function redactIpv6(match: string): string {
+  return /[a-fA-F]/.test(match) || match.includes('::') ? CLASS_C_REDACTED : match;
+}
 
 export function sanitizeClassCValue(value: string): string {
-  return value.replace(IPV4_RE, CLASS_C_REDACTED).replace(IPV6_RE, CLASS_C_REDACTED);
+  return value
+    .replace(IPV4_RE, CLASS_C_REDACTED)
+    .replace(IPV6_RE, redactIpv6)
+    .replace(HOSTNAME_RE, CLASS_C_REDACTED);
 }
 
 export function containsClassC(value: string): boolean {
   IPV4_RE.lastIndex = 0;
   IPV6_RE.lastIndex = 0;
-  return IPV4_RE.test(value) || IPV6_RE.test(value);
+  HOSTNAME_RE.lastIndex = 0;
+  if (IPV4_RE.test(value) || HOSTNAME_RE.test(value)) return true;
+  // La comprobación de IPv6 reutiliza el mismo filtro que el reemplazo.
+  IPV6_RE.lastIndex = 0;
+  return [...value.matchAll(IPV6_RE)].some((m) => redactIpv6(m[0]) === CLASS_C_REDACTED);
+}
+
+/** Claves y valores de `evidence` saneados en un solo lugar (A1). */
+export function sanitizeEvidenceMap(
+  evidence: Record<string, string> | undefined
+): Record<string, string> | undefined {
+  if (!evidence) return undefined;
+  const clean: Record<string, string> = {};
+  for (const [key, value] of Object.entries(evidence)) {
+    clean[sanitizeClassCValue(key)] = sanitizeClassCValue(value);
+  }
+  return clean;
+}
+
+/**
+ * Copia profunda del snapshot para persistencia (A2): el agente puede incluir
+ * clase C en `ot`, `health.last_error`, `top_asns` o `top_hosts`. El hash de la
+ * ventana se calcula sobre el payload original, no sobre esta copia.
+ */
+export function sanitizeSnapshotForPersistence<T>(value: T): T {
+  if (typeof value === 'string') return sanitizeClassCValue(value) as T;
+  if (Array.isArray(value)) return value.map(sanitizeSnapshotForPersistence) as T;
+  if (value && typeof value === 'object') {
+    const out: Record<string, unknown> = {};
+    for (const [key, entry] of Object.entries(value as Record<string, unknown>)) {
+      out[sanitizeClassCValue(key)] = sanitizeSnapshotForPersistence(entry);
+    }
+    return out as T;
+  }
+  return value;
 }
 
 let classCSanitizedCount = 0;
@@ -106,12 +151,14 @@ export const AlertSchema = z
     if (evidence) {
       const clean: Record<string, string> = {};
       for (const [key, value] of Object.entries(evidence)) {
+        const cleanKey = sanitizeClassCValue(key);
         const sanitized = sanitizeClassCValue(value);
-        if (sanitized !== value) {
+        if (sanitized !== value || cleanKey !== key) {
           changed = true;
-          logClassCSanitized(`evidence.${key}`, alert.rule_id);
+          // Solo el nombre del campo, nunca su valor (AGENTS.md §5).
+          logClassCSanitized('evidence', alert.rule_id);
         }
-        clean[key] = sanitized;
+        clean[cleanKey] = sanitized;
       }
       evidence = clean;
     }
