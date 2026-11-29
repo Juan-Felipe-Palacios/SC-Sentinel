@@ -20,6 +20,33 @@ export interface ReleaseNote {
 
 export const RELEASES: ReleaseNote[] = [
   {
+    version: "0.1.11",
+    date: "29 nov 2026",
+    title: "Contexto de triage y saneamiento de clase C",
+    summary:
+      "Cada alerta incorpora tres bloques deterministas —Qué pasó, Señal que la disparó y Qué hacer— generados en la nube, sin tocar la detección del agente. Se refuerza el límite de ingest contra datos de clase C.",
+    highlight:
+      "Explicaciones deterministas por regla y severidad, con la evidencia técnica colapsable y Trust Pages sin campos derivados.",
+    groups: {
+      added: [
+        "Contexto de triage con 14 pares rule_id|severidad y fallback genérico (template_version=1).",
+        "Glosario de triage en docs/operations/alert-lifecycle.md.",
+      ],
+      changed: [
+        "La evidencia técnica queda en un bloque colapsable detrás de los tres bloques de texto.",
+        "Notas de release y changelog actualizados con los correctivos de seguimiento.",
+      ],
+      fixed: [
+        "Versión de ab_glyph_rasterizer restaurada a 0.1.10 en Cargo.lock.",
+        "Sanitización de clase C en alertas OT, snapshot_json, host_key, ip_display, asn_org y last_error.",
+        "redactTrustInsight usa allow-list y cubre IPv6, hostname y MAC.",
+      ],
+      security: [
+        "verify-agent.ps1 ya no imprime credenciales en modo de prueba.",
+      ],
+    },
+  },
+  {
     version: "0.1.8",
     date: "18 nov 2026",
     title: "CSP con nonce, endurecimiento de seguridad y GUI Stage 0",
