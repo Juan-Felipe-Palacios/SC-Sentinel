@@ -70,6 +70,10 @@ function bytes(vars: TemplateVars, key: string): string {
   return Number.isFinite(parsed) ? formatBytes(parsed) : 'no disponible';
 }
 
+function startEnd(vars: TemplateVars): string {
+  return `${val(vars, 'start')}–${val(vars, 'end')}`;
+}
+
 /**
  * Todas las reglas del agente incluyen `evidence.window` con formato
  * `start/end` (RFC3339), así que no hace falta consultar la base de datos.
@@ -160,11 +164,43 @@ export const RULE_TEMPLATES: Record<string, RuleTemplate> = {
   },
   'inbound_port_scan|high': {
     what: (v) =>
-      `Un peer remoto tocó ${num(v, 'distinct_ports')} puertos locales distintos en la ventana ${val(v, 'start')}–${val(v, 'end')}.`,
+      `Un peer remoto tocó ${num(v, 'distinct_ports')} puertos locales distintos en la ventana ${startEnd(v)}.`,
     signal: (v) =>
       `Se contaron ${num(v, 'distinct_ports')} puertos destino distintos y ${num(v, 'inbound_connections')} conexiones entrantes (alcance ${val(v, 'scope')}).`,
     recommendation: () =>
       'Confirmá si el acceso entrante es previsto; si no, revisá la actividad con el dueño del nodo.',
+  },
+  'port_scan|medium': {
+    what: (v) =>
+      `Un host local contactó ${num(v, 'distinct_ports')} puertos distintos en la ventana ${startEnd(v)}.`,
+    signal: (v) =>
+      `Se contaron ${num(v, 'distinct_ports')} puertos destino distintos y ${num(v, 'outbound_connections')} conexiones salientes, por debajo del umbral de criticidad.`,
+    recommendation: () =>
+      'Registrar el patrón y compararlo con ventanas anteriores; no requiere acción inmediata.',
+  },
+  'inbound_port_scan|medium': {
+    what: (v) =>
+      `Un peer remoto tocó ${num(v, 'distinct_ports')} puertos locales distintos en la ventana ${startEnd(v)}.`,
+    signal: (v) =>
+      `Se contaron ${num(v, 'distinct_ports')} puertos destino distintos y ${num(v, 'inbound_connections')} conexiones entrantes, por debajo del umbral de criticidad.`,
+    recommendation: () =>
+      'Registrar el patrón y compararlo con ventanas anteriores; no requiere acción inmediata.',
+  },
+  'volume_anomaly|medium': {
+    what: (v) =>
+      `El tráfico agregado alcanzó ${bytes(v, 'total_bytes')} en la ventana ${startEnd(v)}, sin superar el umbral de anomalía.`,
+    signal: (v) =>
+      `Bytes entrantes ${bytes(v, 'bytes_in')}, salientes ${bytes(v, 'bytes_out')} y total ${bytes(v, 'total_bytes')} (alcance ${val(v, 'scope')}).`,
+    recommendation: () =>
+      'Comparar el volumen con ventanas anteriores; no requiere acción inmediata.',
+  },
+  'parse_errors|medium': {
+    what: (v) =>
+      `El agente registró ${num(v, 'parse_errors')} errores de parseo en la ventana ${startEnd(v)}.`,
+    signal: (v) =>
+      `Estado informado: ${val(v, 'capture_status')}; paquetes observados ${num(v, 'packets_seen')}, descartados ${num(v, 'packets_dropped')}, errores de parseo ${num(v, 'parse_errors')}.`,
+    recommendation: () =>
+      'Revisar la salud del colector si el patrón se repite en ventanas consecutivas.',
   },
 };
 
@@ -195,17 +231,33 @@ function buildVars(alert: ExplainableAlert, windowContext: WindowContext): Templ
   return vars;
 }
 
+/** `buildVars` nunca debe lanzar: el fallback de la capa de consulta la reutiliza. */
+function safeBuildVars(alert: ExplainableAlert, windowContext: WindowContext): TemplateVars {
+  try {
+    return buildVars(alert, windowContext);
+  } catch {
+    const now = new Date().toISOString();
+    return {
+      title: sanitizeEvidenceValue(String(alert?.title ?? 'alerta')),
+      start: now,
+      end: now,
+      rule_id: sanitizeEvidenceValue(String(alert?.rule_id ?? 'desconocida')),
+      severity: sanitizeEvidenceValue(String(alert?.severity ?? 'info')).toLowerCase(),
+    };
+  }
+}
+
 /** Fallback determinista usado también por la capa de consulta si falla la explicación. */
 export function fallbackExplanationFor(
   alert: ExplainableAlert,
   windowContext: WindowContext
 ): AlertExplanation {
-  return genericFallback(buildVars(alert, windowContext));
+  return genericFallback(safeBuildVars(alert, windowContext));
 }
 
 /** Función pura y sincrónica: convierte una alerta en tres bloques de texto. */
 export function explainAlert(alert: ExplainableAlert, windowContext: WindowContext): AlertExplanation {
-  const vars = buildVars(alert, windowContext);
+  const vars = safeBuildVars(alert, windowContext);
   const key = `${alert.rule_id}|${vars.severity}`;
   const template = RULE_TEMPLATES[key];
   if (!template) return genericFallback(vars);

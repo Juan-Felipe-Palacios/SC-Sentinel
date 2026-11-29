@@ -263,7 +263,7 @@ export async function POST(request: NextRequest) {
           collectorParseErrors: health.collector_parse_errors ?? null,
           collectorTemplatesCached: health.collector_templates_cached ?? null,
           collectorFlowsNormalized: health.collector_flows_normalized ?? null,
-          lastError: health.last_error ?? null,
+          lastError: health.last_error ? sanitizeClassCValue(health.last_error) : null,
         },
         // Primer ingest exitoso promueve enrolled_pending → active (ADR-0010).
         promoteToActive: auth.deviceStatus === 'enrolled_pending',

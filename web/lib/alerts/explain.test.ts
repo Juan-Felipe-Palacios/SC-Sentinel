@@ -5,6 +5,7 @@ import {
   RULE_TEMPLATES,
   TEMPLATE_VERSION,
   explainAlert,
+  fallbackExplanationFor,
   sanitizeEvidenceValue,
   windowContextFromEvidence,
   type AlertExplanation,
@@ -18,7 +19,7 @@ const FIXTURES: Fixture[] = [
   {
     rule_id: 'blacklist_hit',
     severity: 'critical',
-    evidence: { scope: 'lan', blacklist_entry: 'known-bad', window: `${WINDOW.start}/${WINDOW.end}` },
+    evidence: { scope: 'remote', blacklist_entry: 'known-bad', window: `${WINDOW.start}/${WINDOW.end}` },
   },
   {
     rule_id: 'capture_error',
@@ -35,8 +36,8 @@ const FIXTURES: Fixture[] = [
     rule_id: 'port_scan',
     severity: 'critical',
     evidence: {
-      scope: 'lan',
-      distinct_ports: '128',
+      scope: 'local',
+      distinct_ports: '210',
       outbound_connections: '260',
       window: `${WINDOW.start}/${WINDOW.end}`,
     },
@@ -45,7 +46,7 @@ const FIXTURES: Fixture[] = [
     rule_id: 'inbound_port_scan',
     severity: 'critical',
     evidence: {
-      scope: 'wan',
+      scope: 'remote',
       distinct_ports: '210',
       inbound_connections: '400',
       window: `${WINDOW.start}/${WINDOW.end}`,
@@ -55,7 +56,7 @@ const FIXTURES: Fixture[] = [
     rule_id: 'dns_tunneling',
     severity: 'high',
     evidence: {
-      scope: 'lan',
+      scope: 'local',
       query_count: '900',
       dns_bytes: '1200000',
       avg_bytes: '1333',
@@ -66,7 +67,7 @@ const FIXTURES: Fixture[] = [
     rule_id: 'volume_anomaly',
     severity: 'high',
     evidence: {
-      scope: 'lan',
+      scope: 'local',
       bytes_in: '500000000',
       bytes_out: '800000000',
       total_bytes: '1300000000',
@@ -98,7 +99,7 @@ const FIXTURES: Fixture[] = [
     rule_id: 'port_scan',
     severity: 'high',
     evidence: {
-      scope: 'lan',
+      scope: 'local',
       distinct_ports: '110',
       outbound_connections: '150',
       window: `${WINDOW.start}/${WINDOW.end}`,
@@ -108,9 +109,51 @@ const FIXTURES: Fixture[] = [
     rule_id: 'inbound_port_scan',
     severity: 'high',
     evidence: {
-      scope: 'wan',
+      scope: 'remote',
       distinct_ports: '140',
       inbound_connections: '180',
+      window: `${WINDOW.start}/${WINDOW.end}`,
+    },
+  },
+  {
+    rule_id: 'port_scan',
+    severity: 'medium',
+    evidence: {
+      scope: 'local',
+      distinct_ports: '12',
+      outbound_connections: '20',
+      window: `${WINDOW.start}/${WINDOW.end}`,
+    },
+  },
+  {
+    rule_id: 'inbound_port_scan',
+    severity: 'medium',
+    evidence: {
+      scope: 'remote',
+      distinct_ports: '15',
+      inbound_connections: '25',
+      window: `${WINDOW.start}/${WINDOW.end}`,
+    },
+  },
+  {
+    rule_id: 'volume_anomaly',
+    severity: 'medium',
+    evidence: {
+      scope: 'local',
+      bytes_in: '200000000',
+      bytes_out: '300000000',
+      total_bytes: '500000000',
+      window: `${WINDOW.start}/${WINDOW.end}`,
+    },
+  },
+  {
+    rule_id: 'parse_errors',
+    severity: 'medium',
+    evidence: {
+      capture_status: 'degraded',
+      packets_seen: '1000',
+      packets_dropped: '2',
+      parse_errors: '4',
       window: `${WINDOW.start}/${WINDOW.end}`,
     },
   },
@@ -136,7 +179,7 @@ function allText(explanation: AlertExplanation): string {
 
 describe('explainAlert — Triage Context v1', () => {
   it('produce tres bloques no vacíos para cada regla y banda prioritaria', () => {
-    expect(FIXTURES).toHaveLength(10);
+    expect(FIXTURES).toHaveLength(14);
     for (const fixture of FIXTURES) {
       const key = `${fixture.rule_id}|${fixture.severity}`;
       expect(RULE_TEMPLATES[key], `falta la plantilla ${key}`).toBeDefined();
@@ -148,7 +191,7 @@ describe('explainAlert — Triage Context v1', () => {
     }
   });
 
-  it('usa el fallback para parse_errors (Medium) y para reglas desconocidas', () => {
+  it('usa plantilla para parse_errors (Medium) y fallback para reglas desconocidas', () => {
     for (const ruleId of ['parse_errors', 'regla_futura']) {
       const result = explainAlert(
         {
@@ -159,8 +202,13 @@ describe('explainAlert — Triage Context v1', () => {
         },
         WINDOW
       );
-      expect(result.what).toContain('Se detectó Errores de parseo en la ventana');
-      expect(result.signal).toContain(`La regla ${ruleId}`);
+      if (ruleId === 'parse_errors') {
+        expect(result.what).toContain('errores de parseo');
+        expect(result.signal).toContain('Estado informado');
+      } else {
+        expect(result.what).toContain('Se detectó Errores de parseo en la ventana');
+        expect(result.signal).toContain(`La regla ${ruleId}`);
+      }
       expect(result.recommendation.length).toBeGreaterThan(0);
       expect(result.template_version).toBe(TEMPLATE_VERSION);
     }
@@ -194,7 +242,7 @@ describe('explainAlert — Triage Context v1', () => {
       severity: 'critical',
       title: 'Posible túnel desde 203.0.113.7',
       evidence: {
-        scope: 'lan',
+        scope: 'remote',
         blacklist_entry: '203.0.113.7 y 2001:db8::1',
         destination: '192.0.2.44',
         window: `${WINDOW.start}/${WINDOW.end}`,
@@ -222,6 +270,20 @@ describe('explainAlert — Triage Context v1', () => {
       start: '2026-11-28T11:00:00Z',
       end: 'fin desconocido',
     });
+  });
+
+  it('fallbackExplanationFor produce los cuatro campos sin depender de explainAlert', () => {
+    const explanation = fallbackExplanationFor(
+      { rule_id: 'regla_futura', severity: 'medium', title: 'Desde 198.51.100.9', evidence: {} },
+      WINDOW
+    );
+    expect(explanation).toEqual({
+      what: expect.stringContaining('Se detectó'),
+      signal: 'La regla regla_futura disparó la alerta con severidad medium.',
+      recommendation: expect.any(String),
+      template_version: TEMPLATE_VERSION,
+    });
+    expect(allText(explanation)).not.toMatch(IPV4_TEST_RE);
   });
 
   it('genera 50 alertas sintéticas en menos de 500 ms', () => {
