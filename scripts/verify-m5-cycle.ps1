@@ -91,12 +91,23 @@ param(
     [string]$InstallDir = 'C:\Program Files\SC-Sentinel',
     [string]$DataDir = 'C:\ProgramData\SC-Sentinel',
     [string]$CollectorPorts = '2056,4739',
-    [string]$ExpectedVersion = '0.1.6',
+    [string]$ExpectedVersion = '',
     [int]$MinSums = 9,
     [switch]$DryRun
 )
 
 $ErrorActionPreference = 'Continue'
+
+# La version esperada se deriva del workspace de Rust (agent/Cargo.toml) para no
+# repetir la deriva en cada bump; -ExpectedVersion sigue permitiendo forzarla.
+if (-not $ExpectedVersion) {
+    $cargoToml = Join-Path (Split-Path -Parent $PSScriptRoot) 'agent/Cargo.toml'
+    if (-not (Test-Path $cargoToml)) { throw "No se encuentra $cargoToml" }
+    $verMatch = Select-String -Path $cargoToml -Pattern '^\s*version\s*=\s*"([0-9]+\.[0-9]+\.[0-9]+)"' -AllMatches |
+        Select-Object -First 1
+    if (-not $verMatch) { throw "No se pudo leer la version del workspace en $cargoToml" }
+    $ExpectedVersion = $verMatch.Matches[0].Groups[1].Value
+}
 
 $exe = Join-Path $PackageDir 'sc-sentinel-agent.exe'
 $sumsFile = Join-Path $PackageDir 'SHA256SUMS.txt'

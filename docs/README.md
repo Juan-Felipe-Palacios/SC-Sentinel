@@ -15,7 +15,7 @@
 | `contracts/` | contratos `/api/ingest` v1 y `/api/chat` v1 + 3 schemas JSON + 8 ejemplos en `examples/` | spec §5, §6 |
 | `diagrams/` | 12 mermaid en `mermaid/` + 4 drawio en `drawio/` + reglas de exports (`README.md` propio) | spec §17 |
 | `architecture/` | C4 overview (L1–L3), data-flow (DFD), decisiones (atajo a `adr/`), bootstrap | spec §3, §17 |
-| `designs/` | Diseños técnicos: batch-ingest (SYNC-30), installers, m6-passive-ot-identification, network-edges-contract, neon-query-performance, windows-installer + Stage 0 de sc-gui (con informe de cierre) | spec §3 |
+| `designs/` | Diseños técnicos: batch-ingest (SYNC-30), installers, m6-passive-ot-identification, network-edges-contract, neon-query-performance, windows-installer, verificacion-instaladores-v0.1.12 + Stage 0 de sc-gui (con informe de cierre) | spec §3 |
 | `plans/` | Backlog único de Etapa 2 (P0 de stall + hito Fase 1) | planificación |
 | `OT/` | Ejecución del milestone M6: plan por etapas (E0–E10 + E8.1/E8.2), tablero de seguimiento y protocolo para agentes | planificación |
 | `evidence/` | Evidencia de cierre por hito: diarios, métricas derivadas y tickets. Los `.log` crudos no se versionan | §7.8 |
@@ -30,7 +30,7 @@
 | `runbooks/` | 18: local-dev, inst. Windows/Linux, troubleshoot pcap/sync, colector MikroTik/Cisco, rotación token, cleanup DB, incident-response, rotación Trust Pages, export datasets grandes, DHCP refresh | spec §8, §9, §12, §13 |
 | `testing/` | 6 docs (test-plan, acceptance-criteria por hito, fixtures, release-checklist, throughput-benchmark, pcap-vs-flow) + `fixtures/` con capturas pcap/NetFlow/IPFIX | spec §14, §15 |
 | `qa/` | 11 documentos de QA por hito (evidencia y criterios de aceptación) | spec §14, §15 |
-| `mejoras/` | 5 documentos de trabajo (Triage Context, mejoras OT, propuestas de Neon); 4 siguen sin versionar | planificación |
+| `mejoras/` | 3 docs de trabajo en la raíz (Triage Context ×2, mejoras OT) + `Instaladores/` (10: 8 consolidados + 2 informes de resolve; EGM cerrado 2026-11-30) + `Neon_DB/`; sin versionar | planificación |
 | `ux/` | 6: landing-sitemap, dashboard-wireframes, design-tokens, copywriting, login-drone-show y prototipo M3.5 (HTML) | spec §18 |
 | `legal/` | THIRD_PARTY_NOTICES, maxmind-notice, npcap-notice, privacidad (draft), términos (draft) | licencias §3 del spec |
 | `release/` | versioning, changelog, signing, deployment | spec §15, §20 |
@@ -79,15 +79,15 @@ Módulos que sostienen estas rutas: `web/lib/export`, `web/lib/ai/metrics.ts` y 
 | runbooks/ | ✅ 18 escritos (verificados contra instalación real; pendiente el ciclo físico con el instalador curado) | M1–M5 |
 | testing/ | ✅ 6 docs + fixtures binarios | M0–M5 |
 | qa/ | ✅ 11 docs de QA por hito | M0–M6 |
-| mejoras/ | ⚠️ 5 docs de trabajo; 4 sin versionar (no incluir en commits sin autorización) | planificación |
+| mejoras/ | ⚠️ 3 docs en la raíz + `Instaladores/` (10, EGM cerrado) + `Neon_DB/`; sin versionar (no incluir en commits sin autorización) | planificación |
 | ux/ | ✅ 6 (tokens de marca: valores definidos en la extracción M3) | M3, M3.5 |
 | legal/ | ✅ 5 (2 drafts pendientes de revisión legal antes de M3) | M3 |
 | release/ | ✅ 4 | M2–M5 |
 | security/ | ✅ auditoría 2026-11-09 (altos H1–H7 y M1/M2/M5/M8 + M3/M6/M7 corregidos; M4 y L1–L5 pendientes) + plan CSP nonce (P1–P2 desplegados como Report-Only en producción; P3–P5 pendientes) | transversal |
-| designs/ | ✅ batch-ingest (SYNC-30) + installers + m6 passive OT identification + contrato de aristas IT/OT (borrador) + neon query performance + windows-installer + Stage 0 de sc-gui (informe de cierre) | planificación |
+| designs/ | ✅ batch-ingest (SYNC-30) + installers + m6 passive OT identification + contrato de aristas IT/OT (borrador) + neon query performance + windows-installer + verificacion-instaladores-v0.1.12 + Stage 0 de sc-gui (informe de cierre) | planificación |
 | plans/ | ✅ backlog de Etapa 2 (2026-11-20): P0 de stall + Fase 1 | planificación |
 | OT/ | ✅ plan de implementación M6 + tablero de 15 etapas (15 en `hecho`; F1 cerrado el 2026-11-29; checkpoint E2.0/E2 saltado por el propietario; siguen abiertos B-028, el artefacto 0.1.10 y la verificación contra Neon) | planificación |
 | evidence/ | ✅ Stage 0 de sc-gui: diario, métricas derivadas y ticket contingente (log crudo fuera de git) | Stage 0 |
 | roadmap.md | ✅ decisiones del propietario (2026-11-15) | planificación |
 
-**Última revisión del índice:** 2026-11-29 — actualizada la fila `OT/` al cierre de F1 (15/15 etapas) y corregidos los conteos de contratos (3+8) y runbooks (18), agregadas las filas `qa/` (11) y `mejoras/` (5, cuatro sin versionar). Anteriormente, 2026-11-25 — indexados los diseños nuevos (installers, m6-passive-ot-identification, neon-query-performance, windows-installer), conteo de RFCs actualizado (7), agregado `OT/` con el plan ejecutable de M6 y su tablero, y E1/E1.5 cerradas con los ADR-0021/0022, la excepción de `ot_assets` en el runbook de cleanup, el ledger único documentado y el checker de drift. M6 aprobado el 2026-11-25 con F1 OT en allowlist y checkpoint E2.0/E2. Se planificaron las cards IT/OT (E8.1/E8.2) y la topología real quedó como gate de contrato (§8).
+**Última revisión del índice:** 2026-11-30 — indexados `designs/verificacion-instaladores-v0.1.12.md` y `mejoras/Instaladores/` (10 archivos; EGM cerrado); antes, 2026-11-29 — actualizada la fila `OT/` al cierre de F1 (15/15 etapas) y corregidos los conteos de contratos (3+8) y runbooks (18), agregadas las filas `qa/` (11) y `mejoras/` (5, cuatro sin versionar). Anteriormente, 2026-11-25 — indexados los diseños nuevos (installers, m6-passive-ot-identification, neon-query-performance, windows-installer), conteo de RFCs actualizado (7), agregado `OT/` con el plan ejecutable de M6 y su tablero, y E1/E1.5 cerradas con los ADR-0021/0022, la excepción de `ot_assets` en el runbook de cleanup, el ledger único documentado y el checker de drift. M6 aprobado el 2026-11-25 con F1 OT en allowlist y checkpoint E2.0/E2. Se planificaron las cards IT/OT (E8.1/E8.2) y la topología real quedó como gate de contrato (§8).

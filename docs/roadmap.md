@@ -7,6 +7,8 @@
 > Fecha de redacción de esta versión: 2026-11-15. Los límites de proveedores se
 > verificaron en las URLs indicadas en §7.
 >
+> **Actualización 2026-11-30:** se agrega D8 (aprobación de la Fase 2 de instaladores: D14/B1/N6).
+>
 > **Actualización 2026-11-26:** se agrega D7 (renombre del id de cruce IT→OT).
 >
 > **Actualización 2026-11-25:** se agrega D6 (M6 OT aprobado, F1 OT en allowlist).
@@ -23,6 +25,7 @@
 | D5 | **`flush_on_critical_alert` activado por defecto.** | Un evento crítico dispara un sync fuera de ciclo. Costo marginal (1-5 requests/día por device). |
 | D7 | **Renombre del id de cruce IT→OT decidido (2026-11-26):** `ot_ot_in_it_zone` pasa a **`ot_it_zone_crossing`** antes de que el id entre en `alerts`. | Cierra el gate pendiente de `docs/OT/plan-implementacion.md` §6. Hoy no hay ninguna referencia al id en código (`grep -rn ot_ot_in_it_zone` sin coincidencias en `agent/`), así que el renombre es de nomenclatura futura: E6 no emite ese id y las reglas que lo emitan deben nacer con el nombre nuevo. |
 | D6 | **M6 OT aprobado (2026-11-25)**: identificación pasiva de Modbus TCP, S7comm, DNP3 e IEC 60870-5-104 como hito nuevo, con **F1 OT en allowlist + descubrimiento manual**; baseline automático diferido a F1.5/F2, condicionado a un piloto OT real. | Desbloquea E2.0–E10 por etapas: E2.0 → E2 → checkpoint → E3–E10. La aprobación no autoriza ejecución (AGENTS §3.2). `ot_new_master` evalúa allowlist; `baseline_*` en `disabled`/null; la evidencia usa `allowlist_version`. P11 (licencia DEFCON) y P12 (piso Neon) siguen pendientes y no bloquean E2.0. |
+| D8 | **Fase 2 de instaladores aprobada (2026-11-30):** D14 aplicado — el `.bat` entrega el token por `-IngestTokenFile` desde `%TEMP%\sc-sentinel-ingest.token`, con ACL de SIDs universales (`*S-1-5-18` y `*S-1-5-32-544`, sin herencia), verificación de ACL antes de leer, fallo cerrado y borrado en éxito y error (`scripts/install-agent.ps1:338-345`, B1). | Queda aprobada la desviación declarada de SIDs universales frente a «ACL solo del propietario» de AGENTS §5.3: el lector es el proceso elevado, no el dueño del archivo. El token no viaja por argv, entorno, teclado ni historial de `cmd`. No autoriza release, tag ni despliegue. |
 
 ## 2. SYNC-30 — Sync cada 30 minutos
 

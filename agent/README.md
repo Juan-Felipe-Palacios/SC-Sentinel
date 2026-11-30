@@ -125,10 +125,11 @@ La base `GeoLite2-Country.mmdb` **no va incrustada en el binario**: el agente la
 Si no encuentra ninguna, el agente **arranca igual** con el fallback `NoLookup` y lo avisa en el log (`GeoIP no disponible: se usa NoLookup`); los snapshots salen con el país vacío. El log también dice qué base se cargó:
 
 ```text
-GeoIP: base GeoLite2 cargada path=.../geolite2/GeoLite2-Country.mmdb
+GeoIP: base GeoLite2 Country cargada path=.../geolite2/GeoLite2-Country.mmdb
+GeoIP: base GeoLite2 ASN cargada path=.../geolite2/GeoLite2-ASN.mmdb
 ```
 
-El instalador copia la base a `C:\Program Files\SC-Sentinel\geolite2\` y publica `SC_GEOIP_DB` en el entorno del servicio. Actualizar la base de MaxMind ya no exige recompilar el agente (ver `docs/adr/0015-geolite2-runtime.md`).
+El instalador copia la base a `C:\Program Files\SC-Sentinel\geolite2\` y publica `SC_GEOIP_DB` y `SC_GEOIP_ASN_DB` en el entorno del servicio. Actualizar la base de MaxMind ya no exige recompilar el agente (ver `docs/adr/0015-geolite2-runtime.md`).
 
 ### Detección determinista
 

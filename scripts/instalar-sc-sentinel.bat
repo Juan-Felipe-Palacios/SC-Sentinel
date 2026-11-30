@@ -4,19 +4,23 @@ REM  Instalador de un clic del agente SC-Sentinel para Windows.
 REM
 REM  Que hace este archivo:
 REM    1. Pide permisos de administrador (ventana UAC) si no los tiene.
-REM    2. Te pregunta el ID del dispositivo y el token de ingesta.
+REM    2. Te pregunta el ID del dispositivo; el token se entrega por archivo.
 REM    3. Instala el servicio de Windows y lo deja funcionando.
 REM
 REM  Como usarlo: descomprime el ZIP y doble clic en este archivo.
 REM
 REM  Uso opcional (instalacion desatendida):
-REM    set SCS_INSTALL_TOKEN=<token>
 REM    instalar-sc-sentinel.bat <device_id> [puertos]
 REM
 REM  El token NO se acepta por linea de comandos -quedaria en la lista de
-REM  procesos del equipo-: se toma de la variable de entorno SCS_INSTALL_TOKEN
-REM  o se pide por teclado sin mostrarlo. Si hay que elevar, el .bat se relanza
-REM  solo con el device id y los puertos, y el proceso elevado pide el token.
+REM  procesos del equipo-, ni por variable de entorno, ni por teclado: cmd.exe
+REM  no oculta lo que se escribe. Se entrega en un archivo con ACL restringida,
+REM  por defecto %TEMP%\sc-sentinel-ingest.token, que install-agent.ps1
+REM  verifica, lee y borra. Preparalo una sola vez, antes de abrir este archivo:
+REM    1. Abre el Bloc de notas y escribe solo el token - empieza por sc_dev_
+REM    2. Guardalo como %TEMP%\sc-sentinel-ingest.token, sin lineas vacias
+REM    3. En una consola de administrador, restringe el archivo:
+REM       icacls "%TEMP%\sc-sentinel-ingest.token" /inheritance:r /grant "*S-1-5-18:(F)" /grant "*S-1-5-32-544:(F)"
 REM
 REM  "puertos" es opcional y son los puertos UDP del colector, separados por
 REM  comas (por defecto 2055,4739). Solo hace falta si el equipo ya tiene otro
@@ -35,10 +39,10 @@ set "PS1=%DIR%install-agent.ps1"
 set "LOG=%TEMP%\sc-sentinel-instalador.log"
 set "PSOUT=%TEMP%\sc-sentinel-instalador-ps.log"
 
-REM Modo desatendido: device id por argumento y token en el entorno. No se
+REM Modo desatendido: device id por argumento y token en el archivo. No se
 REM pide nada por teclado y no se espera una tecla al final (uso en CI).
 set "UNATTENDED=0"
-if not "%~1"=="" if defined SCS_INSTALL_TOKEN set UNATTENDED=1
+if not "%~1"=="" set UNATTENDED=1
 
 echo.
 echo ==========================================================
@@ -57,7 +61,7 @@ echo       Windows va a mostrar un aviso de seguridad: pulsa "Si" para continuar
 echo.
 >> "%LOG%" echo [%date% %time%] no-admin: solicitando elevacion
 REM Re-lanzar el propio .bat con privilegios de administrador. -Wait mantiene
-REM al proceso padre vivo hasta que termina el hijo, de modo que el codigo de
+REM al proceso padre vivo hasta que termina el hijo, de modo que el codigo
 REM salida real - 0 es ok, 1 es error - se propaga al llamante.
 set "ELEV_CMD=Start-Process -FilePath '%~f0'"
 if not "%~1"=="" set "ELEV_CMD=%ELEV_CMD% -ArgumentList '%*'"
@@ -78,9 +82,9 @@ if not exist "%PS1%" goto :falta_script
 
 REM --- 3. Pedir los datos del dispositivo ------------------------------------
 set "DEVICE_ID=%~1"
-REM El token nunca entra por argv: o viene del entorno (uso desatendido/CI) o se
-REM pide por teclado mas abajo.
-set "INGEST_TOKEN=%SCS_INSTALL_TOKEN%"
+REM El token no entra por argv, ni por el entorno, ni por teclado: viaja en un
+REM archivo con ACL restringida que install-agent.ps1 verifica, lee y borra.
+set "TOKEN_FILE=%TEMP%\sc-sentinel-ingest.token"
 REM cmd.exe parte los argumentos por comas y punto y coma, de modo que
 REM "2056,4739" llega como dos argumentos. Se recogen todos los argumentos a
 REM partir del segundo y se unen con comas.
@@ -113,42 +117,42 @@ echo.
 goto :salir_error
 
 :token_paso
-if defined INGEST_TOKEN goto :datos_ok
+if exist "%TOKEN_FILE%" goto :datos_ok
+>> "%LOG%" echo [%date% %time%] ERROR: falta el archivo de token
 echo.
-echo       Pega el Token - empieza por sc_dev_ - y pulsa Enter.
-echo       Para que no se vea al escribirlo, usa el modo desatendido:
-echo         set SCS_INSTALL_TOKEN=sc_dev_...  ^&^&  instalar-sc-sentinel.bat dev_...
-set /p "INGEST_TOKEN=       Token: "
-if defined INGEST_TOKEN goto :datos_ok
->> "%LOG%" echo [%date% %time%] ERROR: sin token
+echo [X] Falta el archivo del token: %TOKEN_FILE%
 echo.
-echo [X] No pegaste el Token. Se cancela la instalacion.
+echo     Ese archivo lo prepara quien instala, una sola vez:
+echo       1. Abre el Bloc de notas y escribe solo el token - sc_dev_...
+echo       2. Guardalo como %TOKEN_FILE% - sin lineas vacias
+echo       3. En una consola de administrador, restringe el archivo:
+echo          icacls "%TOKEN_FILE%" /inheritance:r /grant "*S-1-5-18:(F)" /grant "*S-1-5-32-544:(F)"
+echo     Vuelve a ejecutar este instalador: verifica la ACL, lee el token y
+echo     borra el archivo. Detalle: docs\runbooks\install-agent-windows.md
 echo.
 goto :salir_error
 
 :datos_ok
-set "TOKEN_ORIGEN=teclado"
-if defined SCS_INSTALL_TOKEN set "TOKEN_ORIGEN=entorno"
+set "TOKEN_ORIGEN=archivo-con-acl"
 >> "%LOG%" echo [%date% %time%] paso-datos-ok device_id=%DEVICE_ID% token_origen=%TOKEN_ORIGEN%
 
 REM --- 4. Instalar -----------------------------------------------------------
 echo.
 echo [3/4] Instalando el servicio de Windows... puede tardar unos segundos
 echo.
-REM Los datos se pasan por variables de entorno: asi el token y las rutas con
-REM espacios llegan intactos al script de instalacion, porque el token puede
-REM llevar caracteres que la linea de comandos interpretaria mal.
+REM Las rutas, el device id y la ruta del token viajan por variables de
+REM entorno: asi llegan intactos aunque tengan espacios. El valor del token
+REM nunca pasa por el entorno ni por argv: solo su ruta.
 set "SCS_INSTALL_PS1=%PS1%"
 set "SCS_INSTALL_BIN=%BIN%"
 set "SCS_INSTALL_DEVICE_ID=%DEVICE_ID%"
-set "SCS_INSTALL_TOKEN=%INGEST_TOKEN%"
+set "SCS_INSTALL_TOKEN_FILE=%TOKEN_FILE%"
 if not "%COLLECTOR_PORTS%"=="" set "SCS_INSTALL_PORTS=%COLLECTOR_PORTS%"
 if not defined SCS_INSTALL_PORTS set "SCS_INSTALL_PORTS=2055,4739"
 >> "%LOG%" echo [%date% %time%] paso-instalando puertos=%SCS_INSTALL_PORTS%
-powershell -NoProfile -ExecutionPolicy Bypass -Command "& $env:SCS_INSTALL_PS1 -DeviceId $env:SCS_INSTALL_DEVICE_ID -BinaryPath $env:SCS_INSTALL_BIN -CollectorPorts ($env:SCS_INSTALL_PORTS -split ',')" > "%PSOUT%" 2>&1
+powershell -NoProfile -ExecutionPolicy Bypass -Command "& $env:SCS_INSTALL_PS1 -DeviceId $env:SCS_INSTALL_DEVICE_ID -BinaryPath $env:SCS_INSTALL_BIN -CollectorPorts ($env:SCS_INSTALL_PORTS -split ',') -IngestTokenFile $env:SCS_INSTALL_TOKEN_FILE" > "%PSOUT%" 2>&1
 set "RC=%ERRORLEVEL%"
-set "SCS_INSTALL_TOKEN="
-set "INGEST_TOKEN="
+set "SCS_INSTALL_TOKEN_FILE="
 set "TOKEN_ORIGEN="
 >> "%LOG%" echo [%date% %time%] paso-instalado rc=%RC%
 if not "%RC%"=="0" goto :error_instalacion

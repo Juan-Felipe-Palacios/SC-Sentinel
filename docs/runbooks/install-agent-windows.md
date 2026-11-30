@@ -85,21 +85,28 @@ Remove-Item Env:SCS_INSTALL_TOKEN, Env:SCS_INSTALL_DEVICE_ID
    ```
 
 3. Descomprimir **todo** el ZIP en una carpeta (no solo el `.exe`).
-4. Doble clic en **`instalar-sc-sentinel.bat`**. Windows pedirá permisos de administrador: pulsar «Sí».
-5. Pegar el `device_id` (`dev_…`) y el token (`sc_dev_…`) cuando los pida. El instalador valida que no falte ninguno y **no escribe el token en disco ni en el log**. El token se pide por teclado sin mostrarlo y **no viaja por la línea de comandos**: no aparece en la lista de procesos ni en la transcripción de nada.
+4. Preparar el token **antes** de abrir el instalador: el `.bat` ya no lo pide por teclado, ni lo acepta por argumento, ni lo lee del entorno. Crea `%TEMP%\sc-sentinel-ingest.token` con el Bloc de notas (solo el token, `sc_dev_…`, sin líneas vacías) y restringe el archivo:
+
+   ```cmd
+   icacls "%TEMP%\sc-sentinel-ingest.token" /inheritance:r /grant "*S-1-5-18:(F)" /grant "*S-1-5-32-544:(F)"
+   ```
+
+   `install-agent.ps1` verifica esa ACL antes de leer, lee el token y borra el archivo; si la ACL no coincide, falla cerrado y **también** lo borra.
+5. Doble clic en **`instalar-sc-sentinel.bat`**. Windows pedirá permisos de administrador: pulsar «Sí». Pega el `device_id` (`dev_…`) cuando lo pida. El instalador no escribe el token en disco ni en el log: solo pasa la ruta con `-IngestTokenFile`.
 6. Al terminar, el servicio «SC Sentinel Network Agent» queda **En ejecución** y el instalador ofrece abrir la lista de servicios.
 7. Para ver el estado, abre **`abrir-gui.bat`** (o `C:\Program Files\SC-Sentinel\sc-gui.exe`): lee el agente por el endpoint loopback y el SCM, así que no pide permisos de administrador.
 
-Modo desatendido (equipos con automatización, p. ej. GPO o Intune):
+Modo desatendido (equipos con automatización, p. ej. GPO o Intune): el token va siempre en el archivo con ACL, nunca por argumento, entorno ni teclado. Con el `device_id` como argumento, el `.bat` no pide nada por teclado ni espera una tecla al final.
 
-```powershell
-set SCS_INSTALL_TOKEN=sc_dev_9a04…                            # el token va por entorno, nunca como argumento
-instalar-sc-sentinel.bat dev_2f1c…                            # puertos por defecto: 2055 y 4739
-instalar-sc-sentinel.bat dev_2f1c… 2056,4739                  # puertos alternativos
-set SCS_INSTALL_TOKEN=
+```cmd
+:: preparación del token, una sola vez (se escribe con el editor, no con set ni echo)
+icacls "%TEMP%\sc-sentinel-ingest.token" /inheritance:r /grant "*S-1-5-18:(F)" /grant "*S-1-5-32-544:(F)"
+
+instalar-sc-sentinel.bat dev_2f1c…                            :: puertos por defecto: 2055 y 4739
+instalar-sc-sentinel.bat dev_2f1c… 2056,4739                  :: puertos alternativos
 ```
 
-Si el `.bat` tiene que elevarse, se relanza solo con el `device_id` y los puertos: la variable **no** cruza el UAC y el proceso elevado pide el token por teclado. Para automatización de verdad, lanzar el `.bat` ya elevado con `SCS_INSTALL_TOKEN` puesto.
+Si el `.bat` tiene que elevarse, se relanza solo con el `device_id` y los puertos; la ruta del token se resuelve en el proceso elevado (`%TEMP%` del mismo usuario) y el archivo se borra al leerse.
 
 Contenido del ZIP:
 
@@ -109,7 +116,7 @@ Contenido del ZIP:
 | `sc-gui.exe` | La interfaz gráfica (estado, estadísticas, ajustes, enrolamiento). Se instala en `C:\Program Files\SC-Sentinel\`. |
 | `abrir-gui.bat` | Lanzador de la GUI: la abre desde la instalación o desde el paquete. |
 | `geolite2/GeoLite2-Country.mmdb` | Base de geolocalización de países (MaxMind GeoLite2). Sin ella el agente arranca igual, pero los países de los snapshots salen vacíos. |
-| `instalar-sc-sentinel.bat` | Instalador de un clic (pide el token y device id, se auto-eleva). El token entra por teclado sin eco o por `SCS_INSTALL_TOKEN`, nunca por argumentos. |
+| `instalar-sc-sentinel.bat` | Instalador de un clic (pide el device id, se auto-eleva). El token entra por un archivo con ACL restringida (`-IngestTokenFile`), nunca por teclado, entorno ni argumentos. |
 | `desinstalar-sc-sentinel.bat` | Desinstalador de un clic (pregunta si se borran los datos). |
 | `install-agent.ps1` / `uninstall-agent.ps1` | Los instaladores en PowerShell que usa el `.bat`. |
 | `LEEME-INSTALACION.txt` | Guía en lenguaje llano para usuarios sin conocimientos de informática. |
@@ -218,7 +225,7 @@ Checklist:
 - [ ] `sc.exe query` RUNNING y `sc.exe qfailure` muestra las 3 acciones de recovery.
 - [ ] Log por archivo activo: la config del servicio no define stdout; las líneas aparecen en `agent.log` con `collector_started` o captura activa (sin datos sensibles: el log lleva evento/claves contractuales, no tokens ni payloads; §9.3).
 - [ ] `C:\ProgramData\SC-Sentinel\config\.host-key` existe (clave HMAC persistida del host) y el spool `spool\sc-spool.sqlite` está inicializado.
-- [ ] El log muestra `GeoIP: base GeoLite2 cargada path=…` (si no aparece, la geolocalización de países está vacía: ver §7).
+- [ ] El log muestra `GeoIP: base GeoLite2 Country cargada` y `GeoIP: base GeoLite2 ASN cargada` (si no aparecen, la geolocalización de países o ASN está vacía: ver §7).
 - [ ] El proceso del agente **escucha en UDP** los puertos del colector (`2055` y `4739` por defecto). El script lo comprueba mirando los sockets del proceso; a mano:
       ```powershell
       Get-NetUDPEndpoint -OwningProcess (Get-Process sc-sentinel-agent).Id | Select-Object LocalAddress,LocalPort
@@ -282,10 +289,12 @@ El manual equivale a: `sc.exe stop` + `sc.exe delete` + borrar key `HKLM\...\Ser
 | El colector no recibe exportadores | firewall UDP 2055/4739 | regla inbound + revisar `[collector] enabled = true` en config |
 | En log: `source_overlap` | captura pcap vivo + colector a la vez en el mismo segmento | cf. docs/testing/pcap-vs-flow.md §7: elegir UNA fuente por segmento (`--no-capture` o `--no-collector`) |
 | El instalador dice «no se encuentra `sc-sentinel-agent.exe`» | se descomprimió solo una parte del ZIP | descomprimir el ZIP completo en una carpeta y volver a ejecutar |
-| Los países de los snapshots salen vacíos | falta la base GeoLite2 | copiar `geolite2\GeoLite2-Country.mmdb` a `C:\Program Files\SC-Sentinel\geolite2\` o fijar `SC_GEOIP_DB`; el log debe mostrar `GeoIP: base GeoLite2 cargada path=…` |
+| Los países de los snapshots salen vacíos | falta la base GeoLite2 | copiar `geolite2\GeoLite2-Country.mmdb` a `C:\Program Files\SC-Sentinel\geolite2\` o fijar `SC_GEOIP_DB`/`SC_GEOIP_ASN_DB`; el log debe mostrar `GeoIP: base GeoLite2 Country cargada` y `GeoIP: base GeoLite2 ASN cargada` |
 | `sc-sentinel-agent --list-interfaces` responde «captura live no compilada» | binario compilado sin `--features sc-capture/live` | recompilar con la feature (§1.2) y con el SDK de Npcap (`docs/runbooks/npcap-install.md`) |
 | `sc-sentinel-agent --list-interfaces` no lista dispositivos | falta el runtime de Npcap | instalarlo desde https://npcap.com/#download (§Requisitos y `docs/runbooks/npcap-install.md`) |
-| El instalador se queda colgado esperando teclado | se lanzó sin datos y espera el `device_id` o el token por teclado | modo desatendido: `set SCS_INSTALL_TOKEN=…` y `instalar-sc-sentinel.bat <device_id> [puertos]` |
+| El instalador se queda colgado esperando teclado | se lanzó sin `device_id` y lo espera por teclado | modo desatendido: `instalar-sc-sentinel.bat <device_id> [puertos]` (el token va siempre en el archivo con ACL) |
+| «Falta el archivo del token» | no existe `%TEMP%\sc-sentinel-ingest.token` | prepararlo (§1, paso 4) y volver a ejecutar el `.bat` |
+| «El archivo de token no tiene la ACL esperada» | la ACL del archivo incluye otros principales o permisos parciales | recrear el archivo y aplicar el `icacls /inheritance:r` del §1, paso 4; el token no se leyó y el archivo ya se borró |
 | Log del instalador | traza sin secretos | `%TEMP%\sc-sentinel-instalador.log` (instalación) y `%TEMP%\sc-sentinel-instalador-ps.log` (salida de `install-agent.ps1`) |
 
 ### 7.1 Captura live y colector en el mismo host

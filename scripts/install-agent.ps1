@@ -330,17 +330,46 @@ if (-not $isAdmin) {
  Write-Error-Exit "Este script debe ejecutarse como Administrador. Clic derecho → Ejecutar como administrador."
 }
 
-# El token llega por un archivo temporal con ACL restringida (instalador .exe:
-# el secreto no viaja por argv) o por la variable de entorno SCS_INSTALL_TOKEN
-# (instalacion desatendida). No existe un parametro de token: en argv seria
-# visible en Win32_Process.CommandLine para cualquier usuario del equipo. El
-# archivo se borra en cuanto se lee y el valor nunca se imprime.
+# El token llega por un archivo con ACL restringida (instalador .exe y .bat:
+# el secreto no viaja por argv ni por el entorno). No existe un parametro de
+# token: en argv seria visible en Win32_Process.CommandLine para cualquier
+# usuario del equipo. La ACL se verifica ANTES de leer (B1): solo SYSTEM y
+# Administradores con control total y ningun otro principal, heredada o no del
+# directorio protegido que contiene el archivo. Si no coincide, fallo cerrado:
+# no se lee el token y el archivo se borra igual. Tambien se borra en la rama
+# de exito, y el valor nunca se imprime.
 if (-not $IngestToken -and $IngestTokenFile) {
- if (-not (Test-Path $IngestTokenFile)) {
+ if (-not (Test-Path -LiteralPath $IngestTokenFile)) {
   Write-Error-Exit "No existe el archivo de token indicado: $IngestTokenFile"
  }
+ $expectedSids = @('S-1-5-18', 'S-1-5-32-544')
+ $aclOk = $false
+ $aclFound = ''
+ try {
+  $acl = Get-Acl -LiteralPath $IngestTokenFile
+  $full = [System.Security.AccessControl.FileSystemRights]::FullControl
+  $allowSids = @()
+  foreach ($ace in @($acl.Access | Where-Object { $_.AccessControlType -eq 'Allow' })) {
+   $sid = $ace.IdentityReference.Translate([System.Security.Principal.SecurityIdentifier]).Value
+   if (($ace.FileSystemRights -band $full) -eq $full) { $allowSids += $sid } else { $allowSids += "$sid con permisos parciales" }
+  }
+  $allowSids = @($allowSids | Sort-Object -Unique)
+  $aclFound = ($allowSids -join ', ')
+  if (-not $aclFound) { $aclFound = 'sin entradas de permiso' }
+  $denyCount = @($acl.Access | Where-Object { $_.AccessControlType -ne 'Allow' }).Count
+  if ($denyCount -eq 0) { $aclOk = (@(Compare-Object $expectedSids $allowSids).Count -eq 0) }
+ } catch {
+  $aclFound = "ACL ilegible: $($_.Exception.Message)"
+ }
+ if (-not $aclOk) {
+  $delError = ''
+  try { Remove-Item -LiteralPath $IngestTokenFile -Force -ErrorAction Stop }
+  catch { $delError = " Tampoco se pudo borrar el archivo: $($_.Exception.Message)" }
+  Write-Error-Exit "El archivo de token no tiene la ACL esperada -FullControl solo para SYSTEM y Administradores, sin otros principales-. Encontrado: $aclFound. No se leyo el token.$delError"
+ }
  $IngestToken = ([System.IO.File]::ReadAllText($IngestTokenFile)).Trim()
- Remove-Item $IngestTokenFile -Force -ErrorAction SilentlyContinue
+ try { Remove-Item -LiteralPath $IngestTokenFile -Force -ErrorAction Stop }
+ catch { Write-Error-Exit "Se leyo el token pero no se pudo borrar $IngestTokenFile : $($_.Exception.Message)" }
 }
 if (-not $IngestToken) { $IngestToken = $env:SCS_INSTALL_TOKEN }
 # La actualizacion sobre un servicio existente conserva su Environment
@@ -910,7 +939,7 @@ if (Test-Path "$InstallDir\sc-gui.exe") {
 Write-Host "Config: $ConfigFile" -ForegroundColor Gray
 Write-Host "Log: $LogDir\agent.log" -ForegroundColor Gray
 Write-Host "Spool: $SpoolDir" -ForegroundColor Gray
-if (Test-Path $GeoIpDbInstalled) {
+if ($GeoIpAsnInstalled) {
  Write-Host "GeoLite2: $GeoIpDir" -ForegroundColor Gray
 }
 Write-Host ""
