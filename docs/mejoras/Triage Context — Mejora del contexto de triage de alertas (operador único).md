@@ -200,7 +200,7 @@ Agente (sc-detect) → POST /api/ingest (AlertSchema: rule_id, severity, title, 
 
 **A. Generar el texto en el agente (Rust) en vez de en la nube.** Descartada: violaría el Non-Goal "no cambiar la detección ni el agente", y forzaría un release nuevo del agente (lento, requiere reinstalación en cada nodo) cada vez que se ajuste una plantilla. La nube permite iterar sin tocar binarios desplegados.
 
-**B. Usar un LLM desde v1 en vez de plantillas deterministas.** Descartada para v1: rompe el Non-Goal de "sin dependencias de pago" y "sin nuevo proveedor de IA", agrega latencia y riesgo de fuga clase C (un LLM podría "inventar" o repetir datos sensibles del prompt de forma impredecible). Queda explícitamente diferida a Fase 2, con ADR-0024 y aprobación explícita.
+**B. Usar un LLM desde v1 en vez de plantillas deterministas.** Descartada para v1: rompe el Non-Goal de "sin dependencias de pago" y "sin nuevo proveedor de IA", agrega latencia y riesgo de fuga clase C (un LLM podría "inventar" o repetir datos sensibles del prompt de forma impredecible). Queda explícitamente diferida a Fase 2, con un ADR propio y aprobación explícita (ADR-0024 cubre enrolamiento posterior a la instalación, no IA).
 
 **C. Persistir el texto generado en Neon desde v1.** Descartada: agrega migración y costo (Non-Goal), y el texto es determinista — se puede regenerar on-the-fly siempre que se necesite, sin necesidad de guardarlo. Se reconsiderará solo si se necesita auditoría histórica (Future Improvements).
 
@@ -259,7 +259,7 @@ Sin cambios: `agent/**`, `web/lib/schemas/ingest.ts`, Neon (sin migración).
 
 ## Future Improvements
 
-- **Fase 2:** recomendaciones refinadas por IA por lotes (clase A/B), persistidas en columna nullable `ai_recommendation`, con presupuesto y términos del proveedor registrados. Requiere ADR-0024 y aprobación explícita.
+- **Fase 2:** recomendaciones refinadas por IA por lotes (clase A/B), persistidas en columna nullable `ai_recommendation`, con presupuesto y términos del proveedor registrados. Requiere un ADR propio y aprobación explícita (ADR-0024 cubre enrolamiento posterior a la instalación, no IA).
 - **Persistencia:** guardar explicación en Neon para auditoría/histórico si se requiere.
 - **Correlación por `host_key` hasheado:** usar `host_key` para enriquecer "Qué pasó" con contexto de otras alertas del mismo host (sacado de v1, ver Goals).
 
