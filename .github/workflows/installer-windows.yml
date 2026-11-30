@@ -180,6 +180,7 @@ jobs:
         run: |
           $scripts = @(
             @{ Path = 'scripts/tests/config-toml.Tests.ps1' },
+            @{ Path = 'scripts/tests/ingest-token-acl.Tests.ps1' },
             @{ Path = 'scripts/tests/install-agent-params.Tests.ps1' },
             @{ Path = 'scripts/tests/installer-state.Tests.ps1'; Parameters = @{ MakensisPath = $env:SCS_MAKENSIS } }
           )

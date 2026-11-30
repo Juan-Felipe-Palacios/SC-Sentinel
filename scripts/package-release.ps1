@@ -213,6 +213,13 @@ if ($esWindows) {
   if (-not (Test-Path $configHelper)) { throw "No existe $configHelper" }
   Copy-Item $configHelper (Join-Path $libStage 'config-toml.psm1') -Force
   $copied['lib/config-toml.psm1'] = $configHelper
+  # install-agent.ps1 decide con lib\ingest-token-acl.psm1 si el archivo del
+  # token tiene la ACL esperada antes de leerlo: sin el modulo el instalador
+  # falla en la maquina del usuario y no en la release.
+  $tokenAclHelper = Join-Path $repo 'scripts/lib/ingest-token-acl.psm1'
+  if (-not (Test-Path $tokenAclHelper)) { throw "No existe $tokenAclHelper" }
+  Copy-Item $tokenAclHelper (Join-Path $libStage 'ingest-token-acl.psm1') -Force
+  $copied['lib/ingest-token-acl.psm1'] = $tokenAclHelper
   # La GUI viaja en el paquete: install-agent.ps1 la copia a Program Files y
   # abrir-gui.bat la lanza. Sin ella el usuario solo tendria el servicio.
   $guiSource = Join-Path $repo 'agent/target/release/sc-gui.exe'

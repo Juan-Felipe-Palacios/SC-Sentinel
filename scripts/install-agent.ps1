@@ -342,30 +342,16 @@ if (-not $IngestToken -and $IngestTokenFile) {
  if (-not (Test-Path -LiteralPath $IngestTokenFile)) {
   Write-Error-Exit "No existe el archivo de token indicado: $IngestTokenFile"
  }
- $expectedSids = @('S-1-5-18', 'S-1-5-32-544')
- $aclOk = $false
- $aclFound = ''
- try {
-  $acl = Get-Acl -LiteralPath $IngestTokenFile
-  $full = [System.Security.AccessControl.FileSystemRights]::FullControl
-  $allowSids = @()
-  foreach ($ace in @($acl.Access | Where-Object { $_.AccessControlType -eq 'Allow' })) {
-   $sid = $ace.IdentityReference.Translate([System.Security.Principal.SecurityIdentifier]).Value
-   if (($ace.FileSystemRights -band $full) -eq $full) { $allowSids += $sid } else { $allowSids += "$sid con permisos parciales" }
-  }
-  $allowSids = @($allowSids | Sort-Object -Unique)
-  $aclFound = ($allowSids -join ', ')
-  if (-not $aclFound) { $aclFound = 'sin entradas de permiso' }
-  $denyCount = @($acl.Access | Where-Object { $_.AccessControlType -ne 'Allow' }).Count
-  if ($denyCount -eq 0) { $aclOk = (@(Compare-Object $expectedSids $allowSids).Count -eq 0) }
- } catch {
-  $aclFound = "ACL ilegible: $($_.Exception.Message)"
- }
- if (-not $aclOk) {
+ # La regla vive en lib\ingest-token-acl.psm1: es una funcion pura y sus
+ # pruebas corren las dos ramas (aceptar / fallar cerrado) sin elevacion.
+ # Este script no puede ejercitarlas porque exige administrador.
+ Import-Module (Join-Path $PSScriptRoot 'lib\ingest-token-acl.psm1') -Force
+ $aclCheck = Get-ScsIngestTokenFileAcl -Path $IngestTokenFile
+ if (-not $aclCheck.Ok) {
   $delError = ''
   try { Remove-Item -LiteralPath $IngestTokenFile -Force -ErrorAction Stop }
   catch { $delError = " Tampoco se pudo borrar el archivo: $($_.Exception.Message)" }
-  Write-Error-Exit "El archivo de token no tiene la ACL esperada -FullControl solo para SYSTEM y Administradores, sin otros principales-. Encontrado: $aclFound. No se leyo el token.$delError"
+  Write-Error-Exit "El archivo de token no tiene la ACL esperada -FullControl solo para SYSTEM y Administradores, sin otros principales-. Encontrado: $($aclCheck.Found). No se leyo el token.$delError"
  }
  $IngestToken = ([System.IO.File]::ReadAllText($IngestTokenFile)).Trim()
  try { Remove-Item -LiteralPath $IngestTokenFile -Force -ErrorAction Stop }
