@@ -68,6 +68,72 @@ foreach ($file in $candidates) {
   }
 }
 
+# Mapa archivo->linea de las referencias funcionales que no estan en $candidates.
+# Ancla por contenido con contexto unico, no por numero de linea ni con una regex
+# global: verify-agent.ps1:89 e installer-state.Tests.ps1:184 son citas
+# historicas que deben permanecer y una regex global las marcaria como fallo.
+# Cubre consistencia de versiones, no comportamiento.
+$versionMap = @(
+  @{
+    File = 'scripts/build-installer.ps1'
+    Anchor = '(?m)^\s+Version sin ''v'' \(p\.ej\. ([\d.]+)\)\.\s*$'
+    What = 'ayuda de -Version (cabecera)'
+  },
+  @{
+    File = 'scripts/build-installer.ps1'
+    Anchor = '(?m)build-installer\.ps1 -Version ([\d.]+)\s*$'
+    What = 'ejemplo de uso'
+  },
+  @{
+    File = 'scripts/build-installer.ps1'
+    Anchor = 'HelpMessage = "Version sin ''v'' \(p\.ej\. ([\d.]+)\)"'
+    What = 'ayuda de -Version (parametro)'
+  },
+  @{
+    File = 'scripts/verify-agent.ps1'
+    Anchor = 'verify-agent\.ps1 -ZipPath .*sc-sentinel-agent-v([\d.]+)-windows-x64\.zip'
+    What = 'ejemplo -ZipPath'
+  },
+  @{
+    File = 'scripts/tests/installer-e2e-windows.ps1'
+    Anchor = 'Version del instalador \(sin ''v''\), p\. ej\. ([\d]+\.[\d]+\.[\d]+)'
+    What = 'ayuda de -Version'
+  },
+  @{
+    File = 'scripts/verify-m5-cycle.ps1'
+    Anchor = '\[string\]\$ExpectedVersion\s*=\s*''([\d.]+)'''
+    What = 'default de -ExpectedVersion'
+    NoLiteral = $true
+  }
+)
+
+foreach ($entry in $versionMap) {
+  $mapFile = Join-Path $repo $entry.File
+  if (-not (Test-Path $mapFile)) {
+    $problems += "$($entry.File) no existe (referencia esperada: $($entry.What))"
+    continue
+  }
+  $mapText = Get-Content $mapFile -Raw
+  $hits = [regex]::Matches($mapText, $entry.Anchor)
+  if ($entry.NoLiteral) {
+    # La version se deriva de agent/Cargo.toml: un literal reabre la deriva.
+    if ($hits.Count -gt 0) {
+      $problems += "$($entry.File) fija un literal en $($entry.What): deriva de agent/Cargo.toml"
+    }
+    continue
+  }
+  if ($hits.Count -eq 0) {
+    $problems += "$($entry.File) no contiene la referencia esperada ($($entry.What))"
+    continue
+  }
+  foreach ($hit in $hits) {
+    $cited = $hit.Groups[1].Value
+    if ($cited -ne $Version) {
+      $problems += "$($entry.File) cita la version $cited en $($entry.What) (se esperaba $Version)"
+    }
+  }
+}
+
 # Fuentes que la web muestra como "version vigente". No se includes en el
 # bucle anterior porque los ficheros de notas citan versiones historicas y el
 # patron generico daria falsos fallos: aqui solo se compara la entrada actual.
