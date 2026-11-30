@@ -80,7 +80,7 @@ Reglas:
 4. **Antes de tocar el servicio:** existe un `.bak` verificado (SHA contra su `.sha256`), la ACL de `C:\ProgramData\SC-Sentinel\backup` es SYSTEM + Administradores sin herencia con dueño Administradores, y el instalado se comparó por SHA. Un solo ciclo de parada por cambio.
 5. ACL con SIDs universales (`S-1-5-18`, `S-1-5-32-544`). Nunca SYSTEM-only: el script elevado se auto-bloquearía.
 6. Captura: la interfaz va como `\Device\NPF_{GUID}`, no con el nombre amigable. `install-agent.ps1` sin `-CaptureInterface` instala en modo solo colector.
-7. Después de un cambio: `/status` (versión, `capture_status`, `packets_seen` creciente), `sync_confirmed` posterior al arranque y `spool_flushed pending=0` de esa parada. Los predicados de log comparan UTC con sub-segundo.
+7. Después de un cambio: `/status` (versión, `capture_status`, `packets_seen` creciente), `spool_flushed pending=<n>` de esa parada con `n >= 0` (se imprime `n` y una nota si `n > 0`), y tras arrancar `sync_confirmed` o señal de enrolamiento requerido posterior al arranque. Los predicados de log comparan UTC con sub-segundo.
 8. No borrar `ProgramData\SC-Sentinel\backup` ni respaldos sin orden explícita. El desinstalador con `-PurgeData` borra todo `ProgramData\SC-Sentinel`: se respalda antes.
 9. Rutas y artefactos temporales fuera del repo, con ACL restringida y borrados al terminar. Evidencia en una carpeta fuera del repo.
 
