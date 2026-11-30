@@ -319,6 +319,8 @@ describe('queryHealth', () => {
           recorded_at: '2026-11-04T11:59:00.000Z',
         },
       ],
+      // Agregado de descartes OT de los últimos 7 días (F1.5).
+      [{ windows: '2', bytes: '12288', last_at: '2026-11-04T11:00:00.000Z' }],
     ]);
 
     const result = await queryHealth('dev_123', db);
@@ -337,6 +339,9 @@ describe('queryHealth', () => {
       collector_flows_normalized: 996,
       last_error: 'af_packet timeout',
       recorded_at: '2026-11-04T11:59:00.000Z',
+      ot_discarded_windows_7d: 2,
+      ot_discarded_bytes_7d: 12288,
+      ot_last_discard_at: '2026-11-04T11:00:00.000Z',
     });
   });
 
@@ -358,6 +363,10 @@ describe('queryHealth', () => {
       collector_flows_normalized: null,
       last_error: null,
       recorded_at: null,
+      // Sin filas no se ejecuta el agregado: ceros, no null.
+      ot_discarded_windows_7d: 0,
+      ot_discarded_bytes_7d: 0,
+      ot_last_discard_at: null,
     });
   });
 });

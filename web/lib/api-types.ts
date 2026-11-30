@@ -313,6 +313,10 @@ export interface HealthMetric {
   collector_flows_normalized: number | null;
   last_error: string | null;
   recorded_at: string | null;
+  /** F1.5: descartes del bloque `ot` en los últimos 7 días. */
+  ot_discarded_windows_7d: number;
+  ot_discarded_bytes_7d: number;
+  ot_last_discard_at: string | null;
 }
 
 export interface OtTopologyNode {

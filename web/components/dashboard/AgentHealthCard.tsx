@@ -103,6 +103,9 @@ export function AgentHealthCard({ health }: { health: HealthMetric | undefined }
   const rate = dropRate(seen, drops);
   const parseErrors = health?.parse_errors ?? 0;
   const hasReport = Boolean(health?.recorded_at);
+  // F1.5: pérdida de bloques `ot` (descartados por tamaño o por validación).
+  // La sección solo aparece si hubo descartes: no llenamos la card de ceros.
+  const otDiscarded = health?.ot_discarded_windows_7d ?? 0;
 
   return (
     <section
@@ -193,6 +196,35 @@ export function AgentHealthCard({ health }: { health: HealthMetric | undefined }
             <Tile
               label="Flujos normalizados"
               value={formatNum(health.collector_flows_normalized ?? 0)}
+            />
+          </dl>
+        </>
+      ) : null}
+
+      {/* F1.5: descartes del bloque `ot` en 7 días; solo si hubo alguno. */}
+      {otDiscarded > 0 ? (
+        <>
+          <p className="border-t border-slate-800/80 px-5 pt-3 font-mono text-[9px] uppercase tracking-[0.18em] text-amber-400">
+            Bloques OT descartados · 7 días
+          </p>
+          <dl className="grid grid-cols-2 gap-2 px-5 py-3 sm:grid-cols-3">
+            <Tile
+              label="Ventanas"
+              value={formatNum(otDiscarded)}
+              tone="warn"
+              hint="sin datos OT"
+            />
+            <Tile
+              label="Datos descartados"
+              value={formatBytes(health?.ot_discarded_bytes_7d ?? 0)}
+              tone="warn"
+              hint="bloque > 8192 B o inválido"
+            />
+            <Tile
+              label="Último descarte"
+              value={timeAgo(health?.ot_last_discard_at)}
+              tone="warn"
+              hint="revisar el agente"
             />
           </dl>
         </>

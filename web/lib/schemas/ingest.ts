@@ -250,9 +250,12 @@ export const OtBlockSchema = z
   .superRefine((block, ctx) => {
     const bytes = new TextEncoder().encode(JSON.stringify(block)).length;
     if (bytes > OT_BLOCK_MAX_BYTES) {
+      // `params` es la señal legible por máquina: el ingest clasifica el
+      // descarte (`oversize` vs `invalid`) sin comparar el mensaje.
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         message: `bloque ot de ${bytes} B supera el cap de ${OT_BLOCK_MAX_BYTES} B`,
+        params: { reason: 'oversize', bytes },
       });
     }
   });

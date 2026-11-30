@@ -82,6 +82,13 @@ function envelope(body: Record<string, unknown>) {
   };
 }
 
+/** Valores del INSERT de agent_health de la ventana (el descarte vive ahí). */
+function healthStatementValues(): unknown[] {
+  const statement = h.state.statements.find((s) => s.text.includes('INSERT INTO agent_health'));
+  expect(statement).toBeDefined();
+  return statement?.values ?? [];
+}
+
 async function post(body: Record<string, unknown>) {
   const raw = JSON.stringify(envelope(body));
   const request = new NextRequest('http://127.0.0.1/api/ingest', {
@@ -138,6 +145,12 @@ describe('POST /api/ingest · bloque ot (E7)', () => {
     // client/server viajan en evidence para que E8.1 dibuje aristas reales.
     expect(flat).toContain('9f2c1d4b7a5e3c8d1b0a6f4e2d9c7b3a');
     expect(flat).toContain('4e8a7c2b1d9f3a6e5c0b8d4f2a7e1c9b');
+
+    // Ventana sin descarte: la fila de salud lo dice explícitamente.
+    const healthValues = healthStatementValues();
+    expect(healthValues).toContain(false);
+    expect(healthValues).not.toContain('oversize');
+    expect(healthValues).not.toContain('invalid');
   });
 
   it('el fixture malformado responde 200 (nunca 4xx por `ot`) y descarta el bloque', async () => {
@@ -151,6 +164,11 @@ describe('POST /api/ingest · bloque ot (E7)', () => {
     expect(texts).not.toContain('INSERT INTO ot_assets');
     const logged = errorSpy.mock.calls.map((call) => String(call.join(' '))).join('\n');
     expect(logged).toContain('ot_block_discarded');
+
+    // El descarte queda contabilizado en la fila de agent_health de la ventana.
+    const healthValues = healthStatementValues();
+    expect(healthValues).toContain(true);
+    expect(healthValues).toContain('invalid');
   });
 
   it('un bloque `ot` que supera el cap de 8192 B responde 200 y se descarta', async () => {
@@ -190,5 +208,11 @@ describe('POST /api/ingest · bloque ot (E7)', () => {
     const logged = errorSpy.mock.calls.map((call) => String(call.join(' '))).join('\n');
     expect(logged).toContain('ot_block_discarded');
     expect(logged).toContain('8192 B');
+
+    const healthValues = healthStatementValues();
+    expect(healthValues).toContain(true);
+    expect(healthValues).toContain('oversize');
+    // La magnitud medida por el schema para el bloque que excede el cap.
+    expect(healthValues.some((value) => typeof value === 'number' && value > 8192)).toBe(true);
   });
 });

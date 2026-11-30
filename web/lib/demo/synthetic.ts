@@ -581,6 +581,10 @@ export function syntheticHealth(now: Date = new Date()): HealthMetric {
     collector_parse_errors: 0,
     collector_templates_cached: 18,
     collector_flows_normalized: 9_812,
+    // La demo no simula pérdida de bloques `ot`: no se inventa un descarte.
+    ot_discarded_windows_7d: 0,
+    ot_discarded_bytes_7d: 0,
+    ot_last_discard_at: null,
     last_error: null,
     recorded_at: now.toISOString(),
   };

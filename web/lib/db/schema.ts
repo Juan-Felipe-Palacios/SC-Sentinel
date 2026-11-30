@@ -1,4 +1,4 @@
-import { pgTable, text, timestamp, bigint, jsonb, uniqueIndex, index, integer, smallint, numeric } from 'drizzle-orm/pg-core';
+import { pgTable, text, timestamp, bigint, boolean, jsonb, uniqueIndex, index, integer, smallint, numeric } from 'drizzle-orm/pg-core';
 
 export const devices = pgTable('devices', {
   id: text('id').primaryKey(),
@@ -151,6 +151,10 @@ export const agentHealth = pgTable('agent_health', {
   collectorParseErrors: bigint('collector_parse_errors', { mode: 'number' }),
   collectorTemplatesCached: bigint('collector_templates_cached', { mode: 'number' }),
   collectorFlowsNormalized: bigint('collector_flows_normalized', { mode: 'number' }),
+  // F1.5: descarte del bloque `ot` de esta ventana (único por snapshot).
+  otBlockDiscarded: boolean('ot_block_discarded').default(false).notNull(),
+  otBlockBytes: integer('ot_block_bytes'),
+  otDiscardReason: text('ot_discard_reason'),
   lastError: text('last_error'),
   recordedAt: timestamp('recorded_at', { withTimezone: true }).defaultNow().notNull(),
 }, (table) => ({

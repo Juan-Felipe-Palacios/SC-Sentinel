@@ -18,6 +18,10 @@ export interface HealthMetric {
   collector_flows_normalized: number | null;
   last_error: string | null;
   recorded_at: string | null;
+  /** F1.5: ventanas de los últimos 7 días (retención de agent_health) con bloque `ot` descartado. */
+  ot_discarded_windows_7d: number;
+  ot_discarded_bytes_7d: number;
+  ot_last_discard_at: string | null;
 }
 
 interface HealthRow {
@@ -53,7 +57,16 @@ function emptyHealth(deviceId: string | null): HealthMetric {
     collector_flows_normalized: null,
     last_error: null,
     recorded_at: null,
+    ot_discarded_windows_7d: 0,
+    ot_discarded_bytes_7d: 0,
+    ot_last_discard_at: null,
   };
+}
+
+interface OtDiscardRow {
+  windows: number | string | null;
+  bytes: number | string | null;
+  last_at: Date | string | null;
 }
 
 function bigintOrNull(value: unknown): number | null {
@@ -93,6 +106,19 @@ export async function queryHealth(
   const row = rows[0];
   if (!row) return emptyHealth(deviceId);
 
+  // F1.5: la card muestra el último reporte, pero la pérdida de bloques `ot` se
+  // agrega sobre la retención de la tabla (7 días). Índice (device_id, recorded_at).
+  const discardRows = await queryRows<OtDiscardRow>(
+    database,
+    sql`SELECT COUNT(*) FILTER (WHERE ot_block_discarded) AS windows,
+               COALESCE(SUM(ot_block_bytes) FILTER (WHERE ot_block_discarded), 0) AS bytes,
+               MAX(recorded_at) FILTER (WHERE ot_block_discarded) AS last_at
+        FROM agent_health
+        WHERE device_id = ${deviceId}
+          AND recorded_at > now() - interval '7 days'`
+  );
+  const discards = discardRows[0];
+
   return {
     device_id: row.device_id,
     capture_status: row.capture_status,
@@ -108,5 +134,8 @@ export async function queryHealth(
     collector_flows_normalized: bigintOrNull(row.collector_flows_normalized),
     last_error: row.last_error,
     recorded_at: isoOrNull(row.recorded_at),
+    ot_discarded_windows_7d: bigintToNumber(discards?.windows ?? 0),
+    ot_discarded_bytes_7d: bigintToNumber(discards?.bytes ?? 0),
+    ot_last_discard_at: isoOrNull(discards?.last_at ?? null),
   };
 }

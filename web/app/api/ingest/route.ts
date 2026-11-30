@@ -136,6 +136,10 @@ export async function POST(request: NextRequest) {
   // es aditivo y opcional. Si falla se descarta y se registra; nunca 4xx por OT
   // (G2 del diseño). La ventana sigue su curso con el core ya validado.
   let otBlock: OtBlock | null = null;
+  // F1.5: si el bloque se descarta, la ventana queda marcada en `agent_health`
+  // (una fila por ventana); antes solo había una línea de log y la pérdida era
+  // invisible en el dashboard.
+  let otDiscard: { bytes: number; reason: 'oversize' | 'invalid' } | null = null;
   if (envelope.snapshot.ot !== undefined) {
     const parsedOt = OtBlockSchema.safeParse(envelope.snapshot.ot);
     if (parsedOt.success) {
@@ -158,6 +162,19 @@ export async function POST(request: NextRequest) {
       }
     } else {
       const firstIssue = parsedOt.error.issues[0];
+      // `$ZodIssue` es una unión sin `params` en todos sus brazos; el cast es el
+      // único punto de contacto con el `params` que emite OtBlockSchema.
+      const params = (firstIssue as unknown as { params?: { reason?: string; bytes?: number } } | undefined)
+        ?.params;
+      const reason: 'oversize' | 'invalid' = params?.reason === 'oversize' ? 'oversize' : 'invalid';
+      // El schema mide el bloque ya parseado (valor exacto del cap). Si la forma
+      // falla antes del `superRefine`, se guarda la magnitud del JSON recibido:
+      // es una aproximación, no el valor del presupuesto.
+      const bytes =
+        reason === 'oversize' && typeof params?.bytes === 'number'
+          ? params.bytes
+          : Buffer.byteLength(JSON.stringify(envelope.snapshot.ot), 'utf-8');
+      otDiscard = { bytes, reason };
       logServerError(
         'ot_block_discarded',
         new Error(`${firstIssue?.path.join('.') || 'ot'}: ${firstIssue?.message ?? 'invalid'}`),
@@ -263,6 +280,9 @@ export async function POST(request: NextRequest) {
           collectorParseErrors: health.collector_parse_errors ?? null,
           collectorTemplatesCached: health.collector_templates_cached ?? null,
           collectorFlowsNormalized: health.collector_flows_normalized ?? null,
+          otBlockDiscarded: otDiscard !== null,
+          otBlockBytes: otDiscard?.bytes ?? null,
+          otDiscardReason: otDiscard?.reason ?? null,
           lastError: health.last_error ? sanitizeClassCValue(health.last_error) : null,
         },
         // Primer ingest exitoso promueve enrolled_pending → active (ADR-0010).
