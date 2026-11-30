@@ -41,8 +41,8 @@ if ($current -match '--config\s+"([^"]+)"') { $configArg = $Matches[1] }
 # Reutiliza la interfaz ya configurada en el ImagePath; nunca un GUID hardcoded
 # de un equipo concreto (§6.6: \Device\NPF_{GUID}, no nombre amigable).
 $interfaceArg = $Interface
-if ([string]::IsNullOrWhiteSpace($interfaceArg) -and $current -match '--interface\s+"([^"]+)"') {
-    $interfaceArg = $Matches[1]
+if ([string]::IsNullOrWhiteSpace($interfaceArg)) {
+    $interfaceArg = Get-InterfaceFromImagePath -ImagePath $current
 }
 if ([string]::IsNullOrWhiteSpace($interfaceArg)) {
     throw 'Debe indicar -Interface con \Device\NPF_{GUID} o que el ImagePath actual ya contenga --interface.'

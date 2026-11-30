@@ -60,6 +60,17 @@ function Get-InstallDirFromImagePath {
  return $dir.TrimEnd('\')
 }
 
+# Interfaz ya configurada en un ImagePath: --interface "\Device\NPF_{GUID}".
+# Funcion pura (solo la cadena de entrada) para poder probar el origen sin
+# leer el registro ni pedir elevacion.
+function Get-InterfaceFromImagePath {
+ param([string]$ImagePath)
+
+ if (-not $ImagePath) { return '' }
+ if ($ImagePath -match '--interface\s+"([^"]+)"') { return $Matches[1] }
+ return ''
+}
+
 function Set-AgentImagePath {
  param(
   [Parameter(Mandatory=$true)]
@@ -79,4 +90,4 @@ function Set-AgentImagePath {
  return $newPath
 }
 
-Export-ModuleMember -Function Get-AgentBinPath, Set-AgentImagePath, Get-InstallDirFromImagePath
+Export-ModuleMember -Function Get-AgentBinPath, Set-AgentImagePath, Get-InstallDirFromImagePath, Get-InterfaceFromImagePath

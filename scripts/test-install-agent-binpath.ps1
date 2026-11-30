@@ -15,9 +15,13 @@ function Assert-Eq {
  }
 }
 
-# 1. Sin -CaptureInterface: modo collector-only por defecto.
+# 1. Sin -CaptureInterface: el modulo no añade argumentos (workaround SCM: el
+#    servicio recibia '-config' donde el ImagePath decia '--config', run
+#    45268816783). El modo collector-only lo aplica el agente
+#    (with_service_defaults: config instalado y --no-capture), no la linea de
+#    ordenes.
 Assert-Eq "default es collector-only" `
- "`"$bin`" --config `"$cfg`" --no-capture" `
+ "`"$bin`"" `
  (Get-AgentBinPath -BinPath $bin -ConfigFile $cfg)
 
 # 2. Con -CaptureInterface: captura local en la interfaz indicada.
@@ -34,10 +38,23 @@ if ($withSpaces -notmatch '--interface "Intel\(R\) Wireless-AC 9560 160MHz"$') {
  $failures += "la interfaz no queda citada al final: $withSpaces"
 }
 
+# 4. La interfaz se reutiliza del ImagePath (D12): devuelve GUID-A y nunca el
+#    GUID-B del fixture de enable-live-capture. El helper es puro: sin registro.
+$guidA = '{5ED97C9D-1111-4A2B-9C3D-00000000000A}'
+$guidB = '{5ED97C9D-2222-4A2B-9C3D-00000000000B}'
+$imageA = '"C:\Program Files\SC-Sentinel\sc-sentinel-agent.exe" --config "C:\ProgramData\SC-Sentinel\config\config.toml" --interface "\Device\NPF_' + $guidA + '"'
+$devA = '\Device\NPF_' + $guidA
+$devB = '\Device\NPF_' + $guidB
+$gotInterface = Get-InterfaceFromImagePath -ImagePath $imageA
+Assert-Eq "reutiliza la interfaz del ImagePath" $devA $gotInterface
+if ($gotInterface -eq $devB) { $failures += "devolvio GUID-B en vez de GUID-A" }
+Assert-Eq "ImagePath sin --interface devuelve vacio" '' (Get-InterfaceFromImagePath -ImagePath '"C:\Program Files\SC-Sentinel\sc-sentinel-agent.exe" --no-capture')
+Assert-Eq "ImagePath vacio devuelve vacio" '' (Get-InterfaceFromImagePath -ImagePath '')
+
 if ($failures.Count -gt 0) {
  Write-Host "FALLOS:" -ForegroundColor Red
  $failures | ForEach-Object { Write-Host " - $_" -ForegroundColor Red }
  exit 1
 }
-Write-Host "OK: Get-AgentBinPath (collector-only por defecto, captura local con -CaptureInterface, comillas intactas)"
+Write-Host "OK: Get-AgentBinPath (collector-only por defecto sin argumentos, captura local con -CaptureInterface, comillas intactas)"
 exit 0

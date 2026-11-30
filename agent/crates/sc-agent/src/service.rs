@@ -355,6 +355,18 @@ mod tests {
         assert!(crate::Args::try_parse_from(argv).is_err());
     }
 
+    /// `--api-key` se retiró del CLI: el token se resuelve por config o entorno
+    /// (`resolve_token`), nunca por argv, que es visible en la lista de procesos.
+    #[test]
+    fn rechaza_el_flag_api_key_retirado() {
+        let argv = [
+            OsString::from(SERVICE_NAME),
+            OsString::from("--api-key"),
+            OsString::from("sc_dev_inexistente"),
+        ];
+        assert!(crate::Args::try_parse_from(argv).is_err());
+    }
+
     /// El SCM entrega el argv completo de la línea de órdenes: argv[0] es la
     /// ruta del ejecutable. Clap rechaza los posicionales, así que el
     /// servicio debe descartarlo y arrancar igual que en modo CLI.

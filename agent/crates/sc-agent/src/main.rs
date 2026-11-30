@@ -705,7 +705,7 @@ pub(crate) async fn run_agent(args: Args) -> i32 {
                 && snapshot.top_countries.is_empty()
                 && snapshot.top_asns.is_empty()
                 && snapshot.ot.is_none();
-            if no_traffic && detected.alerts.is_empty() {
+            if should_skip_window(no_traffic, detected.alerts.len()) {
                 tracing::debug!(
                     event = "empty_window_skipped",
                     window = %window.id,
@@ -1269,6 +1269,13 @@ fn sequence_base() -> u64 {
         .unwrap_or(0)
 }
 
+/// Una ventana sin tráfico y sin alertas no se spopea: spoolarla despierta el
+/// cómputo de Neon cada intervalo sin aportar datos. `/status` la registra
+/// antes (`record_window`), así que el histórico de la GUI no se pierde.
+fn should_skip_window(no_traffic: bool, alert_count: usize) -> bool {
+    no_traffic && alert_count == 0
+}
+
 fn spawn_forced_exit_watchdog() {
     tokio::spawn(async {
         // Segunda señal: en modo servicio el SCM solo envía una, así que el
@@ -1294,6 +1301,21 @@ mod tests {
         let hostname = local_hostname();
         assert!(!hostname.is_empty());
         assert!(hostname.chars().count() <= 255);
+    }
+
+    #[test]
+    fn ventana_vacia_sin_alertas_se_omite() {
+        assert!(should_skip_window(true, 0));
+    }
+
+    #[test]
+    fn ventana_vacia_con_alerta_se_persiste() {
+        assert!(!should_skip_window(true, 1));
+    }
+
+    #[test]
+    fn ventana_con_trafico_se_persiste() {
+        assert!(!should_skip_window(false, 0));
     }
 
     /// La 1ª señal de apagado ordena el drenaje; la 2ª fuerza la salida.
