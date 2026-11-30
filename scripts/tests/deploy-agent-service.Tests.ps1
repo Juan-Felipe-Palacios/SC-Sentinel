@@ -1,6 +1,7 @@
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 $scriptPath = Join-Path $here '..\deploy-agent-service.ps1'
 $fixture = Join-Path $here 'fixtures\deploy-agent-service.log.txt'
+$enrollFixture = Join-Path $here 'fixtures\deploy-agent-service-enrollment.log.txt'
 
 $env:SC_DEPLOY_TEST_MODE = '1'
 . $scriptPath -ExportFunctions
@@ -22,28 +23,54 @@ Describe 'deploy-agent-service Get-LineStamp' {
     }
 }
 
-Describe 'deploy-agent-service Wait-SpoolDrained' {
+Describe 'deploy-agent-service Wait-SpoolFlushed' {
     BeforeEach {
         $script:LogPath = $fixture
     }
 
     It 'acepta con since 21:52:31.000Z' {
         $since = [datetime]::Parse('2026-11-13T21:52:31.000Z', [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::AdjustToUniversal)
-        $line = Wait-SpoolDrained $since 1
+        $line = Wait-SpoolFlushed $since 1
         $line | Should Not Be $null
         $line | Should Match 'spool_flushed'
     }
 
     It 'acepta con since 21:52:32.377Z' {
         $since = [datetime]::Parse('2026-11-13T21:52:32.377Z', [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::AdjustToUniversal)
-        $line = Wait-SpoolDrained $since 1
+        $line = Wait-SpoolFlushed $since 1
         $line | Should Not Be $null
         $line | Should Match 'spool_flushed'
     }
 
     It 'rechaza con since 21:52:33.000Z' {
         $since = [datetime]::Parse('2026-11-13T21:52:33.000Z', [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::AdjustToUniversal)
-        $line = Wait-SpoolDrained $since 1
+        $line = Wait-SpoolFlushed $since 1
+        $line | Should Be $null
+    }
+}
+
+Describe 'deploy-agent-service enrolamiento posterior a la instalacion (ADR-0024)' {
+    BeforeEach {
+        $script:LogPath = $enrollFixture
+    }
+
+    It 'acepta spool_flushed con pending>0' {
+        $since = [datetime]::Parse('2026-11-30T14:26:43.000Z', [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::AdjustToUniversal)
+        $line = Wait-SpoolFlushed $since 1
+        $line | Should Not Be $null
+        $line | Should Match 'pending=11561'
+    }
+
+    It 'acepta la senal de enrolamiento como confirmation de arranque' {
+        $since = [datetime]::Parse('2026-11-30T14:27:03.000Z', [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::AdjustToUniversal)
+        $line = Wait-SyncAfter $since 1
+        $line | Should Not Be $null
+        $line | Should Match 'enrolarse|re-enrolar'
+    }
+
+    It 'rechaza una senal vieja' {
+        $since = [datetime]::Parse('2026-11-30T14:27:05.000Z', [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::AdjustToUniversal)
+        $line = Wait-SyncAfter $since 1
         $line | Should Be $null
     }
 }

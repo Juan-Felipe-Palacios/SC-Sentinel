@@ -1,0 +1,3 @@
+2026-11-30T14:26:43.000Z  INFO sc_sentinel_agent: spool persistido: salida limpia event="spool_flushed" pending=11561
+2026-11-30T14:27:03.000Z  INFO sc_sentinel_agent: sync: 401/403, re-enrolar el device
+2026-11-30T14:27:04.000Z  INFO sc_sentinel_agent: el device necesita enrolarse; batches retenidos en el spool

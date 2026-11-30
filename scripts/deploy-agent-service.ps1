@@ -1,4 +1,4 @@
-﻿# Despliega o revierte el binario del agente SC-Sentinel-Agent con drenaje verificado.
+﻿# Despliega o revierte el binario del agente SC-Sentinel-Agent con spool persistido verificado.
 #
 # La carpeta de respaldo vive por defecto en C:\ProgramData\SC-Sentinel\backup,
 # fuera del alcance de procesos no elevados: si no existe se crea con ACL solo
@@ -210,16 +210,18 @@ function Wait-ServiceState([string]$want, [int]$seconds) {
     return "$state"
 }
 
-function Wait-SpoolDrained([datetime]$sinceUtc, [int]$seconds) {
+function Wait-SpoolFlushed([datetime]$sinceUtc, [int]$seconds) {
     # Solo vale la linea escrita por ESTA parada: el log conserva las de paradas
     # anteriores y aceptar una vieja daria el drenaje por bueno sin comprobarlo.
     # Se recorre de la mas nueva a la mas vieja.
+    # pending>0 NO es perdida de datos: main.rs consolida el WAL antes de emitir
+    # spool_flushed y los batches retenidos se reenvian tras enrolar (ADR-0024).
     $deadline = (Get-Date).AddSeconds($seconds)
     do {
         $lines = Get-LogTail 60
         for ($i = $lines.Count - 1; $i -ge 0; $i--) {
             $line = $lines[$i]
-            if ($line -notmatch 'spool_flushed' -or $line -notmatch 'pending=0') { continue }
+            if ($line -notmatch 'spool_flushed' -or $line -notmatch 'pending=(\d+)') { continue }
             $stamp = Get-LineStamp $line
             if ($stamp -and $stamp -ge $sinceUtc) { return $line }
         }
@@ -229,10 +231,14 @@ function Wait-SpoolDrained([datetime]$sinceUtc, [int]$seconds) {
 }
 
 function Wait-SyncAfter([datetime]$sinceUtc, [int]$seconds) {
+    # Acepta sync_confirmed o la senal de enrolamiento requerido posterior al
+    # arranque: el device se enrola DESPUES de instalar (ADR-0024). Cualquier
+    # otro fallo de sync sigue sin contar como confirmation.
     $deadline = (Get-Date).ToUniversalTime().AddSeconds($seconds)
     do {
         foreach ($line in (Get-LogTail 60)) {
-            if ($line -notmatch 'sync_confirmed') { continue }
+            if ($line -notmatch 'sync_confirmed' -and
+                $line -notmatch 'el device necesita enrolarse|re-enrolar el device') { continue }
             $stamp = Get-LineStamp $line
             if ($stamp -and $stamp -ge $sinceUtc) { return $line }
         }
@@ -505,17 +511,17 @@ if ($DryRun) {
             Write-Host '  si falla -> ABORTA (14): no se pudo preparar la copia para volver adelante'
 
             Write-Host "PASO 3 parada con drenaje (tope ${StopTimeoutSec}s)"
-            Write-Host "  sc stop $Service; esperaria Stopped y 'spool_flushed pending=0'"
+            Write-Host "  sc stop $Service; esperaria Stopped y 'spool_flushed' de ESTA parada (pending puede ser >0; se reenvia al enrolar, ADR-0024)"
             Write-Host '  si falla -> ABORTA (15): el servicio no paro a tiempo'
-            Write-Host '  si falla -> ABORTA (16): el drenaje no confirmo pending=0 en ESTA parada (una linea vieja del log no cuenta)'
+            Write-Host '  si falla -> ABORTA (16): el drenaje no confirmo spool_flushed en ESTA parada (una linea vieja del log no cuenta)'
 
             Write-Host "PASO 4 copia, verificacion y arranque"
             Write-Host "  copiaria a $Target y exigiria sha=$shaSource"
             Write-Host '  si falla -> ABORTA (17): la copia no coincide con el origen (servicio detenido)'
             Write-Host "  sc start $Service; esperaria Running (tope ${StartTimeoutSec}s)"
             Write-Host '  si falla -> RESUMEN: binario nuevo instalado, servicio detenido + comando de rollback'
-            Write-Host "  esperaria un sync_confirmed posterior al arranque (tope ${SyncTimeoutSec}s)"
-            Write-Host '  si falla -> ABORTA (19): arranco pero sin sync confirmado'
+            Write-Host "  esperaria sync_confirmed o senal de enrolamiento posterior al arranque (tope ${SyncTimeoutSec}s, ADR-0024)"
+            Write-Host '  si falla -> ABORTA (19): arranco pero sin sync confirmado ni senal de enrolamiento'
         } else {
             if (-not (Test-Path -LiteralPath $BakPath)) {
                 $abort = "ABORTA (20): no existe el respaldo $BakPath"
@@ -539,17 +545,17 @@ if ($DryRun) {
                 }
 
                 Write-Host "PASO 3 parada con drenaje (tope ${StopTimeoutSec}s)"
-                Write-Host "  sc stop $Service; esperaria Stopped y 'spool_flushed pending=0'"
+                Write-Host "  sc stop $Service; esperaria Stopped y 'spool_flushed' de ESTA parada (pending puede ser >0; se reenvia al enrolar, ADR-0024)"
                 Write-Host '  si falla -> ABORTA (15): el servicio no paro a tiempo'
-                Write-Host '  si falla -> ABORTA (16): el drenaje no confirmo pending=0 en ESTA parada (una linea vieja del log no cuenta)'
+                Write-Host '  si falla -> ABORTA (16): el drenaje no confirmo spool_flushed en ESTA parada (una linea vieja del log no cuenta)'
 
                 Write-Host "PASO 4 restauracion, verificacion y arranque"
                 Write-Host "  copiaria el .bak a $Target y exigiria sha=$shaBak"
                 Write-Host '  si falla -> ABORTA (17): la copia no coincide con el respaldo (servicio detenido)'
                 Write-Host "  sc start $Service; esperaria Running (tope ${StartTimeoutSec}s)"
                 Write-Host '  si falla -> RESUMEN: binario restaurado instalado, servicio detenido + comando para volver adelante'
-                Write-Host "  esperaria un sync_confirmed posterior al arranque (tope ${SyncTimeoutSec}s)"
-                Write-Host '  si falla -> ABORTA (19): arranco pero sin sync confirmado'
+                Write-Host "  esperaria sync_confirmed o senal de enrolamiento posterior al arranque (tope ${SyncTimeoutSec}s, ADR-0024)"
+                Write-Host '  si falla -> ABORTA (19): arranco pero sin sync confirmado ni senal de enrolamiento'
             }
         }
     }
@@ -686,13 +692,20 @@ if ($state -ne 'Stopped') {
     Show-State
     exit 15
 }
-$drain = Wait-SpoolDrained $stopUtc 15
+$drain = Wait-SpoolFlushed $stopUtc 15
 if (-not $drain) {
-    Write-Host 'ABORTA (16): el drenaje no confirmo spool_flushed pending=0; no se copio nada'
+    Write-Host 'ABORTA (16): el drenaje no confirmo spool_flushed de ESTA parada; no se copio nada'
     Start-ServiceAfterAbort 'drenaje no confirmado'
     exit 16
 }
-Write-Host "drenaje    : $drain"
+$drainPending = ''
+if ($drain -match 'pending=(\d+)') { $drainPending = $Matches[1] }
+if ($drainPending -eq '0') {
+    Write-Host "drenaje    : $drain"
+} else {
+    Write-Host "drenaje    : $drain"
+    Write-Host "nota       : spool persistido con pending=$drainPending; los batches se reenvian al enrolar (ADR-0024)"
+}
 
 # Paso 4: copia verificada, arranque y sync.
 Copy-Item -LiteralPath $artifactToInstall -Destination $Target -Force
@@ -721,7 +734,7 @@ if ($state -ne 'Running') {
 
 $sync = Wait-SyncAfter $startUtc $SyncTimeoutSec
 if (-not $sync) {
-    Write-Host "ABORTA (19): el servicio arranco pero no hubo sync_confirmed en ${SyncTimeoutSec}s"
+    Write-Host "ABORTA (19): el servicio arranco pero no hubo sync_confirmed ni senal de enrolamiento en ${SyncTimeoutSec}s"
     Show-State
     Write-Host "log         : $LogPath"
     exit 19
@@ -730,5 +743,8 @@ if (-not $sync) {
 Write-Host "servicio    : Running"
 Write-Host "sha despues : $shaCopied"
 Write-Host "sync        : $sync"
+if ($sync -match 'enrolarse|re-enrolar') {
+    Write-Host "nota        : dispositivo pendiente de enrolamiento; el sync se reanuda al enrolar (ADR-0024)"
+}
 Write-Host "OK: $Mode completado ($what)."
 exit 0

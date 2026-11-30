@@ -65,8 +65,8 @@ por lotes: varias ventanas por request, manteniendo la idempotencia por
 | Persistencia | `web/app/api/ingest/route.ts:138-210` (Zod + transacción) | Lote en una transacción; idempotencia por `window_id`. |
 | Token bucket | `web/lib/rate-limit/ingest.ts:1-70` | Reutilizar para el endpoint por lotes (1 token por lote). |
 | Despliegue del agente | `scripts/deploy-agent-service.ps1:44` (`SyncTimeoutSec = 60`) | Alinear a 45 s o documentar por qué 60. |
-| Espera de sync | `scripts/deploy-agent-service.ps1:475, 682` (`Wait-SyncAfter`) | Mantener espera de `sync_confirmed` posterior al arranque. |
-| Drenaje en parada | `scripts/deploy-agent-service.ps1:195-210, 649` (`Wait-SpoolDrained`, abort 16) | Ver §2.5. |
+| Espera de sync | `scripts/deploy-agent-service.ps1` (`Wait-SyncAfter`) | Desde 2026-11-30 (ADR-0024) acepta `sync_confirmed` o señal de enrolamiento posterior al arranque; antes solo `sync_confirmed`. |
+| Drenaje en parada | `scripts/deploy-agent-service.ps1` (`Wait-SpoolFlushed`, abort 16) | Desde 2026-11-30 (ADR-0024) acepta `spool_flushed pending=<n>` de esta parada con `n >= 0`; el sello sigue siendo obligatorio. |
 | Cron de IA | `.github/workflows/ai-cron.yml:11-12` (`*/15 * * * *`) | Reemplazar por disparo al terminar un lote + limpieza diaria. |
 | Intervalo mínimo IA | `web/lib/ai/analyze.ts:51` (`AI_CRON_MIN_INTERVAL_MS = 15 min`) | Parametrizar o eliminar en favor del disparo por lote. |
 | Desarrollo local | `docs/runbooks/local-development.md:208-210, 247, 250` | Actualizar expectativas de `sync_confirmed` y tiempos. |
@@ -109,8 +109,9 @@ por lotes: varias ventanas por request, manteniendo la idempotencia por
 
 **(e) Scripts y drenaje final**
 
-- `SyncTimeoutSec` y `Wait-SyncAfter` siguen exigiendo `sync_confirmed` posterior
-  al arranque.
+- `SyncTimeoutSec` y `Wait-SyncAfter` siguen exigiendo una señal posterior al
+  arranque: `sync_confirmed` o, desde 2026-11-30 (ADR-0024), la señal de
+  enrolamiento requerido. El enrolamiento se hace después de instalar.
 - El drenaje final queda acotado a 45 s; con hasta 60 ventanas pendientes puede
   quedar un remanente, que se sincroniza en el próximo arranque.
 
@@ -155,9 +156,12 @@ por lotes: varias ventanas por request, manteniendo la idempotencia por
 
 ### 2.6 Drenaje final vs `deploy-agent-service.ps1`
 
-El script aborta con código 16 si no confirma `spool_flushed pending=0`. Con
-sync cada 30 min y hasta 60 ventanas por sync, el drenaje final de 45 s puede no
-vaciar todo.
+Hasta el 2026-11-29 el script abortaba con código 16 si no confirmaba
+`spool_flushed pending=0`. Con sync cada 30 min y hasta 60 ventanas por sync, el
+drenaje final de 45 s puede no vaciar todo. El 2026-11-30 el propietario decidió
+adoptar la opción 1 (ADR-0024): basta `spool_flushed` de esta parada con
+`pending=<n>` numérico; el remanente se reenvía en el próximo arranque o al
+enrolar, y se imprime como nota.
 
 Opciones:
 

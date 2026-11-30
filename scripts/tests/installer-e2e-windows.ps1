@@ -7,7 +7,8 @@
 .DESCRIPTION
   Instala, actualiza, revierte, desinstala y vuelve a instalar el agente real
   con un servidor de ingesta local simulado (HTTP 2xx en 127.0.0.1) para que el
-  agente produzca `sync_confirmed` y `spool_flushed pending=0` sin backend ni
+  agente produzca `sync_confirmed` y `spool_flushed` (pending puede ser >0;
+  los batches se reenvian al enrolar, ADR-0024) sin backend ni
   credenciales reales. El token es ficticio, se pasa por entorno y nunca se
   imprime.
 
@@ -484,9 +485,9 @@ try {
     $deployLog = Join-Path $DataDir 'logs\agent.log'
     $drainSeen = $false
     if (Test-Path -LiteralPath $deployLog) {
-      $drainSeen = [bool](Get-Content -LiteralPath $deployLog -Tail 200 | Where-Object { $_ -match 'spool_flushed' -and $_ -match 'pending=0' })
+      $drainSeen = [bool](Get-Content -LiteralPath $deployLog -Tail 200 | Where-Object { $_ -match 'spool_flushed' -and $_ -match 'pending=\d+' })
     }
-    Add-Check 'T4.drenaje' $drainSeen 'spool_flushed pending=0 en agent.log'
+    Add-Check 'T4.drenaje' $drainSeen 'spool_flushed con pending numerico en agent.log (ADR-0024)'
     }
 
     Invoke-TestBlock 'T5' {

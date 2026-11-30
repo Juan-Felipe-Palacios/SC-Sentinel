@@ -314,13 +314,20 @@ Rollback comprobado de ida y vuelta: el `.bak` restaura un agente que no manda
 
 ### 8.4 Bug corregido: drenaje aceptado por una línea vieja (2026-11-13)
 
-`Wait-SpoolDrained` cogía la **primera** línea `spool_flushed pending=0` de la
-ventana del log, que puede ser de una parada anterior: el drenaje se daba por
-bueno sin comprobarlo y el resumen citaba una marca vieja. En el ciclo real del
-2026-11-13 el `Rollback` reportó la línea de la parada del `Deploy`, ocho
-minutos antes. Ahora la línea debe ser **posterior al `sc stop`** y el log se
-recorre de la más nueva a la más vieja (`7043941`). Síntoma para reconocerlo: la
-marca que imprime `drenaje :` es anterior al reinicio que acabas de pedir.
+`Wait-SpoolFlushed` (antes `Wait-SpoolDrained`) cogía la **primera** línea
+`spool_flushed pending=0` de la ventana del log, que puede ser de una parada
+anterior: el drenaje se daba por bueno sin comprobarlo y el resumen citaba una
+marca vieja. En el ciclo real del 2026-11-13 el `Rollback` reportó la línea de
+la parada del `Deploy`, ocho minutos antes. Ahora la línea debe ser **posterior
+al `sc stop`** y el log se recorre de la más nueva a la más vieja (`7043941`).
+Síntoma para reconocerlo: la marca que imprime `drenaje :` es anterior al
+reinicio que acabas de pedir.
+
+Nota de 2026-11-30 (ADR-0024): el requisito `pending=0` se retiró; ahora se
+acepta `pending=<n>` con `n >= 0` siempre que la línea sea de esta parada. Un
+`pending>0` significa batches retenidos a la espera de enrolamiento, no pérdida:
+el WAL ya estaba consolidado y se reenvían al enrolar. Tampoco se exige
+`sync_confirmed` tras arrancar si aparece la señal de enrolamiento requerido.
 
 ### 8.5 Ramas sin probar en vivo
 

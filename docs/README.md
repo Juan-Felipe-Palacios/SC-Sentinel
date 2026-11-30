@@ -10,7 +10,7 @@
 |---|---|---|
 | `superpowers/specs/` | Spec completo v2.2 (fuente de verdad) + diseño de producto previo (superseded, histórico) | — |
 | `superpowers/plans/` | 8 planes de ejecución: M0, M1, M2, M3, M4, M5 y Ruta B v1/v2 | spec §13 |
-| `adr/` | 23 decisiones de arquitectura (0001–0023) | spec §3 |
+| `adr/` | 24 decisiones de arquitectura (0001–0024) | spec §3 |
 | `rfc/` | RFCs (propuestas): README + plantilla 0000; numeración 0001+ | proceso |
 | `contracts/` | contratos `/api/ingest` v1 y `/api/chat` v1 + 3 schemas JSON + 8 ejemplos en `examples/` | spec §5, §6 |
 | `diagrams/` | 12 mermaid en `mermaid/` + 4 drawio en `drawio/` + reglas de exports (`README.md` propio) | spec §17 |
@@ -64,7 +64,7 @@ Módulos que sostienen estas rutas: `web/lib/export`, `web/lib/ai/metrics.ts` y 
 |---|---|---|
 | superpowers/specs/ | ✅ v2.2 (consolidación IA free-tier 2026-11-08) | base |
 | superpowers/plans/ | ✅ 8 planes (M0–M5, Ruta B v1/v2) | M0–M5 |
-| adr/ | ✅ 23 ADRs (0001–0023) | M0, M3.5, M4, M6 |
+| adr/ | ✅ 24 ADRs (0001–0024) | M0, M3.5, M4, M6 |
 | rfc/ | ✅ plantilla + índice + 7 RFCs (0001–0007) | proceso |
 | contracts/ | ✅ v1 congelados (3 schemas + 8 ejemplos) | M0 |
 | diagrams/ | ✅ 17 fuentes (12 mermaid + 4 drawio + exports) | M0–M5 + visual docs |
@@ -90,4 +90,4 @@ Módulos que sostienen estas rutas: `web/lib/export`, `web/lib/ai/metrics.ts` y 
 | evidence/ | ✅ Stage 0 de sc-gui: diario, métricas derivadas y ticket contingente (log crudo fuera de git) | Stage 0 |
 | roadmap.md | ✅ decisiones del propietario (2026-11-15) | planificación |
 
-**Última revisión del índice:** 2026-11-30 — indexados `designs/verificacion-instaladores-v0.1.12.md` y `mejoras/Instaladores/` (10 archivos; EGM cerrado); antes, 2026-11-29 — actualizada la fila `OT/` al cierre de F1 (15/15 etapas) y corregidos los conteos de contratos (3+8) y runbooks (18), agregadas las filas `qa/` (11) y `mejoras/` (5, cuatro sin versionar). Anteriormente, 2026-11-25 — indexados los diseños nuevos (installers, m6-passive-ot-identification, neon-query-performance, windows-installer), conteo de RFCs actualizado (7), agregado `OT/` con el plan ejecutable de M6 y su tablero, y E1/E1.5 cerradas con los ADR-0021/0022, la excepción de `ot_assets` en el runbook de cleanup, el ledger único documentado y el checker de drift. M6 aprobado el 2026-11-25 con F1 OT en allowlist y checkpoint E2.0/E2. Se planificaron las cards IT/OT (E8.1/E8.2) y la topología real quedó como gate de contrato (§8).
+**Última revisión del índice:** 2026-11-30 — actualizado el conteo de ADRs a 24 tras ADR-0024 (enrolamiento posterior a la instalación); el mismo día se indexaron `designs/verificacion-instaladores-v0.1.12.md` y `mejoras/Instaladores/` (10 archivos; EGM cerrado); antes, 2026-11-29 — actualizada la fila `OT/` al cierre de F1 (15/15 etapas) y corregidos los conteos de contratos (3+8) y runbooks (18), agregadas las filas `qa/` (11) y `mejoras/` (5, cuatro sin versionar). Anteriormente, 2026-11-25 — indexados los diseños nuevos (installers, m6-passive-ot-identification, neon-query-performance, windows-installer), conteo de RFCs actualizado (7), agregado `OT/` con el plan ejecutable de M6 y su tablero, y E1/E1.5 cerradas con los ADR-0021/0022, la excepción de `ot_assets` en el runbook de cleanup, el ledger único documentado y el checker de drift. M6 aprobado el 2026-11-25 con F1 OT en allowlist y checkpoint E2.0/E2. Se planificaron las cards IT/OT (E8.1/E8.2) y la topología real quedó como gate de contrato (§8).

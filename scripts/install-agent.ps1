@@ -400,8 +400,9 @@ Write-Host ""
 # servicio y no reescribe config.toml ni el Environment: el token del equipo
 # sigue donde estaba. El reemplazo usa el mismo procedimiento ya probado de
 # deploy-agent-service.ps1: .bak verificado con su .sha256 en
-# ProgramData\SC-Sentinel\backup, parada con drenaje (spool_flushed pending=0),
-# copia con SHA del origen y arranque con espera de sync_confirmed.
+# ProgramData\SC-Sentinel\backup, parada con spool persistido (spool_flushed,
+# pending puede ser >0), copia con SHA del origen y arranque con espera de
+# sync_confirmed o senal de enrolamiento (el enrolamiento va despues, ADR-0024).
 # --------------------------------------------------------------------------
 # Carpeta donde vive el binario del servicio segun su ImagePath. Es la unica
 # fuente fiable en modo actualizacion: /D y la clave InstallDir del registro
