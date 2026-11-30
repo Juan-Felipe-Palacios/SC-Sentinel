@@ -434,6 +434,70 @@ export default function MarketingHome() {
         </div>
       </section>
 
+      {/* ===================== ECOSISTEMA COMPLETO DEL PROYECTO ===================== */}
+      <section aria-labelledby="ecosistema-proyecto" className="border-b border-slate-800/80 bg-slate-950/60 py-16">
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+          <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-10 pb-4 border-b border-slate-800/80">
+            <div>
+              <p className="font-mono text-xs uppercase tracking-[0.2em] text-sky-400">
+                Arquitectura Modular · Agente v0.1.12
+              </p>
+              <h2 id="ecosistema-proyecto" className="font-display text-2xl sm:text-3xl font-bold text-slate-100 mt-1">
+                Todo el Ecosistema SC-Sentinel en Producción
+              </h2>
+            </div>
+            <span className="font-mono text-xs text-slate-400">
+              12 Crates Rust + Next.js 15 + Neon Postgres
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+            <div className="rounded-2xl border border-slate-800/80 bg-slate-900/50 p-6">
+              <p className="font-mono text-[10px] uppercase tracking-widest text-sky-400 mb-2">
+                01 · Agente Local (Rust 1.75+)
+              </p>
+              <h3 className="font-display text-lg font-bold text-slate-100 mb-2">
+                Captura, Colector y Detección
+              </h3>
+              <p className="text-xs sm:text-sm text-slate-300 leading-relaxed mb-3">
+                Workspace modular de 12 crates (<code className="text-sky-300 font-mono">sc-capture</code>,{" "}
+                <code className="text-sky-300 font-mono">sc-collector</code>,{" "}
+                <code className="text-sky-300 font-mono">sc-ot</code>,{" "}
+                <code className="text-sky-300 font-mono">sc-detect</code>,{" "}
+                <code className="text-sky-300 font-mono">sc-aggregate</code>,{" "}
+                <code className="text-sky-300 font-mono">sc-sync</code>,{" "}
+                <code className="text-sky-300 font-mono">sc-gui</code>) con servicio Windows nativo y spool SQLite offline-first.
+              </p>
+            </div>
+
+            <div className="rounded-2xl border border-slate-800/80 bg-slate-900/50 p-6">
+              <p className="font-mono text-[10px] uppercase tracking-widest text-amber-400 mb-2">
+                02 · Seguridad IT + OT Pasiva
+              </p>
+              <h3 className="font-display text-lg font-bold text-slate-100 mb-2">
+                NetFlow/IPFIX y Protocolos OT
+              </h3>
+              <p className="text-xs sm:text-sm text-slate-300 leading-relaxed mb-3">
+                Soporte nativo para NetFlow v5/v9, IPFIX y dissectores pasivos para{" "}
+                <strong className="text-slate-100">Modbus/TCP, DNP3, IEC-104 y Siemens S7comm</strong>. Reglas de cruce IT/OT sin exponer datos Clase C.
+              </p>
+            </div>
+
+            <div className="rounded-2xl border border-slate-800/80 bg-slate-900/50 p-6">
+              <p className="font-mono text-[10px] uppercase tracking-widest text-purple-400 mb-2">
+                03 · Plataforma Cloud & IA
+              </p>
+              <h3 className="font-display text-lg font-bold text-slate-100 mb-2">
+                Dashboard, Demo Pública y Copiloto
+              </h3>
+              <p className="text-xs sm:text-sm text-slate-300 leading-relaxed mb-3">
+                Ingesta comprimida con rate limit y validación Zod, almacenamiento en Neon Postgres, mapa de red OT, exportación CSV/XLSX y Copiloto IA con RAG de 24 h.
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+
       {/* ===================== CTA FINAL ===================== */}
       <section className="relative py-24 sm:py-32 overflow-hidden bg-gradient-to-b from-slate-950 to-[#040812]">
         <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_50%,rgba(56,189,248,0.1),transparent_70%)] pointer-events-none" />
