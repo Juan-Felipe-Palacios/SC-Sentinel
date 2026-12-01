@@ -22,6 +22,13 @@ let client: PGlite | undefined;
 let db: PgliteDatabase;
 let queryDb: QueryDb;
 
+async function setEnrolledAt(afterMsAgo: number) {
+  await db.execute(sql`
+    UPDATE devices SET enrolled_at = ${new Date(NOW - afterMsAgo).toISOString()}::timestamptz
+    WHERE id = ${DEVICE_ID}
+  `);
+}
+
 async function seedHealth(recordedAts: string[]) {
   await db.execute(sql`DELETE FROM agent_health`);
   for (const [index, recordedAt] of recordedAts.entries()) {
@@ -102,6 +109,23 @@ describe('estado del episodio de silencio', () => {
     expect(again.level).toBe('caido');
     expect(again.webhook).toBe('sent');
     expect(vi.mocked(deps.fetchImpl!)).toHaveBeenCalledTimes(2);
+  });
+
+  it('un device enrolado que nunca reportó dispara el episodio una sola vez', async () => {
+    await setEnrolledAt(40 * MIN);
+    const deps = webhookDeps();
+
+    const first = await runIngestWatch(DEVICE_ID, deps);
+
+    expect(first.level).toBe('atrasado');
+    expect(first.neverReported).toBe(true);
+    expect(first.webhook).toBe('sent');
+    const stored = await readWatchState(DEVICE_ID, queryDb);
+    expect(stored).toMatchObject({ level: 'atrasado', notified_level: 'atrasado' });
+
+    const second = await runIngestWatch(DEVICE_ID, deps);
+    expect(second.webhook).toBe('not_needed');
+    expect(vi.mocked(deps.fetchImpl!)).toHaveBeenCalledTimes(1);
   });
 
   it('el estado queda acotado a una fila por device', async () => {

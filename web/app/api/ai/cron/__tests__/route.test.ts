@@ -48,6 +48,7 @@ describe('/api/ai/cron', () => {
       level: 'ok',
       reason: 'recovered',
       webhook: 'not_needed',
+      neverReported: false,
       lagMs: 0,
       cadenceMs: 15 * 60_000,
     });
@@ -99,6 +100,7 @@ describe('/api/ai/cron', () => {
       level: 'caido',
       reason: 'first',
       webhook: 'sent',
+      neverReported: false,
       lagMs: 100 * 60_000,
       cadenceMs: 15 * 60_000,
     });

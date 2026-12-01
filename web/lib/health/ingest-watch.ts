@@ -6,13 +6,20 @@
 // (`ingest_cadence_ms`, mediana de los huecos entre `agent_health.recorded_at`).
 // Niveles: `atrasado` a partir de 2 syncs perdidos, `caido` a partir de 6.
 //
+// El atraso se mide desde el último dato disponible: `recorded_at` del último
+// reporte → `devices.last_seen_at` (sobrevive a la retención de 7 días) →
+// `devices.enrolled_at`. Ese último escalón cubre el device que se enroló y
+// nunca reportó: sin ancla no hay forma de saber que faltan datos y el silencio
+// quedaba invisible justo en el caso más grave (instalación que nunca arrancó).
+// Con el enrolamiento reciente manda el umbral de gracia normal.
+//
 // Deduplicación por episodio: el estado vive en `ingest_watch_state` (una fila
 // por device). Se avisa al entrar en `atrasado` y al escalar a `caido`; el mismo
 // nivel no repite el POST. Al volver a `ok` el episodio se cierra, así que un
 // silencio nuevo vuelve a avisar. No se avisa la recuperación.
 //
 // §8.3: la URL es un secreto, solo HTTPS, sin loopback/privadas/link-local, sin
-// redirecciones y con reintentos acotados. El payload es clase B: no lleva IP,
+// redirecciones y con timeout acotado. El payload es clase B: no lleva IP,
 // host, MAC ni el identificador del device.
 // Best-effort: un fallo del webhook nunca rompe el cron que lo invoca.
 
@@ -24,8 +31,6 @@ import { ingestFreshness, type IngestFreshness, type IngestFreshnessLevel } from
 export const INGEST_ALERT_WEBHOOK_ENV = 'INGEST_ALERT_WEBHOOK_URL';
 /** Un webhook colgado no debe consumir el maxDuration del cron. */
 export const WEBHOOK_TIMEOUT_MS = 5_000;
-/** Dos intentos por chequeo: el cron de 15 min ya es el reintento siguiente. */
-export const WEBHOOK_ATTEMPTS = 2;
 
 export type WatchLevel = IngestFreshnessLevel;
 export type WatchReason = 'first' | 'escalated' | 'duplicate' | 'recovered' | 'no_data';
@@ -40,6 +45,7 @@ export interface WatchState {
 }
 
 export interface WatchDecision {
+  /** Nivel y episodio siguientes; `notified_*` se conserva hasta que el envío salga. */
   state: WatchState;
   notify: boolean;
   reason: WatchReason;
@@ -48,6 +54,10 @@ export interface WatchDecision {
 export interface WatchHealth {
   recorded_at: string | null;
   ingest_cadence_ms: number | null;
+  /** Enrolamiento: ancla cuando el device todavía no reportó. */
+  enrolled_at: string | null;
+  /** Último ingest aceptado; sigue ahí cuando la retención borró `agent_health`. */
+  last_seen_at: string | null;
 }
 
 export interface WatchDeps {
@@ -63,13 +73,14 @@ export interface WatchResult {
   level: WatchLevel;
   reason: WatchReason;
   webhook: WebhookOutcome;
+  neverReported: boolean;
   lagMs: number | null;
   cadenceMs: number;
 }
 
 const LEVEL_RANK: Record<WatchLevel, number> = { unknown: -1, ok: 0, atrasado: 1, caido: 2 };
 
-function emptyState(level: WatchLevel, recordedAt: string | null): WatchState {
+function blankState(level: WatchLevel, recordedAt: string | null = null): WatchState {
   return {
     level,
     episode_started_at: null,
@@ -82,7 +93,8 @@ function emptyState(level: WatchLevel, recordedAt: string | null): WatchState {
 /**
  * Decide el estado siguiente y si corresponde avisar. Puro: sin base ni red.
  * Los niveles de un mismo episodio solo avisan al subir (atrasado → caido);
- * repetir el nivel o bajar no genera un POST nuevo.
+ * repetir el nivel o bajar no genera un POST nuevo. No marca `notified_*`: eso
+ * lo hace `runIngestWatch` recién cuando el aviso salió, así un fallo reintenta.
  */
 export function decideWatch(args: {
   freshness: IngestFreshness;
@@ -93,27 +105,25 @@ export function decideWatch(args: {
   const { freshness, recordedAt, previous, now } = args;
 
   if (freshness.level === 'unknown') {
-    return { state: emptyState('unknown', null), notify: false, reason: 'no_data' };
+    return { state: blankState('unknown'), notify: false, reason: 'no_data' };
   }
   if (freshness.level === 'ok') {
-    return { state: emptyState('ok', recordedAt), notify: false, reason: 'recovered' };
+    return { state: blankState('ok', recordedAt), notify: false, reason: 'recovered' };
   }
 
-  const at = new Date(now).toISOString();
-  const episodeStartedAt = previous?.episode_started_at ?? at;
-  const notifiedLevel = previous?.notified_level ?? null;
-  const escalate = notifiedLevel === null || LEVEL_RANK[freshness.level] > LEVEL_RANK[notifiedLevel];
+  const notified = previous?.notified_level ?? null;
+  const escalate = notified === null || LEVEL_RANK[freshness.level] > LEVEL_RANK[notified];
 
   return {
     state: {
       level: freshness.level,
-      episode_started_at: episodeStartedAt,
-      notified_level: escalate ? freshness.level : notifiedLevel,
-      notified_at: escalate ? at : (previous?.notified_at ?? null),
+      episode_started_at: previous?.episode_started_at ?? new Date(now).toISOString(),
+      notified_level: notified,
+      notified_at: previous?.notified_at ?? null,
       last_recorded_at: recordedAt,
     },
     notify: escalate,
-    reason: escalate ? (notifiedLevel === null ? 'first' : 'escalated') : 'duplicate',
+    reason: escalate ? (notified === null ? 'first' : 'escalated') : 'duplicate',
   };
 }
 
@@ -183,17 +193,25 @@ const LEVEL_LABEL: Record<WatchLevel, string> = {
   caido: 'caído',
 };
 
-function buildPayload(freshness: IngestFreshness, recordedAt: string | null) {
+function buildPayload(
+  freshness: IngestFreshness,
+  recordedAt: string | null,
+  neverReported: boolean
+) {
   const lagMinutes = freshness.lagMs === null ? null : minutes(freshness.lagMs);
   const cadenceMinutes = minutes(freshness.cadenceMs);
-  const threshold =
-    freshness.level === 'caido' ? freshness.downAfterMs : freshness.warnAfterMs;
+  const threshold = freshness.level === 'caido' ? freshness.downAfterMs : freshness.warnAfterMs;
+  const text = neverReported
+    ? `Ingest ${LEVEL_LABEL[freshness.level]}: el agente nunca reportó desde el enrolamiento ` +
+      `(hace ${lagMinutes ?? '?'} min, aviso a los ${minutes(threshold)} min).`
+    : `Ingest ${LEVEL_LABEL[freshness.level]}: el último reporte fue hace ${lagMinutes ?? '?'} min ` +
+      `(cadencia ${cadenceMinutes} min, aviso a los ${minutes(threshold)} min).`;
+
   return {
     type: 'ingest_silence',
     level: freshness.level,
-    text:
-      `Ingest ${LEVEL_LABEL[freshness.level]}: el último reporte fue hace ${lagMinutes ?? '?'} min ` +
-      `(cadencia ${cadenceMinutes} min, aviso a los ${minutes(threshold)} min).`,
+    text,
+    never_reported: neverReported,
     lag_minutes: lagMinutes,
     cadence_minutes: cadenceMinutes,
     warn_after_minutes: minutes(freshness.warnAfterMs),
@@ -202,26 +220,35 @@ function buildPayload(freshness: IngestFreshness, recordedAt: string | null) {
   };
 }
 
+/** Un intento por chequeo: el cron de 15 min ya es el reintento siguiente. */
 async function postWebhook(
   url: string,
   payload: Record<string, unknown>,
   fetchImpl: typeof fetch
 ): Promise<boolean> {
-  for (let attempt = 1; attempt <= WEBHOOK_ATTEMPTS; attempt += 1) {
-    try {
-      const response = await fetchImpl(url, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-        redirect: 'error',
-        signal: AbortSignal.timeout(WEBHOOK_TIMEOUT_MS),
-      });
-      if (response.ok) return true;
-    } catch {
-      // Reintento acotado; el siguiente chequeo del cron vuelve a intentar.
-    }
+  try {
+    const response = await fetchImpl(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+      redirect: 'error',
+      signal: AbortSignal.timeout(WEBHOOK_TIMEOUT_MS),
+    });
+    return response.ok;
+  } catch {
+    return false;
   }
-  return false;
+}
+
+async function deliverAlert(
+  env: NodeJS.ProcessEnv,
+  payload: Record<string, unknown>,
+  fetchImpl: typeof fetch
+): Promise<WebhookOutcome> {
+  const url = (env[INGEST_ALERT_WEBHOOK_ENV] ?? '').trim();
+  if (!url) return 'not_configured';
+  if (!isAllowedWebhookUrl(url)) return 'blocked';
+  return (await postWebhook(url, payload, fetchImpl)) ? 'sent' : 'failed';
 }
 
 /** Lee el estado guardado del device; null si nunca se chequeó. */
@@ -277,15 +304,37 @@ export async function saveWatchState(
   );
 }
 
-/** Dependencias reales (queryHealth + tabla de estado) para el cron. */
+/** Anclas de silencio que no viven en `agent_health`. */
+async function readDeviceSince(
+  deviceId: string,
+  database: QueryDb
+): Promise<Pick<WatchHealth, 'enrolled_at' | 'last_seen_at'>> {
+  const rows = await queryRows<{ enrolled_at: Date | string | null; last_seen_at: Date | string | null }>(
+    database,
+    sql`SELECT enrolled_at, last_seen_at FROM devices WHERE id = ${deviceId} LIMIT 1`
+  );
+  return {
+    enrolled_at: isoOrNull(rows[0]?.enrolled_at),
+    last_seen_at: isoOrNull(rows[0]?.last_seen_at),
+  };
+}
+
+/** Dependencias reales (queryHealth + anclas del device + tabla de estado). */
 export function dbWatchDeps(
   database: QueryDb = defaultQueryDb,
   overrides: Partial<WatchDeps> = {}
 ): WatchDeps {
   return {
     health: async (deviceId) => {
-      const health = await queryHealth(deviceId, database);
-      return { recorded_at: health.recorded_at, ingest_cadence_ms: health.ingest_cadence_ms };
+      const [metric, device] = await Promise.all([
+        queryHealth(deviceId, database),
+        readDeviceSince(deviceId, database),
+      ]);
+      return {
+        recorded_at: metric.recorded_at,
+        ingest_cadence_ms: metric.ingest_cadence_ms,
+        ...device,
+      };
     },
     state: (deviceId) => readWatchState(deviceId, database),
     saveState: (deviceId, state) => saveWatchState(deviceId, state, database),
@@ -307,7 +356,10 @@ export async function runIngestWatch(
 
   const health = await deps.health(deviceId);
   const previous = await deps.state(deviceId);
-  const freshness = ingestFreshness(health.recorded_at, health.ingest_cadence_ms, now);
+  const neverReported = health.recorded_at === null && health.last_seen_at === null;
+  const since = health.recorded_at ?? health.last_seen_at ?? health.enrolled_at;
+  const freshness = ingestFreshness(since, health.ingest_cadence_ms, now);
+
   const decision = decideWatch({
     freshness,
     recordedAt: health.recorded_at,
@@ -315,26 +367,15 @@ export async function runIngestWatch(
     now,
   });
 
+  let state = decision.state;
   let webhook: WebhookOutcome = 'not_needed';
-  if (decision.notify) {
-    const url = (env[INGEST_ALERT_WEBHOOK_ENV] ?? '').trim();
-    if (!url) {
-      webhook = 'not_configured';
-    } else if (!isAllowedWebhookUrl(url)) {
-      webhook = 'blocked';
-    } else {
-      const sent = await postWebhook(url, buildPayload(freshness, health.recorded_at), fetchImpl);
-      webhook = sent ? 'sent' : 'failed';
-    }
 
-    // Si no salió el aviso, el episodio NO queda marcado: el próximo chequeo lo
-    // reintenta (sin duplicar log si ya se había avisado en un nivel anterior).
-    if (webhook !== 'sent') {
-      decision.state = {
-        ...decision.state,
-        notified_level: previous?.notified_level ?? null,
-        notified_at: previous?.notified_at ?? null,
-      };
+  if (decision.notify) {
+    webhook = await deliverAlert(env, buildPayload(freshness, health.recorded_at, neverReported), fetchImpl);
+    // El episodio solo queda marcado si el aviso salió: si no, el próximo
+    // chequeo del cron lo reintenta.
+    if (webhook === 'sent') {
+      state = { ...state, notified_level: state.level, notified_at: new Date(now).toISOString() };
     }
 
     console.warn(
@@ -343,18 +384,20 @@ export async function runIngestWatch(
         level: freshness.level,
         reason: decision.reason,
         webhook,
+        never_reported: neverReported,
         lag_minutes: freshness.lagMs === null ? null : minutes(freshness.lagMs),
         cadence_minutes: minutes(freshness.cadenceMs),
       })
     );
   }
 
-  await deps.saveState(deviceId, decision.state);
+  await deps.saveState(deviceId, state);
 
   return {
-    level: decision.state.level,
+    level: state.level,
     reason: decision.reason,
     webhook,
+    neverReported,
     lagMs: freshness.lagMs,
     cadenceMs: freshness.cadenceMs,
   };

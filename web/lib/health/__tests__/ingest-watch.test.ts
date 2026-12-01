@@ -10,6 +10,7 @@ import {
   isAllowedWebhookUrl,
   runIngestWatch,
   type WatchDeps,
+  type WatchHealth,
   type WatchState,
 } from '../ingest-watch';
 
@@ -36,9 +37,19 @@ function state(overrides: Partial<WatchState> = {}): WatchState {
   };
 }
 
+function health(overrides: Partial<WatchHealth> = {}): WatchHealth {
+  return {
+    recorded_at: ago(100 * MIN),
+    ingest_cadence_ms: CADENCE,
+    enrolled_at: ago(30 * 24 * 60 * MIN),
+    last_seen_at: ago(100 * MIN),
+    ...overrides,
+  };
+}
+
 function deps(overrides: Partial<WatchDeps> = {}): WatchDeps {
   return {
-    health: vi.fn().mockResolvedValue({ recorded_at: ago(100 * MIN), ingest_cadence_ms: CADENCE }),
+    health: vi.fn().mockResolvedValue(health()),
     state: vi.fn().mockResolvedValue(null),
     saveState: vi.fn().mockResolvedValue(undefined),
     now: () => NOW,
@@ -46,6 +57,11 @@ function deps(overrides: Partial<WatchDeps> = {}): WatchDeps {
     fetchImpl: vi.fn().mockResolvedValue({ ok: true, status: 200 }),
     ...overrides,
   };
+}
+
+function sentBody(fetchImpl: typeof fetch): Record<string, unknown> {
+  const calls = vi.mocked(fetchImpl).mock.calls;
+  return JSON.parse(String(calls[calls.length - 1]?.[1]?.body ?? '{}'));
 }
 
 describe('decideWatch · un aviso por episodio', () => {
@@ -61,7 +77,19 @@ describe('decideWatch · un aviso por episodio', () => {
     expect(decision.reason).toBe('first');
     expect(decision.state.level).toBe('atrasado');
     expect(decision.state.episode_started_at).toBe(new Date(NOW).toISOString());
-    expect(decision.state.notified_level).toBe('atrasado');
+  });
+
+  it('no marca el aviso: eso lo hace el envío, no la decisión', () => {
+    const decision = decideWatch({
+      freshness: stale(ago(40 * MIN)),
+      recordedAt: ago(40 * MIN),
+      previous: null,
+      now: NOW,
+    });
+
+    expect(decision.notify).toBe(true);
+    expect(decision.state.notified_level).toBeNull();
+    expect(decision.state.notified_at).toBeNull();
   });
 
   it('no repite el aviso si el nivel no cambió', () => {
@@ -105,7 +133,6 @@ describe('decideWatch · un aviso por episodio', () => {
     expect(decision.reason).toBe('escalated');
     expect(decision.state.level).toBe('caido');
     expect(decision.state.episode_started_at).toBe(startedAt);
-    expect(decision.state.notified_level).toBe('caido');
   });
 
   it('cierra el episodio al recuperarse, sin avisar de la recuperación', () => {
@@ -125,12 +152,10 @@ describe('decideWatch · un aviso por episodio', () => {
 
     expect(decision.notify).toBe(false);
     expect(decision.reason).toBe('recovered');
-    expect(decision.state).toEqual(
-      state({ level: 'ok', last_recorded_at: ago(1 * MIN) })
-    );
+    expect(decision.state).toEqual(state({ level: 'ok', last_recorded_at: ago(1 * MIN) }));
   });
 
-  it('sin ningún reporte no hay episodio ni aviso', () => {
+  it('sin reportes y sin ancla de enrolamiento no hay episodio ni aviso', () => {
     const decision = decideWatch({
       freshness: stale(null),
       recordedAt: null,
@@ -192,6 +217,7 @@ describe('runIngestWatch · envío best-effort', () => {
     const body = JSON.parse(String(init?.body ?? '{}'));
     expect(body.type).toBe('ingest_silence');
     expect(body.level).toBe('caido');
+    expect(body.never_reported).toBe(false);
     expect(body.lag_minutes).toBe(100);
     expect(body.cadence_minutes).toBe(15);
     expect(String(body.text)).toContain('caído');
@@ -252,5 +278,68 @@ describe('runIngestWatch · envío best-effort', () => {
     expect(result.webhook).toBe('not_needed');
     expect(vi.mocked(d.fetchImpl!)).not.toHaveBeenCalled();
     expect(d.saveState).toHaveBeenCalledWith('dev_h', expect.objectContaining({ level: 'caido' }));
+  });
+});
+
+describe('runIngestWatch · device enrolado que nunca reportó', () => {
+  function neverReported(enrolledAgoMs: number, lastSeenAgoMs: number | null = null) {
+    return {
+      health: vi.fn().mockResolvedValue(
+        health({
+          recorded_at: null,
+          ingest_cadence_ms: null,
+          enrolled_at: ago(enrolledAgoMs),
+          last_seen_at: lastSeenAgoMs === null ? null : ago(lastSeenAgoMs),
+        })
+      ),
+    } satisfies Partial<WatchDeps>;
+  }
+
+  it('avisa cuando el enrolamiento supera el umbral sin ningún reporte', async () => {
+    const d = deps(neverReported(40 * MIN));
+
+    const result = await runIngestWatch('dev_h', d);
+
+    expect(result.level).toBe('atrasado');
+    expect(result.neverReported).toBe(true);
+    expect(result.webhook).toBe('sent');
+    const body = sentBody(d.fetchImpl!);
+    expect(body.never_reported).toBe(true);
+    expect(body.recorded_at).toBeNull();
+    expect(body.lag_minutes).toBe(40);
+    expect(String(body.text)).toContain('nunca reportó');
+    expect(JSON.stringify(body)).not.toContain('dev_h');
+  });
+
+  it('respeta el umbral de gracia de un enrolamiento reciente', async () => {
+    const d = deps(neverReported(5 * MIN));
+
+    const result = await runIngestWatch('dev_h', d);
+
+    expect(result.level).toBe('ok');
+    expect(result.webhook).toBe('not_needed');
+    expect(vi.mocked(d.fetchImpl!)).not.toHaveBeenCalled();
+  });
+
+  it('escala a caído en el primer chequeo si el enrolamiento es viejo', async () => {
+    const d = deps(neverReported(3 * 60 * MIN));
+
+    const result = await runIngestWatch('dev_h', d);
+
+    expect(result.level).toBe('caido');
+    expect(result.webhook).toBe('sent');
+    expect(sentBody(d.fetchImpl!).level).toBe('caido');
+  });
+
+  it('usa last_seen_at cuando la retención borró agent_health', async () => {
+    const d = deps(neverReported(30 * 24 * 60 * MIN, 10 * 24 * 60 * MIN));
+
+    const result = await runIngestWatch('dev_h', d);
+
+    expect(result.level).toBe('caido');
+    expect(result.neverReported).toBe(false);
+    const body = sentBody(d.fetchImpl!);
+    expect(body.never_reported).toBe(false);
+    expect(body.lag_minutes).toBe(10 * 24 * 60);
   });
 });
