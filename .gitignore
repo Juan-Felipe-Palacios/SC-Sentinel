@@ -60,3 +60,14 @@ env.local
 
 # GeoLite2 City no se versiona (tamaño/licencia)
 agent/resources/geolite2/GeoLite2-City.mmdb
+
+# Artefactos de agentes (configuración local, no del proyecto)
+.opencode/
+.agents/
+opencode.jsonc
+skills-lock.json
+
+# Docs sueltos en raíz (movidos a docs/ o borradores)
+doc/
+concepts_brief_OT.md
+goldfish_review_report.md
