@@ -5,7 +5,11 @@ import { useState } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { Eye, ShieldCheck, LogOut, Loader2 } from 'lucide-react';
+import useSWR from 'swr';
+import { fetcher } from '@/lib/swr';
+import type { HealthMetric } from '@/lib/api-types';
 import { useDashboardRole } from './DashboardRoleContext';
+import { IngestFreshnessChip } from './IngestFreshnessChip';
 
 const RANGE_OPTIONS = ['15m', '1h', '6h', '24h', '7d', '30d'] as const;
 
@@ -25,6 +29,9 @@ export function Topbar() {
   const { role } = useDashboardRole();
   const isGuest = role === 'guest';
   const [loggingOut, setLoggingOut] = useState(false);
+  // Frescura del ingest visible desde cualquier pestaña. SWR comparte la clave con
+  // OverviewView, así que en el resumen no agrega una petición extra.
+  const health = useSWR<HealthMetric>('/api/query?metric=health', fetcher, { refreshInterval: 60000 });
 
   const currentRange = searchParams.get('range') ?? '1h';
   const section = SECTION_TITLES.find((entry) => pathname.startsWith(entry.prefix)) ?? {
@@ -57,6 +64,7 @@ export function Topbar() {
           </p>
           <div className="mt-0.5 flex items-center gap-2">
             <h1 className="truncate font-display text-lg font-bold text-slate-100 sm:text-xl">{section.title}</h1>
+            <IngestFreshnessChip health={health.data} />
             {isGuest ? (
               <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-amber-400/35 bg-amber-400/10 px-2 py-0.5 font-mono text-[10px] uppercase tracking-wider text-amber-300">
                 <Eye className="size-2.5" aria-hidden="true" />

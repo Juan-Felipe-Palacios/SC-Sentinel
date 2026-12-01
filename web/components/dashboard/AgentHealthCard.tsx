@@ -94,7 +94,8 @@ function Tile({
 
 export function AgentHealthCard({ health }: { health: HealthMetric | undefined }) {
   const reported = captureStatusOf(health?.capture_status);
-  const stale = isStale(health?.recorded_at);
+  // El umbral sale de la cadencia observada del device, no de una constante.
+  const stale = isStale(health?.recorded_at, health?.ingest_cadence_ms ?? null);
   // `stale` manda para el color, pero el último estado reportado se conserva.
   const status: DisplayStatus = stale ? 'stale' : reported;
   const config = STATUS_CONFIG[status];

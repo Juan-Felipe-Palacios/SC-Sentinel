@@ -585,6 +585,8 @@ export function syntheticHealth(now: Date = new Date()): HealthMetric {
     ot_discarded_windows_7d: 0,
     ot_discarded_bytes_7d: 0,
     ot_last_discard_at: null,
+    // La demo simula el sync por defecto del agente (900 s).
+    ingest_cadence_ms: 15 * 60_000,
     last_error: null,
     recorded_at: now.toISOString(),
   };

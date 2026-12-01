@@ -317,6 +317,8 @@ export interface HealthMetric {
   ot_discarded_windows_7d: number;
   ot_discarded_bytes_7d: number;
   ot_last_discard_at: string | null;
+  /** Frescura del ingest: mediana observada de los huecos entre reportes (ms). */
+  ingest_cadence_ms: number | null;
 }
 
 export interface OtTopologyNode {

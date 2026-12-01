@@ -1,7 +1,15 @@
 // Copyright (c) 2026 Strategic Connex. Todos los derechos reservados.
 
 import { sql } from 'drizzle-orm';
+import { medianCadenceMs } from '@/lib/health/ingest-freshness';
 import { bigintToNumber, defaultQueryDb, isoOrNull, queryRows, type QueryDb } from './db-rows';
+
+/**
+ * Filas que se leen para la mediana de la cadencia: 100 huecos. Con el sync por
+ * defecto (15 min) cubre las últimas ~25 h, así un cambio de intervalo se
+ * refleja el mismo día y una caída vieja no queda dentro de la muestra.
+ */
+const CADENCE_SAMPLE_LIMIT = 101;
 
 export interface HealthMetric {
   device_id: string | null;
@@ -22,6 +30,8 @@ export interface HealthMetric {
   ot_discarded_windows_7d: number;
   ot_discarded_bytes_7d: number;
   ot_last_discard_at: string | null;
+  /** Mediana observada de los huecos entre reportes (ms); null sin serie. */
+  ingest_cadence_ms: number | null;
 }
 
 interface HealthRow {
@@ -60,6 +70,7 @@ function emptyHealth(deviceId: string | null): HealthMetric {
     ot_discarded_windows_7d: 0,
     ot_discarded_bytes_7d: 0,
     ot_last_discard_at: null,
+    ingest_cadence_ms: null,
   };
 }
 
@@ -119,6 +130,18 @@ export async function queryHealth(
   );
   const discards = discardRows[0];
 
+  // Frescura del ingest: la cadencia real sale de la serie de reportes, no de una
+  // constante del panel. Índice (device_id, recorded_at) y retención de 7 días.
+  const cadenceRows = await queryRows<{ recorded_at: Date | string | null }>(
+    database,
+    sql`SELECT recorded_at
+        FROM agent_health
+        WHERE device_id = ${deviceId}
+          AND recorded_at > now() - interval '7 days'
+        ORDER BY recorded_at DESC
+        LIMIT ${CADENCE_SAMPLE_LIMIT}`
+  );
+
   return {
     device_id: row.device_id,
     capture_status: row.capture_status,
@@ -137,5 +160,6 @@ export async function queryHealth(
     ot_discarded_windows_7d: bigintToNumber(discards?.windows ?? 0),
     ot_discarded_bytes_7d: bigintToNumber(discards?.bytes ?? 0),
     ot_last_discard_at: isoOrNull(discards?.last_at ?? null),
+    ingest_cadence_ms: medianCadenceMs(cadenceRows.map((sample) => sample.recorded_at)),
   };
 }

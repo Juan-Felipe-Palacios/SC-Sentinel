@@ -321,6 +321,13 @@ describe('queryHealth', () => {
       ],
       // Agregado de descartes OT de los últimos 7 días (F1.5).
       [{ windows: '2', bytes: '12288', last_at: '2026-11-04T11:00:00.000Z' }],
+      // Serie de recorded_at para la mediana de la cadencia del ingest.
+      [
+        { recorded_at: '2026-11-04T11:45:00.000Z' },
+        { recorded_at: '2026-11-04T11:30:00.000Z' },
+        { recorded_at: '2026-11-04T11:15:00.000Z' },
+        { recorded_at: '2026-11-04T11:00:00.000Z' },
+      ],
     ]);
 
     const result = await queryHealth('dev_123', db);
@@ -342,6 +349,8 @@ describe('queryHealth', () => {
       ot_discarded_windows_7d: 2,
       ot_discarded_bytes_7d: 12288,
       ot_last_discard_at: '2026-11-04T11:00:00.000Z',
+      // Cuatro muestras cada 15 min → cadencia medida, no el default.
+      ingest_cadence_ms: 15 * 60_000,
     });
   });
 
@@ -367,7 +376,37 @@ describe('queryHealth', () => {
       ot_discarded_windows_7d: 0,
       ot_discarded_bytes_7d: 0,
       ot_last_discard_at: null,
+      ingest_cadence_ms: null,
     });
+  });
+
+  it('con una sola muestra no inventa cadencia', async () => {
+    const db = fakeDb([
+      [
+        {
+          device_id: 'dev_123',
+          capture_status: 'ok',
+          packets_seen: '1',
+          packets_dropped: '0',
+          parse_errors: '0',
+          queue_depth: null,
+          spool_bytes: null,
+          collector_packets_received: null,
+          collector_packets_dropped: null,
+          collector_parse_errors: null,
+          collector_templates_cached: null,
+          collector_flows_normalized: null,
+          last_error: null,
+          recorded_at: '2026-11-04T11:59:00.000Z',
+        },
+      ],
+      [{ windows: '0', bytes: '0', last_at: null }],
+      [{ recorded_at: '2026-11-04T11:59:00.000Z' }],
+    ]);
+
+    const result = await queryHealth('dev_123', db);
+
+    expect(result.ingest_cadence_ms).toBeNull();
   });
 });
 

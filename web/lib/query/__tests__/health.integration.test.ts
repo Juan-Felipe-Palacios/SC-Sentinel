@@ -124,5 +124,89 @@ describe('queryHealth · descartes del bloque ot', () => {
     expect(health.ot_discarded_windows_7d).toBe(0);
     expect(health.ot_discarded_bytes_7d).toBe(0);
     expect(health.ot_last_discard_at).toBeNull();
+    expect(health.ingest_cadence_ms).toBeNull();
+  });
+});
+
+describe('queryHealth · cadencia del ingest', () => {
+  // Relativo a `now()` a propósito: la consulta filtra por los últimos 7 días, así
+  // que una fecha fija convertiría estos tests en una bomba de tiempo.
+  const base = Date.now() - 3 * 60_000;
+  const DAY = 24 * 60 * 60_000;
+
+  /** Serie regular de 5 reportes cada 15 min: la mediana tiene que dar 15 min. */
+  async function seedRegularSeries() {
+    await db.execute(sql`DELETE FROM agent_health`);
+    for (let index = 0; index < 5; index += 1) {
+      await insertHealth({
+        id: `hlt_cad_${index}`,
+        recordedAt: new Date(base - (4 - index) * 15 * 60_000).toISOString(),
+        packetsSeen: 100 + index,
+        otBlockDiscarded: false,
+        otBlockBytes: null,
+        otDiscardReason: null,
+      });
+    }
+  }
+
+  it('mide la cadencia con la mediana de los recorded_at', async () => {
+    await seedRegularSeries();
+
+    const health = await queryHealth(DEVICE_ID, queryDb);
+
+    expect(health.ingest_cadence_ms).toBe(15 * 60_000);
+  });
+
+  it('una caída larga entre syncs no falsea la mediana', async () => {
+    await seedRegularSeries();
+    // Corte de 6 días antes de la serie (dentro de la retención): un solo hueco
+    // enorme no mueve la mediana.
+    await insertHealth({
+      id: 'hlt_cad_gap',
+      recordedAt: new Date(base - 6 * DAY).toISOString(),
+      packetsSeen: 1,
+      otBlockDiscarded: false,
+      otBlockBytes: null,
+      otDiscardReason: null,
+    });
+
+    const health = await queryHealth(DEVICE_ID, queryDb);
+
+    expect(health.ingest_cadence_ms).toBe(15 * 60_000);
+  });
+
+  it('con un solo reporte no hay cadencia medible', async () => {
+    await db.execute(sql`DELETE FROM agent_health`);
+    await insertHealth({
+      id: 'hlt_only',
+      recordedAt: new Date(base).toISOString(),
+      packetsSeen: 100,
+      otBlockDiscarded: false,
+      otBlockBytes: null,
+      otDiscardReason: null,
+    });
+
+    const health = await queryHealth(DEVICE_ID, queryDb);
+
+    expect(health.ingest_cadence_ms).toBeNull();
+  });
+
+  it('ignora los reportes fuera de la retención de 7 días', async () => {
+    await seedRegularSeries();
+    // Muestras viejas con otra cadencia (1 h): si entraran, la mediana cambiaría.
+    for (let index = 0; index < 8; index += 1) {
+      await insertHealth({
+        id: `hlt_old_${index}`,
+        recordedAt: new Date(base - 30 * DAY + index * 60 * 60_000).toISOString(),
+        packetsSeen: 1,
+        otBlockDiscarded: false,
+        otBlockBytes: null,
+        otDiscardReason: null,
+      });
+    }
+
+    const health = await queryHealth(DEVICE_ID, queryDb);
+
+    expect(health.ingest_cadence_ms).toBe(15 * 60_000);
   });
 });
