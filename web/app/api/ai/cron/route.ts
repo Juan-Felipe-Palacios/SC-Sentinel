@@ -7,6 +7,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { safeEqual } from '@/lib/auth/secrets';
 import { resolveDeviceId } from '@/lib/query/device';
 import { AI_CRON_MIN_INTERVAL_MS, checkDailyBudget, runAiPipeline } from '@/lib/ai';
+import { runIngestWatch, type WatchResult } from '@/lib/health/ingest-watch';
 import { errorCode, logServerError } from '@/lib/logging/error';
 import { classifyOperationalError, isUnavailableCode } from '@/lib/errors/classify';
 
@@ -48,25 +49,42 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    // 1) Presupuesto antes de tocar device/ventanas: si no queda cuota, no se
-    // despierta la base con consultas de datos. Con presupuesto 0 no consulta.
+    // 0) Frescura del ingest antes que nada: un silencio del agente no debe
+    // quedar oculto por la cuota de IA agotada (402 de Neon), que es justo uno
+    // de los casos en los que los datos dejan de llegar. Best-effort: si el
+    // chequeo falla, el cron continúa con el análisis de IA.
+    let ingest: WatchResult | null = null;
+    let deviceId: string | null = null;
+    try {
+      deviceId = await resolveDeviceId(undefined);
+      if (deviceId) ingest = await runIngestWatch(deviceId);
+    } catch (watchError) {
+      console.warn(
+        JSON.stringify({
+          event: 'ingest_watch_failed',
+          code: classifyOperationalError(watchError),
+        })
+      );
+    }
+
+    // 1) Presupuesto antes de consultar ventanas: si no queda cuota, no se
+    // hacen consultas de datos. Con presupuesto 0 no consulta.
     const budget = await checkDailyBudget();
     if (budget.exhausted) {
       console.warn(
         JSON.stringify({ event: 'ai_budget_exhausted', used: budget.used, budget: budget.budget })
       );
       return NextResponse.json(
-        { ok: true, status: 'budget_exhausted' },
+        { ok: true, status: 'budget_exhausted', ingest },
         { status: 200, headers: noStoreHeaders }
       );
     }
 
-    // 2) Device y análisis por lotes.
-    const deviceId = await resolveDeviceId(undefined);
+    // 2) Análisis por lotes (el device ya se resolvió para el chequeo de frescura).
     if (!deviceId) {
       console.log(JSON.stringify({ event: 'ai_cron', status: 'no_data' }));
       return NextResponse.json(
-        { ok: true, status: 'no_data' },
+        { ok: true, status: 'no_data', ingest },
         { status: 200, headers: noStoreHeaders }
       );
     }
@@ -84,6 +102,8 @@ export async function POST(request: NextRequest) {
         event: 'ai_cron',
         status: result.status,
         device_id: deviceId,
+        ingest_level: ingest?.level,
+        ingest_webhook: ingest?.webhook,
         facts_hash: result.insight?.facts_hash,
         ai_insights_id: result.insight?.id,
         duration_ms: Date.now() - started,
@@ -91,7 +111,7 @@ export async function POST(request: NextRequest) {
     );
 
     return NextResponse.json(
-      { ok: true, status: result.status, insight: result.insight },
+      { ok: true, status: result.status, insight: result.insight, ingest },
       { status: 200, headers: noStoreHeaders }
     );
   } catch (error) {

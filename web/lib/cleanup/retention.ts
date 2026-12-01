@@ -17,6 +17,8 @@ import { db } from '@/lib/db';
  *
  * `devices` y `settings` NUNCA se tocan (runbook: prohibido TRUNCATE sobre ellos).
  * `ot_assets` está FUERA de RETENTION_DAYS: poda propia según ADR-0021.
+ * `ingest_watch_state` también queda fuera: una fila por device (estado del
+ * episodio de silencio), y la FK `ON DELETE cascade` la borra con el device.
  * Las ventanas referenciadas por alertas vivas se conservan aunque superen los 7 días.
  */
 

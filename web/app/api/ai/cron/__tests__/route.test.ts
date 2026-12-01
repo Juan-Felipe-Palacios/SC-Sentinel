@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NextRequest } from 'next/server';
 import { resolveDeviceId } from '@/lib/query/device';
 import { checkDailyBudget, runAiPipeline } from '@/lib/ai';
+import { runIngestWatch } from '@/lib/health/ingest-watch';
 import { GET, POST } from '../route';
 
 vi.mock('@/lib/query/device', () => ({
@@ -16,9 +17,14 @@ vi.mock('@/lib/ai', () => ({
   runAiPipeline: vi.fn(),
 }));
 
+vi.mock('@/lib/health/ingest-watch', () => ({
+  runIngestWatch: vi.fn(),
+}));
+
 const mockedResolveDevice = vi.mocked(resolveDeviceId);
 const mockedBudget = vi.mocked(checkDailyBudget);
 const mockedPipeline = vi.mocked(runAiPipeline);
+const mockedWatch = vi.mocked(runIngestWatch);
 
 function cronRequest(secret = 'test-cron-secret'): NextRequest {
   return new NextRequest('http://localhost/api/ai/cron', {
@@ -37,6 +43,14 @@ describe('/api/ai/cron', () => {
     mockedResolveDevice.mockReset();
     mockedBudget.mockReset();
     mockedPipeline.mockReset();
+    mockedWatch.mockReset();
+    mockedWatch.mockResolvedValue({
+      level: 'ok',
+      reason: 'recovered',
+      webhook: 'not_needed',
+      lagMs: 0,
+      cadenceMs: 15 * 60_000,
+    });
     mockedBudget.mockResolvedValue({ exhausted: false, used: 0, budget: 0 });
     errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
   });
@@ -65,15 +79,56 @@ describe('/api/ai/cron', () => {
     expect(mockedResolveDevice).not.toHaveBeenCalled();
   });
 
-  it('valida el presupuesto antes de resolver el device', async () => {
+  it('con el presupuesto agotado no consulta ventanas ni ejecuta el pipeline', async () => {
+    // El chequeo de frescura corre antes del presupuesto (un silencio no debe
+    // quedar oculto por la cuota de IA): solo él puede haber resuelto el device.
     mockedBudget.mockResolvedValue({ exhausted: true, used: 10, budget: 10 });
+    mockedResolveDevice.mockResolvedValue('dev_real');
 
     const response = await POST(cronRequest());
 
     expect(response.status).toBe(200);
     await expect(response.json()).resolves.toMatchObject({ status: 'budget_exhausted' });
-    expect(mockedResolveDevice).not.toHaveBeenCalled();
     expect(mockedPipeline).not.toHaveBeenCalled();
+  });
+
+  it('avisa del silencio incluso con el presupuesto de IA agotado', async () => {
+    mockedBudget.mockResolvedValue({ exhausted: true, used: 10, budget: 10 });
+    mockedResolveDevice.mockResolvedValue('dev_real');
+    mockedWatch.mockResolvedValue({
+      level: 'caido',
+      reason: 'first',
+      webhook: 'sent',
+      lagMs: 100 * 60_000,
+      cadenceMs: 15 * 60_000,
+    });
+
+    const response = await POST(cronRequest());
+
+    expect(mockedWatch).toHaveBeenCalledWith('dev_real');
+    await expect(response.json()).resolves.toMatchObject({
+      status: 'budget_exhausted',
+      ingest: { level: 'caido', webhook: 'sent' },
+    });
+  });
+
+  it('un fallo del chequeo de frescura no rompe el cron', async () => {
+    mockedResolveDevice.mockResolvedValue('dev_real');
+    mockedWatch.mockRejectedValue(new Error('tabla ausente'));
+    mockedPipeline.mockResolvedValue({ status: 'ok', insight: null });
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+    try {
+      const response = await POST(cronRequest());
+
+      expect(response.status).toBe(200);
+      await expect(response.json()).resolves.toMatchObject({ status: 'ok', ingest: null });
+      expect(mockedPipeline).toHaveBeenCalled();
+      const warned = String(warnSpy.mock.calls.map((call) => String(call[0])).join(''));
+      expect(warned).toContain('"event":"ingest_watch_failed"');
+    } finally {
+      warnSpy.mockRestore();
+    }
   });
 
   it('devuelve no_data si no hay device, con no-store', async () => {
