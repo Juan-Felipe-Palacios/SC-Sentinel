@@ -18,13 +18,14 @@ import {
   Network,
   Globe2,
   LayoutDashboard,
+  Download,
 } from "lucide-react";
 import ArchitectureDiagram from "@/components/marketing/ArchitectureDiagram";
 import DashboardSection from "@/components/marketing/DashboardSection";
 import AIBenefitsSection from "@/components/marketing/AIBenefitsSection";
 import OtSecuritySection from "@/components/marketing/OtSecuritySection";
 import { ChatWidget } from "@/components/chat/ChatWidget";
-import { PRODUCT, PRODUCT_VERSION_LABEL } from "@/lib/product-facts";
+import { PRODUCT, PRODUCT_VERSION_LABEL, PRODUCT_DOWNLOADS } from "@/lib/product-facts";
 
 export const metadata = {
   metadataBase: new URL("https://sc-sentinel.vercel.app"),
@@ -527,8 +528,25 @@ export default function MarketingHome() {
                 href="/novedades"
                 className="inline-flex items-center gap-2 rounded-xl border border-slate-700 bg-slate-800/80 px-8 py-4 font-display text-base font-semibold text-slate-200 hover:border-slate-600 hover:bg-slate-700 transition-all"
               >
-                Ver novedades 0.1.7
+                Ver novedades {PRODUCT.version}
               </Link>
+            </div>
+
+            <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+              <a
+                href={PRODUCT_DOWNLOADS.windows}
+                className="inline-flex items-center gap-2 rounded-xl border border-slate-700 bg-slate-800/80 px-6 py-3 font-display text-sm font-semibold text-slate-200 hover:border-sky-400/50 hover:bg-slate-700 transition-all"
+                download
+              >
+                <Download className="h-4 w-4" /> Descargar agente (Windows)
+              </a>
+              <a
+                href={PRODUCT_DOWNLOADS.linux}
+                className="inline-flex items-center gap-2 rounded-xl border border-slate-700 bg-slate-800/80 px-6 py-3 font-display text-sm font-semibold text-slate-200 hover:border-sky-400/50 hover:bg-slate-700 transition-all"
+                download
+              >
+                <Download className="h-4 w-4" /> Descargar agente (Linux)
+              </a>
             </div>
 
             <p className="mt-4 text-sm text-slate-400">

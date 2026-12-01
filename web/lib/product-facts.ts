@@ -31,3 +31,8 @@ export const PRODUCT = {
 } as const;
 
 export const PRODUCT_VERSION_LABEL = `v${PRODUCT.version}`;
+
+export const PRODUCT_DOWNLOADS = {
+  windows: `https://github.com/Juan-Felipe-Palacios/SC-Sentinel/releases/download/v${PRODUCT.version}/sc-sentinel-agent-v${PRODUCT.version}-windows-x64-setup.exe`,
+  linux: `https://github.com/Juan-Felipe-Palacios/SC-Sentinel/releases/download/v${PRODUCT.version}/sc-sentinel-agent-v${PRODUCT.version}-linux-x64.tar.gz`,
+} as const;
