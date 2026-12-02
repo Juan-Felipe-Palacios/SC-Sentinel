@@ -27,7 +27,7 @@
 | `governance/` | contribución, versionado | proceso |
 | `reference/` | api-contracts, data-model (ERD), detection-rules | spec §5, §6 |
 | `visuals/` | risk-score-calculation, multi-tenant-future | spec §17 |
-| `runbooks/` | 18: local-dev, inst. Windows/Linux, troubleshoot pcap/sync, colector MikroTik/Cisco, rotación token, cleanup DB, incident-response, rotación Trust Pages, export datasets grandes, DHCP refresh | spec §8, §9, §12, §13 |
+| `runbooks/` | 19: local-dev, inst. Windows/Linux, troubleshoot pcap/sync, colector MikroTik/Cisco, rotación token, cleanup DB, diagnóstico de retención, incident-response, rotación Trust Pages, export datasets grandes, DHCP refresh | spec §8, §9, §12, §13 |
 | `testing/` | 6 docs (test-plan, acceptance-criteria por hito, fixtures, release-checklist, throughput-benchmark, pcap-vs-flow) + `fixtures/` con capturas pcap/NetFlow/IPFIX | spec §14, §15 |
 | `qa/` | 11 documentos de QA por hito (evidencia y criterios de aceptación) | spec §14, §15 |
 | `mejoras/` | 3 docs de trabajo (Triage Context ×2, mejoras OT) + `Instaladores/` (10: 8 consolidados + 2 informes de resolve; EGM cerrado 2026-11-30) + `Neon_DB/` | planificación |
@@ -76,7 +76,7 @@ Módulos que sostienen estas rutas: `web/lib/export`, `web/lib/ai/metrics.ts` y 
 | how-to/ | ✅ 5 guías | operación |
 | explanation/ | ✅ 4 explicaciones | spec §3 |
 | governance/ | ✅ contribución + versionado | proceso |
-| runbooks/ | ✅ 18 escritos (verificados contra instalación real; pendiente el ciclo físico con el instalador curado) | M1–M5 |
+| runbooks/ | ✅ 19 escritos (verificados contra instalación real; pendiente el ciclo físico con el instalador curado) | M1–M5 |
 | testing/ | ✅ 6 docs + fixtures binarios | M0–M5 |
 | qa/ | ✅ 11 docs de QA por hito | M0–M6 |
 | mejoras/ | ✅ 3 docs de trabajo + `Instaladores/` (10, EGM cerrado) + `Neon_DB/` (versionados el 2026-11-30) | planificación |
@@ -90,4 +90,4 @@ Módulos que sostienen estas rutas: `web/lib/export`, `web/lib/ai/metrics.ts` y 
 | evidence/ | ✅ Stage 0 de sc-gui: diario, métricas derivadas y ticket contingente (log crudo fuera de git) | Stage 0 |
 | roadmap.md | ✅ decisiones del propietario (2026-11-15) | planificación |
 
-**Última revisión del índice:** 2026-11-30 — actualizado el conteo de ADRs a 24 tras ADR-0024 (enrolamiento posterior a la instalación) y archivados en git los documentos de trabajo de `mejoras/`; el mismo día se indexaron `designs/verificacion-instaladores-v0.1.12.md` y `mejoras/Instaladores/` (10 archivos; EGM cerrado); antes, 2026-11-29 — actualizada la fila `OT/` al cierre de F1 (15/15 etapas) y corregidos los conteos de contratos (3+8) y runbooks (18), agregadas las filas `qa/` (11) y `mejoras/` (5, cuatro sin versionar). Anteriormente, 2026-11-25 — indexados los diseños nuevos (installers, m6-passive-ot-identification, neon-query-performance, windows-installer), conteo de RFCs actualizado (7), agregado `OT/` con el plan ejecutable de M6 y su tablero, y E1/E1.5 cerradas con los ADR-0021/0022, la excepción de `ot_assets` en el runbook de cleanup, el ledger único documentado y el checker de drift. M6 aprobado el 2026-11-25 con F1 OT en allowlist y checkpoint E2.0/E2. Se planificaron las cards IT/OT (E8.1/E8.2) y la topología real quedó como gate de contrato (§8).
+**Última revisión del índice:** 2026-12-02 — runbooks a 19 con `runbooks/retention-diagnosis.md` (diagnóstico corregido de la retención en producción); la migración 0020 (FK en cascada de `host_stats` y `asn_stats` a `flow_windows`) quedó escrita, probada y aplicada a Neon el 2026-12-02 (ledger 21/21, huérfanos en 0). Antes, 2026-11-30 — actualizado el conteo de ADRs a 24 tras ADR-0024 (enrolamiento posterior a la instalación) y archivados en git los documentos de trabajo de `mejoras/`; el mismo día se indexaron `designs/verificacion-instaladores-v0.1.12.md` y `mejoras/Instaladores/` (10 archivos; EGM cerrado); antes, 2026-11-29 — actualizada la fila `OT/` al cierre de F1 (15/15 etapas) y corregidos los conteos de contratos (3+8) y runbooks (18), agregadas las filas `qa/` (11) y `mejoras/` (5, cuatro sin versionar). Anteriormente, 2026-11-25 — indexados los diseños nuevos (installers, m6-passive-ot-identification, neon-query-performance, windows-installer), conteo de RFCs actualizado (7), agregado `OT/` con el plan ejecutable de M6 y su tablero, y E1/E1.5 cerradas con los ADR-0021/0022, la excepción de `ot_assets` en el runbook de cleanup, el ledger único documentado y el checker de drift. M6 aprobado el 2026-11-25 con F1 OT en allowlist y checkpoint E2.0/E2. Se planificaron las cards IT/OT (E8.1/E8.2) y la topología real quedó como gate de contrato (§8).

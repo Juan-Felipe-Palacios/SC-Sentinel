@@ -35,11 +35,17 @@ export const flowWindows = pgTable('flow_windows', {
   // genera otro window_id para el mismo start_at y duplicaba los totales del dashboard.
   deviceStartIdx: uniqueIndex('flow_windows_device_start_idx').on(table.deviceId, table.startAt),
   startAtIdx: index('flow_windows_start_at_idx').on(table.startAt),
+  // Necesario para la FK de `host_stats`/`asn_stats` (0020): la FK exige una
+  // clave única sobre `window_id` sola, no sobre el par device+window.
+  windowIdIdx: uniqueIndex('flow_windows_window_id_idx').on(table.windowId),
 }));
 
 export const hostStats = pgTable('host_stats', {
   id: text('id').primaryKey(),
-  windowId: text('window_id').notNull(),
+  // La ventana manda: al borrarla (retención o baja de device) sus filas se van.
+  windowId: text('window_id')
+    .notNull()
+    .references(() => flowWindows.windowId, { onDelete: 'cascade' }),
   hostKey: text('host_key').notNull(),
   // IP legible del host cuando el agente envía anonymize_hosts=false (null si está anonimizado).
   ipDisplay: text('ip_display'),
@@ -54,7 +60,10 @@ export const hostStats = pgTable('host_stats', {
 
 export const asnStats = pgTable('asn_stats', {
   id: text('id').primaryKey(),
-  windowId: text('window_id').notNull(),
+  // Misma vida que la ventana (deriva del mismo snapshot).
+  windowId: text('window_id')
+    .notNull()
+    .references(() => flowWindows.windowId, { onDelete: 'cascade' }),
   // Número de sistema autónomo (0 = "sin ASN" cuando GeoLite2-ASN no está cargada).
   asn: bigint('asn', { mode: 'number' }).notNull(),
   // Organización del ASN según GeoLite2-ASN (null si la base no está cargada).
