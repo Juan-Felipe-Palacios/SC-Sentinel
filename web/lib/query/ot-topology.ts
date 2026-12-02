@@ -62,7 +62,7 @@ function toArray(value: unknown): string[] {
   return [];
 }
 
-function parseJsonObject(value: unknown): Record<string, unknown> | null {
+export function parseJsonObject(value: unknown): Record<string, unknown> | null {
   if (!value) return null;
   if (typeof value === 'string') {
     try {

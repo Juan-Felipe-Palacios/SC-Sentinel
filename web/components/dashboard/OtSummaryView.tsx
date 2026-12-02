@@ -97,7 +97,7 @@ export function OtSummaryView({ range, deviceId }: { range: QueryRange; deviceId
             {nodes.length === 0 ? (
               <p className="text-sm text-slate-400">Sin activos OT observados.</p>
             ) : (
-              <OtNetworkMap nodes={nodes} edges={summary?.edges ?? []} />
+              <OtNetworkMap nodes={nodes} edges={summary.edges} />
             )}
           </div>
 

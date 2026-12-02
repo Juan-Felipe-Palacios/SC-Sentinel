@@ -6,7 +6,7 @@ import { getRangeBounds, type RangeBounds } from './range';
 import { defaultQueryDb, bigintToNumber, isoOrNull, queryRows, type QueryDb } from './db-rows';
 import type { QueryRange } from '@/lib/schemas/query';
 import type { OtTopologyEdge } from '@/lib/api-types';
-import { deriveOtEdges, OT_TOPOLOGY_NODE_CAP, OT_TOPOLOGY_EDGE_CAP, OT_TOPOLOGY_ACTIVE_DAYS } from './ot-topology';
+import { deriveOtEdges, parseJsonObject, OT_TOPOLOGY_NODE_CAP, OT_TOPOLOGY_EDGE_CAP, OT_TOPOLOGY_ACTIVE_DAYS } from './ot-topology';
 
 export interface OtSummaryAssets {
   total: number;
@@ -44,21 +44,6 @@ interface ProtocolRow { proto: string; cnt: number | string | null; }
 interface SeverityRow { severity: string; cnt: number | string | null; }
 interface ActiveAssetRow { host_key: string; }
 interface AlertEvidenceRow { rule_id: string; evidence: Record<string, unknown> | string | null; }
-
-function parseJsonObject(value: unknown): Record<string, unknown> | null {
-  if (!value) return null;
-  if (typeof value === 'string') {
-    try {
-      const parsed = JSON.parse(value) as unknown;
-      return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
-        ? (parsed as Record<string, unknown>)
-        : null;
-    } catch {
-      return null;
-    }
-  }
-  return typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : null;
-}
 
 function emptySummary(range: QueryRange, bounds: RangeBounds): OtSummaryResult {
   return {
