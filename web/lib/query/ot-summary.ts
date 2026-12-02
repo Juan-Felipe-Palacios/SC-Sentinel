@@ -5,39 +5,8 @@ import { sql } from 'drizzle-orm';
 import { getRangeBounds, type RangeBounds } from './range';
 import { defaultQueryDb, bigintToNumber, isoOrNull, queryRows, type QueryDb } from './db-rows';
 import type { QueryRange } from '@/lib/schemas/query';
-import type { OtTopologyEdge } from '@/lib/api-types';
+import type { OtSummaryResponse, OtSummaryProtocol, OtTopologyEdge } from '@/lib/api-types';
 import { deriveOtEdges, parseJsonObject, OT_TOPOLOGY_NODE_CAP, OT_TOPOLOGY_EDGE_CAP, OT_TOPOLOGY_ACTIVE_DAYS } from './ot-topology';
-
-export interface OtSummaryAssets {
-  total: number;
-  by_role: Record<string, number>;
-}
-
-export interface OtSummaryProtocol {
-  name: string;
-  count: number;
-}
-
-export interface OtSummaryAlerts {
-  total: number;
-  by_severity: Record<string, number>;
-}
-
-export interface OtSummaryTopology {
-  nodes: number;
-  edges: number;
-  truncated: { nodes: boolean; edges: boolean };
-}
-
-export interface OtSummaryResult {
-  range: QueryRange;
-  period: { start: string; end: string };
-  assets: OtSummaryAssets;
-  protocols: OtSummaryProtocol[];
-  alerts: OtSummaryAlerts;
-  topology: OtSummaryTopology;
-  edges: OtTopologyEdge[];
-}
 
 interface RoleRow { role: string; cnt: number | string | null; }
 interface ProtocolRow { proto: string; cnt: number | string | null; }
@@ -45,7 +14,7 @@ interface SeverityRow { severity: string; cnt: number | string | null; }
 interface ActiveAssetRow { host_key: string; }
 interface AlertEvidenceRow { rule_id: string; evidence: Record<string, unknown> | string | null; }
 
-function emptySummary(range: QueryRange, bounds: RangeBounds): OtSummaryResult {
+function emptySummary(range: QueryRange, bounds: RangeBounds): OtSummaryResponse {
   return {
     range,
     period: { start: bounds.start.toISOString(), end: bounds.end.toISOString() },
@@ -63,7 +32,7 @@ export async function queryOtSummary(
   database: QueryDb = defaultQueryDb,
   now: Date = new Date(),
   bounds?: RangeBounds
-): Promise<OtSummaryResult> {
+): Promise<OtSummaryResponse> {
   if (!deviceId) {
     const b = bounds ?? getRangeBounds(range, now);
     return emptySummary(range, b);
