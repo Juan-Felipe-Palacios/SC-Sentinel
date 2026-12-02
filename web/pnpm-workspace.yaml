@@ -18,3 +18,6 @@ allowBuilds:
 
 overrides:
   postcss: '>=8.5.23'
+  # GHSA-37g9-w4hg-h9qr (high): ws <8.23.0 agota memoria con pongs automáticos.
+  # Llega por @google/genai; el rango instalado ya lo admite.
+  ws: '>=8.23.0'
