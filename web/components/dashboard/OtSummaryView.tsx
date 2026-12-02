@@ -97,7 +97,15 @@ export function OtSummaryView({ range, deviceId }: { range: QueryRange; deviceId
             {nodes.length === 0 ? (
               <p className="text-sm text-slate-400">Sin activos OT observados.</p>
             ) : (
-              <OtNetworkMap nodes={nodes} edges={summary.edges} />
+              <>
+                <OtNetworkMap nodes={nodes} edges={summary.edges} />
+                {summary.topology.truncated.nodes || summary.topology.truncated.edges ? (
+                  <p className="mt-2 text-xs text-amber-400">
+                    Mapa truncado: se muestran los primeros {summary.topology.nodes} nodos y{' '}
+                    {summary.topology.edges} aristas.
+                  </p>
+                ) : null}
+              </>
             )}
           </div>
 
