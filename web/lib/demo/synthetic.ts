@@ -668,6 +668,10 @@ export function syntheticOtSummary(
       edges: 2,
       truncated: { nodes: false, edges: false },
     },
+    edges: [
+      { client: 'demo_ot_eng_203', server: 'demo_ot_plc_201', rule_id: 'ot_write_outside_hours', count: 1 },
+      { client: 'demo_ot_rogue_204', server: 'demo_ot_plc_201', rule_id: 'ot_new_master', count: 1 },
+    ],
   };
 }
 

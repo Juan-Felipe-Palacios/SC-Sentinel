@@ -380,6 +380,7 @@ export interface OtSummaryResponse {
   protocols: OtSummaryProtocol[];
   alerts: OtSummaryAlerts;
   topology: OtSummaryTopology;
+  edges: OtTopologyEdge[];
 }
 
 export interface EvalsResponse {

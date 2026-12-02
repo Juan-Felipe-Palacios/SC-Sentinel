@@ -5,6 +5,7 @@ import { sql } from 'drizzle-orm';
 import { getRangeBounds, type RangeBounds } from './range';
 import { defaultQueryDb, bigintToNumber, isoOrNull, queryRows, type QueryDb } from './db-rows';
 import type { QueryRange } from '@/lib/schemas/query';
+import type { OtTopologyEdge } from '@/lib/api-types';
 import { deriveOtEdges, OT_TOPOLOGY_NODE_CAP, OT_TOPOLOGY_EDGE_CAP, OT_TOPOLOGY_ACTIVE_DAYS } from './ot-topology';
 
 export interface OtSummaryAssets {
@@ -35,6 +36,7 @@ export interface OtSummaryResult {
   protocols: OtSummaryProtocol[];
   alerts: OtSummaryAlerts;
   topology: OtSummaryTopology;
+  edges: OtTopologyEdge[];
 }
 
 interface RoleRow { role: string; cnt: number | string | null; }
@@ -66,6 +68,7 @@ function emptySummary(range: QueryRange, bounds: RangeBounds): OtSummaryResult {
     protocols: [],
     alerts: { total: 0, by_severity: {} },
     topology: { nodes: 0, edges: 0, truncated: { nodes: false, edges: false } },
+    edges: [],
   };
 }
 
@@ -179,5 +182,6 @@ export async function queryOtSummary(
       edges: Math.min(edges.length, OT_TOPOLOGY_EDGE_CAP),
       truncated: { nodes: truncatedNodes, edges: truncatedEdges },
     },
+    edges: edges.slice(0, OT_TOPOLOGY_EDGE_CAP),
   };
 }
