@@ -1,15 +1,14 @@
 // Copyright (c) 2026 Strategic Connex. Todos los derechos reservados.
 
-import { createElement } from 'react';
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 
 vi.mock('swr', () => ({
   default: (key: unknown) => {
     if (typeof key === 'string' && key.includes('ot-assets')) {
-      return { data: (globalThis as any).__otAssetsData, error: undefined, isLoading: false };
+      return { data: (globalThis as Record<string, unknown>).__otAssetsData, error: undefined, isLoading: false };
     }
-    return { data: (globalThis as any).__otSummaryData, error: undefined, isLoading: false };
+    return { data: (globalThis as Record<string, unknown>).__otSummaryData, error: undefined, isLoading: false };
   },
 }));
 
@@ -24,7 +23,7 @@ vi.mock('@/lib/query/device', () => ({
 const LAST_SEEN = '2026-11-27T15:33:35.000Z';
 
 beforeEach(() => {
-  (globalThis as any).__otSummaryData = {
+  (globalThis as Record<string, unknown>).__otSummaryData = {
     range: '24h',
     period: { start: '2026-11-26T12:00:00.000Z', end: '2026-11-27T12:00:00.000Z' },
     assets: { total: 1, by_role: { client: 1 } },
@@ -33,7 +32,7 @@ beforeEach(() => {
     topology: { nodes: 1, edges: 0, truncated: { nodes: false, edges: false } },
     edges: [],
   };
-  (globalThis as any).__otAssetsData = {
+  (globalThis as Record<string, unknown>).__otAssetsData = {
     device_id: 'dev-1',
     count: 1,
     assets: [

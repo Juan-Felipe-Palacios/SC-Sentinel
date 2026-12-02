@@ -3,9 +3,9 @@
 
 import { sql } from 'drizzle-orm';
 import { getRangeBounds, type RangeBounds } from './range';
-import { defaultQueryDb, bigintToNumber, isoOrNull, queryRows, type QueryDb } from './db-rows';
+import { defaultQueryDb, bigintToNumber, queryRows, type QueryDb } from './db-rows';
 import type { QueryRange } from '@/lib/schemas/query';
-import type { OtSummaryResponse, OtSummaryProtocol, OtTopologyEdge } from '@/lib/api-types';
+import type { OtSummaryResponse, OtSummaryProtocol } from '@/lib/api-types';
 import { deriveOtEdges, parseJsonObject, OT_TOPOLOGY_NODE_CAP, OT_TOPOLOGY_EDGE_CAP, OT_TOPOLOGY_ACTIVE_DAYS } from './ot-topology';
 
 interface RoleRow { role: string; cnt: number | string | null; }

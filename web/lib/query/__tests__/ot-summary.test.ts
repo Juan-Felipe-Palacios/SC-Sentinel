@@ -6,7 +6,7 @@ import { queryOtSummary } from '../ot-summary';
 const fixedNow = new Date('2026-11-04T12:00:00.000Z');
 
 function fakeDb(responses: unknown[][]) {
-  const execute = async (sql: unknown) => {
+  const execute = async (_sql: unknown) => {
     const next = responses.shift();
     return (next ?? []) as unknown;
   };

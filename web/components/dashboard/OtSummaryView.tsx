@@ -34,7 +34,7 @@ export function OtSummaryView({ range, deviceId }: { range: QueryRange; deviceId
     SWR_OPTS
   );
 
-  const assets = assetsData?.assets ?? [];
+  const assets = useMemo(() => assetsData?.assets ?? [], [assetsData]);
 
   const nodes = useMemo(
     () =>
