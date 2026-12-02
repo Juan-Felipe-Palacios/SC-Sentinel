@@ -45,6 +45,9 @@ function health(
     ot_discarded_windows_7d: 0,
     ot_discarded_bytes_7d: 0,
     ot_last_discard_at: null,
+    ot_assets_count: null,
+    ot_protocols: null,
+    ot_events_count: null,
     ingest_cadence_ms: cadenceMs,
   };
 }

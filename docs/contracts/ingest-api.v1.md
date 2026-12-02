@@ -29,6 +29,8 @@ Estructura `{ v, device, window, snapshot }`. Esquemas normativos:
 | `snapshot.alerts[n]` | `alert.v1.schema.json` |
 | `snapshot.health` (referencia salud extendida) | `agent-health.v1.schema.json` |
 
+Indicadores OT de salud (M6, opcionales): `snapshot.health.ot_assets_count` (entero ≥0), `snapshot.health.ot_protocols` (array de strings, máx. 8), `snapshot.health.ot_events_count` (entero ≥0). Un agente que no emite bloque `ot` los omite (null en persistencia).
+
 Ejemplo completo válido: `examples/ingest-request.valid.json`. Contraejemplo: `examples/ingest-request.invalid.json`.
 
 ### 1.2 Reglas de privacidad (normativas)

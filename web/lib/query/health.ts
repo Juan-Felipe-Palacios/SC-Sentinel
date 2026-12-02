@@ -24,6 +24,10 @@ export interface HealthMetric {
   collector_parse_errors: number | null;
   collector_templates_cached: number | null;
   collector_flows_normalized: number | null;
+  /** Señales OT del bloque `ot` de la última ventana (null si no hay bloque). */
+  ot_assets_count: number | null;
+  ot_protocols: string[] | null;
+  ot_events_count: number | null;
   last_error: string | null;
   recorded_at: string | null;
   /** Último ingest aceptado (`devices.last_seen_at`); sobrevive a la retención. */
@@ -51,6 +55,9 @@ interface HealthRow {
   collector_parse_errors: number | string | null;
   collector_templates_cached: number | string | null;
   collector_flows_normalized: number | string | null;
+  ot_assets_count: number | string | null;
+  ot_protocols: unknown;
+  ot_events_count: number | string | null;
   last_error: string | null;
   recorded_at: Date | string | null;
 }
@@ -96,6 +103,9 @@ function emptyHealth(deviceId: string | null, anchors: DeviceAnchors = NO_ANCHOR
     collector_parse_errors: null,
     collector_templates_cached: null,
     collector_flows_normalized: null,
+    ot_assets_count: null,
+    ot_protocols: null,
+    ot_events_count: null,
     last_error: null,
     recorded_at: null,
     ...anchors,
@@ -138,6 +148,9 @@ export async function queryHealth(
                collector_parse_errors,
                collector_templates_cached,
                collector_flows_normalized,
+               ot_assets_count,
+               ot_protocols,
+               ot_events_count,
                last_error,
                recorded_at
         FROM agent_health
@@ -188,6 +201,9 @@ export async function queryHealth(
     collector_parse_errors: bigintOrNull(row.collector_parse_errors),
     collector_templates_cached: bigintOrNull(row.collector_templates_cached),
     collector_flows_normalized: bigintOrNull(row.collector_flows_normalized),
+    ot_assets_count: bigintOrNull(row.ot_assets_count),
+    ot_protocols: Array.isArray(row.ot_protocols) ? (row.ot_protocols as string[]) : null,
+    ot_events_count: bigintOrNull(row.ot_events_count),
     last_error: row.last_error,
     recorded_at: isoOrNull(row.recorded_at),
     ...anchors,

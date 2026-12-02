@@ -122,7 +122,7 @@ describe('POST /api/ingest · bloque ot (E7)', () => {
     const { status, json } = await post(snapshot('snapshot-0.1.8-no-ot.json'));
     expect(status).toBe(200);
     expect(json.status).toBe('processed');
-    expect(h.state.statements.some((s) => s.text.includes('ot_assets'))).toBe(false);
+    expect(h.state.statements.some((s) => s.text.includes('INSERT INTO ot_assets'))).toBe(false);
   });
 
   it('el fixture válido responde 200 y persiste alertas y activos OT', async () => {

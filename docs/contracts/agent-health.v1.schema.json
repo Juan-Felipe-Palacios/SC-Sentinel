@@ -53,6 +53,22 @@
       "minimum": 0,
       "description": "Flujos normalizados a FlowUpdate por el colector."
     },
+    "ot_assets_count": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Activos OT distintos (host_key únicos) observados en el bloque `ot` de esta ventana. null si no hay bloque ot."
+    },
+    "ot_protocols": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1, "maxLength": 32 },
+      "maxItems": 8,
+      "description": "Nombres únicos de protocolos OT observados en esta ventana, truncados a 8."
+    },
+    "ot_events_count": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Cantidad de eventos OT del bloque `ot` de esta ventana."
+    },
     "last_error": {
       "type": ["string", "null"],
       "maxLength": 500,

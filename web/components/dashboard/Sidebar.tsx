@@ -29,6 +29,7 @@ const NAV_ITEMS: NavEntry[] = [
   { label: 'Overview', href: '/dashboard/overview', icon: LayoutDashboard },
   { label: 'Hosts', href: '/dashboard/hosts', icon: Server },
   { label: 'Conexiones', href: '/dashboard/connections', icon: Network },
+  { label: 'OT', href: '/ot', icon: Network },
   { label: 'Alertas', href: '/dashboard/alerts', icon: ShieldAlert },
   { label: 'Evals de IA', href: '/dashboard/evals', icon: BarChart3 },
   { label: 'Exports', href: '/dashboard/admin/exports', icon: BarChart3 },

@@ -183,6 +183,13 @@ pub struct AgentHealth {
     pub collector_templates_cached: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub collector_flows_normalized: Option<u64>,
+    // Señales OT derivadas del bloque `ot` (M6): `None` si no hay bloque.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ot_assets_count: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ot_protocols: Option<Vec<String>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ot_events_count: Option<u64>,
     pub last_error: Option<String>, // nullable en el contrato; sin datos sensibles (spec 9.3)
 }
 
@@ -312,6 +319,9 @@ mod tests {
             collector_parse_errors: None,
             collector_templates_cached: None,
             collector_flows_normalized: None,
+            ot_assets_count: None,
+            ot_protocols: None,
+            ot_events_count: None,
             last_error: None,
         }
     }

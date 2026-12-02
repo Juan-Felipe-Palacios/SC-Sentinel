@@ -676,6 +676,25 @@ pub(crate) async fn run_agent(args: Args) -> i32 {
             } = frame;
             let detected =
                 sc_detect::detect_and_apply(&window, &signals, &detector_config, &mut snapshot);
+            // Señales OT de salud (M6): derivadas del bloque `ot` de la ventana,
+            // condicionales: si `snapshot.ot` es None se omiten (skip_serializing_if).
+            if let Some(ot) = &snapshot.ot {
+                let mut host_keys: std::collections::BTreeSet<&str> =
+                    std::collections::BTreeSet::new();
+                for ep in &ot.endpoints {
+                    host_keys.insert(ep.host_key.as_str());
+                }
+                snapshot.health.ot_assets_count = Some(host_keys.len() as u64);
+                let mut names: Vec<String> =
+                    ot.protocols.iter().map(|p| p.name.clone()).collect();
+                names.sort();
+                names.dedup();
+                if names.len() > 8 {
+                    names.truncate(8);
+                }
+                snapshot.health.ot_protocols = Some(names);
+                snapshot.health.ot_events_count = Some(ot.events.len() as u64);
+            }
             if !detected.alerts.is_empty() {
                 tracing::debug!(
                     event = "alerts_detected",

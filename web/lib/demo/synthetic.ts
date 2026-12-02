@@ -18,7 +18,9 @@ import type {
   OverviewResponse,
   OverviewTopHost,
   TopologyResponse,
+  OtSummaryResponse,
 } from '@/lib/api-types';
+import type { OtAssetRecord } from '@/lib/query/ot-assets';
 import { getRangeBounds, type RangeBounds } from '@/lib/query/range';
 import type { QueryRange } from '@/lib/schemas/query';
 
@@ -581,6 +583,10 @@ export function syntheticHealth(now: Date = new Date()): HealthMetric {
     collector_parse_errors: 0,
     collector_templates_cached: 18,
     collector_flows_normalized: 9_812,
+    // Señales OT de la demo (M6): el agente demo reporta un bloque `ot`.
+    ot_assets_count: 4,
+    ot_protocols: ['modbus', 's7comm'],
+    ot_events_count: 2,
     // La demo no simula pérdida de bloques `ot`: no se inventa un descarte.
     ot_discarded_windows_7d: 0,
     ot_discarded_bytes_7d: 0,
@@ -634,4 +640,54 @@ export function syntheticInsight(
     facts_hash: 'demo-synthetic',
     created_at: now.toISOString(),
   };
+}
+
+export function syntheticOtSummary(
+  range: QueryRange,
+  now: Date = new Date(),
+  bounds?: RangeBounds
+): OtSummaryResponse {
+  const { start, end } = bounds ?? getRangeBounds(range, now);
+  return {
+    range,
+    period: { start: start.toISOString(), end: end.toISOString() },
+    assets: {
+      total: 4,
+      by_role: { server: 1, client: 3 },
+    },
+    protocols: [
+      { name: 'modbus', count: 4 },
+      { name: 's7comm', count: 2 },
+    ],
+    alerts: {
+      total: 2,
+      by_severity: { high: 1, medium: 1 },
+    },
+    topology: {
+      nodes: 4,
+      edges: 2,
+      truncated: { nodes: false, edges: false },
+    },
+  };
+}
+
+export function syntheticOtAssets(): OtAssetRecord[] {
+  return DEMO_OT_HOSTS.map((host, index) => ({
+    id: `ota_demo_${index}`,
+    device_id: SYNTHETIC_DEMO_DEVICE_ID,
+    host_key: host.host_key,
+    first_seen: new Date(Date.now() - 86400000).toISOString(),
+    last_seen: new Date().toISOString(),
+    seen_windows: 3,
+    role: host.role,
+    protocols: host.role === 'server' ? ['modbus', 's7comm'] : ['modbus'],
+    vendor: 'Demo vendor',
+    vendor_source: 'demo',
+    model_hint: null,
+    zone: null,
+    label: host.label,
+    baseline_state: 'normal',
+    peers: [],
+    risk_flags: [],
+  }));
 }

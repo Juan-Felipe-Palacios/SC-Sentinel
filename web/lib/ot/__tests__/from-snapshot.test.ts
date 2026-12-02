@@ -230,6 +230,9 @@ describe('presupuesto de statements (criterio ≤3 extra de E7)', () => {
       collectorTemplatesCached: null,
       collectorFlowsNormalized: null,
       lastError: null,
+      otAssetsCount: null,
+      otProtocols: null,
+      otEventsCount: null,
     },
     promoteToActive: false,
   };

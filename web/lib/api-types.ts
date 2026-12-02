@@ -311,6 +311,10 @@ export interface HealthMetric {
   collector_parse_errors: number | null;
   collector_templates_cached: number | null;
   collector_flows_normalized: number | null;
+  /** Señales OT del bloque `ot` de la última ventana (null si no hay bloque). */
+  ot_assets_count: number | null;
+  ot_protocols: string[] | null;
+  ot_events_count: number | null;
   last_error: string | null;
   recorded_at: string | null;
   /** Último ingest aceptado (`devices.last_seen_at`); sobrevive a la retención. */
@@ -346,6 +350,36 @@ export interface TopologyResponse {
   nodes: OtTopologyNode[];
   edges: OtTopologyEdge[];
   truncated: { nodes: boolean; edges: boolean };
+}
+
+export interface OtSummaryAssets {
+  total: number;
+  by_role: Record<string, number>;
+}
+
+export interface OtSummaryProtocol {
+  name: string;
+  count: number;
+}
+
+export interface OtSummaryAlerts {
+  total: number;
+  by_severity: Record<string, number>;
+}
+
+export interface OtSummaryTopology {
+  nodes: number;
+  edges: number;
+  truncated: { nodes: boolean; edges: boolean };
+}
+
+export interface OtSummaryResponse {
+  range: QueryRange;
+  period: Period;
+  assets: OtSummaryAssets;
+  protocols: OtSummaryProtocol[];
+  alerts: OtSummaryAlerts;
+  topology: OtSummaryTopology;
 }
 
 export interface EvalsResponse {

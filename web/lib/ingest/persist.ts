@@ -51,6 +51,10 @@ export interface AgentHealthInput {
   collectorParseErrors: number | null;
   collectorTemplatesCached: number | null;
   collectorFlowsNormalized: number | null;
+  // Señales OT derivadas del bloque `ot` (M6).
+  otAssetsCount: number | null;
+  otProtocols: string[] | null;
+  otEventsCount: number | null;
   /** F1.5: la ventana traía bloque `ot` y se descartó (columnas de agent_health). */
   otBlockDiscarded?: boolean;
   otBlockBytes?: number | null;
@@ -166,11 +170,14 @@ export function buildPersistStatements(sql: SqlTag, input: PersistInput): unknow
     INSERT INTO agent_health (id, device_id, capture_status, packets_seen, packets_dropped, parse_errors,
                               queue_depth, spool_bytes, collector_packets_received, collector_packets_dropped,
                               collector_parse_errors, collector_templates_cached, collector_flows_normalized,
+                              ot_assets_count, ot_protocols, ot_events_count,
                               ot_block_discarded, ot_block_bytes, ot_discard_reason, last_error)
     VALUES (${stableId('hlt', input.windowId)}, ${input.deviceId}, ${h.captureStatus}, ${h.packetsSeen},
             ${h.packetsDropped}, ${h.parseErrors}, ${h.queueDepth}, ${h.spoolBytes},
             ${h.collectorPacketsReceived}, ${h.collectorPacketsDropped}, ${h.collectorParseErrors},
             ${h.collectorTemplatesCached}, ${h.collectorFlowsNormalized},
+            ${h.otAssetsCount ?? null}, ${JSON.stringify(h.otProtocols ?? null)}::jsonb,
+            ${h.otEventsCount ?? null},
             ${h.otBlockDiscarded ?? false}, ${h.otBlockBytes ?? null}, ${h.otDiscardReason ?? null},
             ${h.lastError})
     ON CONFLICT DO NOTHING`);

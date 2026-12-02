@@ -11,6 +11,8 @@ import {
   OT_ASSETS_DEFAULT_LIMIT,
   OT_ASSETS_MAX_LIMIT,
 } from '@/lib/query/ot-assets';
+import { SYNTHETIC_DEMO_DEVICE_ID } from '@/lib/demo/synthetic';
+import { syntheticOtAssets } from '@/lib/demo/synthetic';
 import { logServerError } from '@/lib/logging/error';
 
 export const runtime = 'nodejs';
@@ -31,7 +33,7 @@ export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const check = await authorize(request, { allowGuest: false });
+  const check = await authorize(request, { allowGuest: true });
   if (!check.ok) return check.response;
 
   const { id } = await params;
@@ -44,6 +46,23 @@ export async function GET(
     return NextResponse.json(
       { error: 'bad_request', message: 'limit debe ser un entero entre 1 y 200.' },
       { status: 400, headers: noStoreHeaders }
+    );
+  }
+
+  // Modo visitante: fail-closed. Solo el device demo sintético puede leer sus
+  // activos OT; cualquier otro id (incluido uno ajeno) se rechaza.
+  if (check.auth.role === 'guest') {
+    const guestDeviceId = check.auth.guest.deviceId;
+    if (id !== guestDeviceId || guestDeviceId !== SYNTHETIC_DEMO_DEVICE_ID) {
+      return NextResponse.json(
+        { error: 'forbidden' },
+        { status: 403, headers: noStoreHeaders }
+      );
+    }
+    const assets = syntheticOtAssets();
+    return NextResponse.json(
+      { device_id: id, count: assets.length, assets },
+      { status: 200, headers: noStoreHeaders }
     );
   }
 

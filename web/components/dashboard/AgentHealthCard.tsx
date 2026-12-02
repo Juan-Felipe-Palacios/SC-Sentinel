@@ -202,6 +202,32 @@ export function AgentHealthCard({ health }: { health: HealthMetric | undefined }
         </>
       ) : null}
 
+      {/* Señales OT del bloque `ot` de la última ventana (M6); solo si el agente las reporta. */}
+      {health?.ot_assets_count != null || health?.ot_protocols != null || health?.ot_events_count != null ? (
+        <>
+          <p className="border-t border-slate-800/80 px-5 pt-3 font-mono text-[9px] uppercase tracking-[0.18em] text-sky-400">
+            OT · Protocolos industriales
+          </p>
+          <dl className="grid grid-cols-2 gap-2 px-5 py-3 sm:grid-cols-3">
+            <Tile
+              label="Activos OT (ventana)"
+              value={health?.ot_assets_count != null ? formatNum(health.ot_assets_count) : '—'}
+              hint="host_key únicos"
+            />
+            <Tile
+              label="Protocolos"
+              value={health?.ot_protocols ? formatNum(health.ot_protocols.length) : '—'}
+              hint={health?.ot_protocols ? health.ot_protocols.join(', ') : 'sin datos'}
+            />
+            <Tile
+              label="Eventos OT"
+              value={health?.ot_events_count != null ? formatNum(health.ot_events_count) : '—'}
+              tone={(health?.ot_events_count ?? 0) > 0 ? 'warn' : 'neutral'}
+            />
+          </dl>
+        </>
+      ) : null}
+
       {/* F1.5: descartes del bloque `ot` en 7 días; solo si hubo alguno. */}
       {otDiscarded > 0 ? (
         <>

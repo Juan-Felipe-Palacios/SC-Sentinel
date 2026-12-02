@@ -525,6 +525,9 @@ mod tests {
             collector_parse_errors: None,
             collector_templates_cached: None,
             collector_flows_normalized: None,
+            ot_assets_count: None,
+            ot_protocols: None,
+            ot_events_count: None,
             last_error: None,
         }
     }

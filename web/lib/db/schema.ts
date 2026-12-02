@@ -160,6 +160,10 @@ export const agentHealth = pgTable('agent_health', {
   collectorParseErrors: bigint('collector_parse_errors', { mode: 'number' }),
   collectorTemplatesCached: bigint('collector_templates_cached', { mode: 'number' }),
   collectorFlowsNormalized: bigint('collector_flows_normalized', { mode: 'number' }),
+  // Señales OT derivadas del bloque `ot` (M6): null si no hay bloque ot.
+  otAssetsCount: bigint('ot_assets_count', { mode: 'number' }),
+  otProtocols: jsonb('ot_protocols'),
+  otEventsCount: bigint('ot_events_count', { mode: 'number' }),
   // F1.5: descarte del bloque `ot` de esta ventana (único por snapshot).
   otBlockDiscarded: boolean('ot_block_discarded').default(false).notNull(),
   otBlockBytes: integer('ot_block_bytes'),

@@ -195,6 +195,11 @@ export const AgentHealthSchema = z.object({
   collector_parse_errors: CounterSchema.optional(),
   collector_templates_cached: CounterSchema.optional(),
   collector_flows_normalized: CounterSchema.optional(),
+  // Señales OT derivadas del bloque `ot` de la ventana (M6). Opcionales: el
+  // agente las omite cuando `snapshot.ot` es null.
+  ot_assets_count: CounterSchema.optional(),
+  ot_protocols: z.array(z.string().min(1).max(32)).max(8).optional(),
+  ot_events_count: CounterSchema.optional(),
   last_error: z.string().max(500).nullable().optional(),
 });
 

@@ -14,6 +14,7 @@ import { queryPortHeatmap } from '@/lib/query/heatmap';
 import { resolveQueryBounds } from '@/lib/query/range';
 import { queryHealth } from '@/lib/query/health';
 import { queryOtTopology } from '@/lib/query/ot-topology';
+import { queryOtSummary } from '@/lib/query/ot-summary';
 import { fetchLatestInsight } from '@/lib/ai/analyze';
 import { queryEvals } from '@/lib/query/evals';
 import { attachHostnames } from '@/lib/dns/reverse';
@@ -23,6 +24,7 @@ import {
   syntheticAlerts,
   syntheticHealth,
   syntheticTopology,
+  syntheticOtSummary,
   syntheticHeatmap,
   syntheticHostDetail,
   syntheticHosts,
@@ -33,7 +35,7 @@ import { classifyOperationalError, isUnavailableCode } from '@/lib/errors/classi
 
 const noStoreHeaders = { 'Cache-Control': 'no-store, max-age=0' };
 
-type SyntheticMetric = 'overview' | 'hosts' | 'alerts' | 'host' | 'heatmap' | 'health' | 'ai' | 'topology';
+type SyntheticMetric = 'overview' | 'hosts' | 'alerts' | 'host' | 'heatmap' | 'health' | 'ai' | 'topology' | 'ot_summary';
 
 /** Respuestas de la demo: deterministas y generadas en memoria, sin base. */
 function syntheticResponse(
@@ -59,6 +61,8 @@ function syntheticResponse(
       return NextResponse.json(syntheticHealth(), { status: 200, headers: noStoreHeaders });
     case 'topology':
       return NextResponse.json(syntheticTopology(range), { status: 200, headers: noStoreHeaders });
+    case 'ot_summary':
+      return NextResponse.json(syntheticOtSummary(range), { status: 200, headers: noStoreHeaders });
     case 'ai':
       return NextResponse.json(syntheticInsight(), { status: 200, headers: noStoreHeaders });
   }
@@ -179,6 +183,11 @@ export async function GET(request: NextRequest) {
       case 'topology':
         return NextResponse.json(
           await queryOtTopology(range, deviceId, undefined, undefined, bounds),
+          { status: 200, headers: noStoreHeaders }
+        );
+      case 'ot_summary':
+        return NextResponse.json(
+          await queryOtSummary(range, deviceId, undefined, undefined, bounds),
           { status: 200, headers: noStoreHeaders }
         );
       case 'health':

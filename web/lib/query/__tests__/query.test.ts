@@ -353,6 +353,9 @@ describe('queryHealth', () => {
       ot_discarded_windows_7d: 2,
       ot_discarded_bytes_7d: 12288,
       ot_last_discard_at: '2026-11-04T11:00:00.000Z',
+      ot_assets_count: null,
+      ot_protocols: null,
+      ot_events_count: null,
       // Cuatro muestras cada 15 min → cadencia medida, no el default.
       ingest_cadence_ms: 15 * 60_000,
     });
@@ -382,6 +385,9 @@ describe('queryHealth', () => {
       ot_discarded_windows_7d: 0,
       ot_discarded_bytes_7d: 0,
       ot_last_discard_at: null,
+      ot_assets_count: null,
+      ot_protocols: null,
+      ot_events_count: null,
       ingest_cadence_ms: null,
     });
   });

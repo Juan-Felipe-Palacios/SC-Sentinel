@@ -110,6 +110,9 @@ impl HealthRegistry {
             collector_parse_errors: collector.map(|c| c.2),
             collector_templates_cached: collector.map(|c| c.3),
             collector_flows_normalized: collector.map(|c| c.4),
+            ot_assets_count: None,
+            ot_protocols: None,
+            ot_events_count: None,
             last_error: self.last_error.lock().unwrap().clone(),
         }
     }
