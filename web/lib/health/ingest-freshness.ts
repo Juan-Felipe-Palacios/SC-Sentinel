@@ -22,6 +22,31 @@ export const DOWN_MULTIPLIER = 6;
 export type IngestFreshnessLevel = 'unknown' | 'ok' | 'atrasado' | 'caido';
 export type CadenceSource = 'measured' | 'default';
 
+/** Señales del device de las que sale el atraso del ingest. */
+export interface IngestSignals {
+  recorded_at?: string | null;
+  last_seen_at?: string | null;
+  enrolled_at?: string | null;
+}
+
+/**
+ * Ancla del atraso, en el mismo orden que usa el webhook: último reporte →
+ * último ingest aceptado (`devices.last_seen_at`, que sobrevive a la retención
+ * de `agent_health`) → alta del device. Así un device que se enroló y nunca
+ * reportó también tiene referencia y deja de ser invisible en el panel.
+ */
+export function ingestAnchor(signals: IngestSignals): {
+  since: string | null;
+  neverReported: boolean;
+} {
+  const recorded = signals.recorded_at ?? null;
+  const lastSeen = signals.last_seen_at ?? null;
+  return {
+    since: recorded ?? lastSeen ?? signals.enrolled_at ?? null,
+    neverReported: recorded === null && lastSeen === null,
+  };
+}
+
 export interface IngestFreshness {
   level: IngestFreshnessLevel;
   /** Antigüedad del último dato nuevo; null si nunca hubo uno. */

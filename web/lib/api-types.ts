@@ -313,6 +313,10 @@ export interface HealthMetric {
   collector_flows_normalized: number | null;
   last_error: string | null;
   recorded_at: string | null;
+  /** Último ingest aceptado (`devices.last_seen_at`); sobrevive a la retención. */
+  last_seen_at: string | null;
+  /** Alta del device: ancla cuando todavía no hay ningún reporte. */
+  enrolled_at: string | null;
   /** F1.5: descartes del bloque `ot` en los últimos 7 días. */
   ot_discarded_windows_7d: number;
   ot_discarded_bytes_7d: number;

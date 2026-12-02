@@ -26,7 +26,12 @@
 import { sql } from 'drizzle-orm';
 import { defaultQueryDb, isoOrNull, queryRows, type QueryDb } from '@/lib/query/db-rows';
 import { queryHealth } from '@/lib/query/health';
-import { ingestFreshness, type IngestFreshness, type IngestFreshnessLevel } from './ingest-freshness';
+import {
+  ingestAnchor,
+  ingestFreshness,
+  type IngestFreshness,
+  type IngestFreshnessLevel,
+} from './ingest-freshness';
 
 export const INGEST_ALERT_WEBHOOK_ENV = 'INGEST_ALERT_WEBHOOK_URL';
 /** Un webhook colgado no debe consumir el maxDuration del cron. */
@@ -304,36 +309,19 @@ export async function saveWatchState(
   );
 }
 
-/** Anclas de silencio que no viven en `agent_health`. */
-async function readDeviceSince(
-  deviceId: string,
-  database: QueryDb
-): Promise<Pick<WatchHealth, 'enrolled_at' | 'last_seen_at'>> {
-  const rows = await queryRows<{ enrolled_at: Date | string | null; last_seen_at: Date | string | null }>(
-    database,
-    sql`SELECT enrolled_at, last_seen_at FROM devices WHERE id = ${deviceId} LIMIT 1`
-  );
-  return {
-    enrolled_at: isoOrNull(rows[0]?.enrolled_at),
-    last_seen_at: isoOrNull(rows[0]?.last_seen_at),
-  };
-}
-
-/** Dependencias reales (queryHealth + anclas del device + tabla de estado). */
+/** Dependencias reales (queryHealth, que ya trae las anclas, + tabla de estado). */
 export function dbWatchDeps(
   database: QueryDb = defaultQueryDb,
   overrides: Partial<WatchDeps> = {}
 ): WatchDeps {
   return {
     health: async (deviceId) => {
-      const [metric, device] = await Promise.all([
-        queryHealth(deviceId, database),
-        readDeviceSince(deviceId, database),
-      ]);
+      const metric = await queryHealth(deviceId, database);
       return {
         recorded_at: metric.recorded_at,
         ingest_cadence_ms: metric.ingest_cadence_ms,
-        ...device,
+        last_seen_at: metric.last_seen_at,
+        enrolled_at: metric.enrolled_at,
       };
     },
     state: (deviceId) => readWatchState(deviceId, database),
@@ -356,8 +344,8 @@ export async function runIngestWatch(
 
   const health = await deps.health(deviceId);
   const previous = await deps.state(deviceId);
-  const neverReported = health.recorded_at === null && health.last_seen_at === null;
-  const since = health.recorded_at ?? health.last_seen_at ?? health.enrolled_at;
+  // Misma ancla que el chip del header: reporte → último ingest aceptado → alta.
+  const { since, neverReported } = ingestAnchor(health);
   const freshness = ingestFreshness(since, health.ingest_cadence_ms, now);
 
   const decision = decideWatch({

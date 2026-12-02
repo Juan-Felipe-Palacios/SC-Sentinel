@@ -210,3 +210,52 @@ describe('queryHealth · cadencia del ingest', () => {
     expect(health.ingest_cadence_ms).toBe(15 * 60_000);
   });
 });
+
+describe('queryHealth · anclas del device', () => {
+  it('un device sin ningún reporte devuelve el alta como ancla', async () => {
+    await db.execute(sql`DELETE FROM agent_health`);
+    await db.execute(sql`
+      UPDATE devices SET enrolled_at = '2026-11-20T09:00:00Z'::timestamptz, last_seen_at = NULL
+      WHERE id = ${DEVICE_ID}
+    `);
+
+    const health = await queryHealth(DEVICE_ID, queryDb);
+
+    expect(health.recorded_at).toBeNull();
+    expect(health.last_seen_at).toBeNull();
+    expect(health.enrolled_at).toBe('2026-11-20T09:00:00.000Z');
+    expect(health.ingest_cadence_ms).toBeNull();
+  });
+
+  it('devuelve el último ingest aceptado aunque no queden filas de agent_health', async () => {
+    await db.execute(sql`DELETE FROM agent_health`);
+    await db.execute(sql`
+      UPDATE devices SET last_seen_at = '2026-11-26T05:39:00Z'::timestamptz WHERE id = ${DEVICE_ID}
+    `);
+
+    const health = await queryHealth(DEVICE_ID, queryDb);
+
+    expect(health.recorded_at).toBeNull();
+    expect(health.last_seen_at).toBe('2026-11-26T05:39:00.000Z');
+    expect(health.enrolled_at).not.toBeNull();
+  });
+
+  it('con reportes devuelve las dos anclas', async () => {
+    await db.execute(sql`
+      UPDATE devices SET last_seen_at = '2026-11-29T10:00:00Z'::timestamptz WHERE id = ${DEVICE_ID}
+    `);
+
+    const health = await queryHealth(DEVICE_ID, queryDb);
+
+    expect(health.recorded_at).toBe('2026-11-29T10:00:00.000Z');
+    expect(health.last_seen_at).toBe('2026-11-29T10:00:00.000Z');
+    expect(health.enrolled_at).not.toBeNull();
+  });
+
+  it('sin device no hay anclas', async () => {
+    const health = await queryHealth(null, queryDb);
+
+    expect(health.enrolled_at).toBeNull();
+    expect(health.last_seen_at).toBeNull();
+  });
+});

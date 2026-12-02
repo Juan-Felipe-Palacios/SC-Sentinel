@@ -8,6 +8,7 @@ import {
   CADENCE_CEILING_MS,
   CADENCE_FLOOR_MS,
   DEFAULT_CADENCE_MS,
+  ingestAnchor,
   ingestFreshness,
   medianCadenceMs,
 } from '../ingest-freshness';
@@ -149,5 +150,39 @@ describe('ingestFreshness', () => {
     const freshness = ingestFreshness(future, cadence, now);
     expect(freshness.lagMs).toBe(0);
     expect(freshness.level).toBe('ok');
+  });
+});
+
+describe('ingestAnchor · de dónde sale el atraso', () => {
+  it('el último reporte manda sobre el resto', () => {
+    const anchor = ingestAnchor({
+      recorded_at: '2026-11-30T10:00:00Z',
+      last_seen_at: '2026-11-30T09:00:00Z',
+      enrolled_at: '2026-11-01T09:00:00Z',
+    });
+
+    expect(anchor.since).toBe('2026-11-30T10:00:00Z');
+    expect(anchor.neverReported).toBe(false);
+  });
+
+  it('sin reportes usa el último ingest aceptado y no dice que nunca reportó', () => {
+    const anchor = ingestAnchor({ recorded_at: null, last_seen_at: '2026-11-26T05:39:00Z', enrolled_at: '2026-11-01T09:00:00Z' });
+
+    expect(anchor.since).toBe('2026-11-26T05:39:00Z');
+    expect(anchor.neverReported).toBe(false);
+  });
+
+  it('sin ningún reporte cae al alta y lo marca', () => {
+    const anchor = ingestAnchor({ recorded_at: null, last_seen_at: null, enrolled_at: '2026-12-01T11:20:00Z' });
+
+    expect(anchor.since).toBe('2026-12-01T11:20:00Z');
+    expect(anchor.neverReported).toBe(true);
+  });
+
+  it('sin ninguna señal no inventa ancla', () => {
+    const anchor = ingestAnchor({ recorded_at: null, last_seen_at: null, enrolled_at: null });
+
+    expect(anchor.since).toBeNull();
+    expect(anchor.neverReported).toBe(true);
   });
 });

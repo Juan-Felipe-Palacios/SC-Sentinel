@@ -589,6 +589,9 @@ export function syntheticHealth(now: Date = new Date()): HealthMetric {
     ingest_cadence_ms: 15 * 60_000,
     last_error: null,
     recorded_at: now.toISOString(),
+    // La demo reporta ahora mismo: nada de «nunca reportó» en el chip.
+    last_seen_at: now.toISOString(),
+    enrolled_at: new Date(now.getTime() - 30 * 24 * 60 * 60_000).toISOString(),
   };
 }
 

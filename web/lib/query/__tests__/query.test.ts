@@ -319,6 +319,8 @@ describe('queryHealth', () => {
           recorded_at: '2026-11-04T11:59:00.000Z',
         },
       ],
+      // Anclas del device: último ingest aceptado y alta.
+      [{ enrolled_at: '2026-10-01T09:00:00.000Z', last_seen_at: '2026-11-04T11:59:00.000Z' }],
       // Agregado de descartes OT de los últimos 7 días (F1.5).
       [{ windows: '2', bytes: '12288', last_at: '2026-11-04T11:00:00.000Z' }],
       // Serie de recorded_at para la mediana de la cadencia del ingest.
@@ -346,6 +348,8 @@ describe('queryHealth', () => {
       collector_flows_normalized: 996,
       last_error: 'af_packet timeout',
       recorded_at: '2026-11-04T11:59:00.000Z',
+      last_seen_at: '2026-11-04T11:59:00.000Z',
+      enrolled_at: '2026-10-01T09:00:00.000Z',
       ot_discarded_windows_7d: 2,
       ot_discarded_bytes_7d: 12288,
       ot_last_discard_at: '2026-11-04T11:00:00.000Z',
@@ -355,7 +359,7 @@ describe('queryHealth', () => {
   });
 
   it('returns null health payload when no rows exist', async () => {
-    const db = fakeDb([[]]);
+    const db = fakeDb([[], [{ enrolled_at: '2026-10-01T09:00:00.000Z', last_seen_at: null }]]);
     const result = await queryHealth('dev_123', db);
     expect(result).toEqual({
       device_id: 'dev_123',
@@ -372,6 +376,8 @@ describe('queryHealth', () => {
       collector_flows_normalized: null,
       last_error: null,
       recorded_at: null,
+      last_seen_at: null,
+      enrolled_at: '2026-10-01T09:00:00.000Z',
       // Sin filas no se ejecuta el agregado: ceros, no null.
       ot_discarded_windows_7d: 0,
       ot_discarded_bytes_7d: 0,
@@ -400,6 +406,7 @@ describe('queryHealth', () => {
           recorded_at: '2026-11-04T11:59:00.000Z',
         },
       ],
+      [{ enrolled_at: '2026-10-01T09:00:00.000Z', last_seen_at: null }],
       [{ windows: '0', bytes: '0', last_at: null }],
       [{ recorded_at: '2026-11-04T11:59:00.000Z' }],
     ]);

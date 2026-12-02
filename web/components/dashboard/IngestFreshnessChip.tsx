@@ -4,9 +4,14 @@
 // Sólo aparece en esos dos casos: en operación normal no ocupa lugar. El umbral
 // sale de la cadencia observada del device (ver lib/health/ingest-freshness.ts),
 // no de una constante, y el tooltip explica de dónde salió.
+//
+// El atraso se mide con el mismo ancla que el webhook de silencio: último
+// reporte → último ingest aceptado → alta del device. Un device que se enroló y
+// nunca reportó también aparece acá (marcado «nunca reportó»), en vez de quedar
+// invisible hasta que llegue su primer dato.
 import type { HealthMetric } from '@/lib/api-types';
 import { timeAgo } from '@/lib/format';
-import { ingestFreshness, type IngestFreshnessLevel } from '@/lib/health/ingest-freshness';
+import { ingestAnchor, ingestFreshness } from '@/lib/health/ingest-freshness';
 
 const MINUTE_MS = 60_000;
 
@@ -37,15 +42,20 @@ export function IngestFreshnessChip({
   health: HealthMetric | undefined;
   now?: number;
 }) {
-  const recordedAt = health?.recorded_at ?? null;
-  const freshness = ingestFreshness(recordedAt, health?.ingest_cadence_ms ?? null, now);
+  const { since, neverReported } = ingestAnchor({
+    recorded_at: health?.recorded_at ?? null,
+    last_seen_at: health?.last_seen_at ?? null,
+    enrolled_at: health?.enrolled_at ?? null,
+  });
+  const freshness = ingestFreshness(since, health?.ingest_cadence_ms ?? null, now);
 
-  // `unknown` (nunca reportó) ya lo dice la card de salud; acá no se repite.
-  const level = freshness.level as IngestFreshnessLevel;
+  // `unknown` (sin ninguna ancla) no se puede explicar; el chip no aparece.
+  const level = freshness.level;
   if (level !== 'atrasado' && level !== 'caido') return null;
 
   const tone = TONES[level];
-  const title = `Cadencia ${minutes(freshness.cadenceMs)} min (${
+  const origin = neverReported ? `Sin reportes desde el alta (${timeAgo(since, now)}) · ` : '';
+  const title = `${origin}Cadencia ${minutes(freshness.cadenceMs)} min (${
     freshness.cadenceSource === 'measured' ? 'mediana observada' : 'valor por defecto'
   }) · atrasado a partir de ${minutes(freshness.warnAfterMs)} min · caído a partir de ${minutes(freshness.downAfterMs)} min`;
 
@@ -56,7 +66,7 @@ export function IngestFreshnessChip({
       className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 font-mono text-[10px] uppercase tracking-wider ${tone.box}`}
     >
       <span className={`size-1.5 rounded-full ${tone.dot}`} aria-hidden="true" />
-      {LABELS[level]} · {timeAgo(recordedAt, now)}
+      {LABELS[level]} · {neverReported ? 'nunca reportó' : timeAgo(since, now)}
     </span>
   );
 }

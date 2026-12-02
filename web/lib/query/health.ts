@@ -26,6 +26,10 @@ export interface HealthMetric {
   collector_flows_normalized: number | null;
   last_error: string | null;
   recorded_at: string | null;
+  /** Último ingest aceptado (`devices.last_seen_at`); sobrevive a la retención. */
+  last_seen_at: string | null;
+  /** Alta del device: ancla cuando todavía no hay ningún reporte. */
+  enrolled_at: string | null;
   /** F1.5: ventanas de los últimos 7 días (retención de agent_health) con bloque `ot` descartado. */
   ot_discarded_windows_7d: number;
   ot_discarded_bytes_7d: number;
@@ -51,7 +55,34 @@ interface HealthRow {
   recorded_at: Date | string | null;
 }
 
-function emptyHealth(deviceId: string | null): HealthMetric {
+interface DeviceAnchors {
+  last_seen_at: string | null;
+  enrolled_at: string | null;
+}
+
+const NO_ANCHORS: DeviceAnchors = { last_seen_at: null, enrolled_at: null };
+
+/**
+ * Anclas que no viven en `agent_health`: el último ingest aceptado y el alta.
+ * Son la referencia del atraso cuando no queda ninguna fila de salud (device
+ * que nunca reportó, o cuya serie la retención ya borró).
+ */
+async function queryDeviceAnchors(deviceId: string, database: QueryDb): Promise<DeviceAnchors> {
+  const rows = await queryRows<{
+    enrolled_at: Date | string | null;
+    last_seen_at: Date | string | null;
+  }>(
+    database,
+    sql`SELECT enrolled_at, last_seen_at FROM devices WHERE id = ${deviceId} LIMIT 1`
+  );
+  const row = rows[0];
+  return {
+    last_seen_at: isoOrNull(row?.last_seen_at),
+    enrolled_at: isoOrNull(row?.enrolled_at),
+  };
+}
+
+function emptyHealth(deviceId: string | null, anchors: DeviceAnchors = NO_ANCHORS): HealthMetric {
   return {
     device_id: deviceId,
     capture_status: null,
@@ -67,6 +98,7 @@ function emptyHealth(deviceId: string | null): HealthMetric {
     collector_flows_normalized: null,
     last_error: null,
     recorded_at: null,
+    ...anchors,
     ot_discarded_windows_7d: 0,
     ot_discarded_bytes_7d: 0,
     ot_last_discard_at: null,
@@ -113,9 +145,10 @@ export async function queryHealth(
         ORDER BY recorded_at DESC
         LIMIT 1`
   );
+  const anchors = await queryDeviceAnchors(deviceId, database);
 
   const row = rows[0];
-  if (!row) return emptyHealth(deviceId);
+  if (!row) return emptyHealth(deviceId, anchors);
 
   // F1.5: la card muestra el último reporte, pero la pérdida de bloques `ot` se
   // agrega sobre la retención de la tabla (7 días). Índice (device_id, recorded_at).
@@ -157,6 +190,7 @@ export async function queryHealth(
     collector_flows_normalized: bigintOrNull(row.collector_flows_normalized),
     last_error: row.last_error,
     recorded_at: isoOrNull(row.recorded_at),
+    ...anchors,
     ot_discarded_windows_7d: bigintToNumber(discards?.windows ?? 0),
     ot_discarded_bytes_7d: bigintToNumber(discards?.bytes ?? 0),
     ot_last_discard_at: isoOrNull(discards?.last_at ?? null),
