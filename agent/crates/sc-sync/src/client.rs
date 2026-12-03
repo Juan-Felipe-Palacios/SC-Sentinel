@@ -1,5 +1,6 @@
 // Copyright (c) 2026 Strategic Connex. Todos los derechos reservados.
 
+use crate::sanitize::sanitize_envelope_for_send;
 use flate2::write::GzEncoder;
 use flate2::Compression;
 use reqwest::header::{
@@ -47,7 +48,10 @@ impl IngestClient {
     }
 
     pub async fn post_envelope(&self, env: &IngestEnvelope) -> SyncDecision {
-        let json = match serde_json::to_vec(env) {
+        // Última barrera en el límite del nodo: se aplica también a los
+        // envelopes que ya estaban en el spool antes de este saneamiento.
+        let outgoing = sanitize_envelope_for_send(env);
+        let json = match serde_json::to_vec(&outgoing) {
             Ok(j) => j,
             Err(_) => return SyncDecision::InvalidContract,
         };

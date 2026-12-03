@@ -2,6 +2,7 @@
 
 pub mod client;
 pub mod envelope;
+mod sanitize;
 pub mod spool;
 pub mod syncer;
 

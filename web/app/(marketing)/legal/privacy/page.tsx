@@ -61,9 +61,9 @@ export default function Privacy() {
         </ul>
         <h3 className="font-display text-base font-semibold text-sc-text">Identificadores</h3>
         <ul className="list-disc space-y-1 pl-6 text-sm leading-relaxed text-sc-text-muted">
-          <li>Clave de host hasheada (`host_key`, HMAC truncada). El agente puede incluir la IP textual del host en `ip_display` cuando se configura con `anonymize_hosts=false`, pero desde v0.1.11 el endpoint de ingest la anula en la nube si parece una IP, un nombre de host o una MAC (clase C, §8 de `AGENTS.md`). El panel no muestra esa IP ni resuelve DNS inverso sobre el valor.</li>
-          <li>Si se activa <code>anonymize_hosts=true</code> en la configuración del agente, la IP real <strong>no sale del equipo</strong>: el campo `ip_display` se envía `null` y el panel muestra solo la clave hasheada (contrato <code>ingest-api.v1.md</code>).</li>
-          <li>Identificadores técnicos del dispositivo (<code>device_id</code>, hostname del nodo, versión del agente) para administrar el enrollment.</li>
+          <li>Clave de host hasheada (`host_key`, HMAC truncada) como único identificador de host en la nube. <strong>A partir de la versión nueva del agente</strong> (posterior a la 0.1.12), la IP textual, el nombre de host y la MAC no salen del nodo: el agente anula `ip_display` antes de serializar. La 0.1.12 y anteriores todavía envían `ip_display` cuando <code>anonymize_hosts=false</code> y `device.hostname` en cada sync; el endpoint de ingest los anula y no los persiste (clase C, §8 de `AGENTS.md`). El panel no muestra esa IP ni resuelve DNS inverso sobre el valor.</li>
+          <li>En la versión nueva, <code>anonymize_hosts</code> ya no cambia lo que llega a la nube: con <code>true</code> el agente ni siquiera construye `ip_display`; con <code>false</code> lo usa solo del lado local. En la 0.1.12 y anteriores, <code>false</code> hacía viajar la IP (contrato <code>ingest-api.v1.md</code>).</li>
+          <li>Identificadores técnicos del dispositivo (<code>device_id</code>, versión del agente) para administrar el enrollment.</li>
         </ul>
         <h3 className="font-display text-base font-semibold text-sc-text">Del sitio público</h3>
         <p className="text-sm leading-relaxed text-sc-text-muted">
@@ -80,7 +80,7 @@ export default function Privacy() {
         <ul className="list-disc space-y-1 pl-6 text-sm leading-relaxed text-sc-text-muted">
           <li>Paquetes crudos ni contenido de tráfico: nunca se envían ni se guardan.</li>
           <li>Flujos individuales: solo agregación por ventanas.</li>
-          <li>IPs reales de la LAN cuando está activa la anonimización.</li>
+          <li>IPs reales, nombres de host ni MAC persistidos en la nube: la versión nueva del agente no los envía; la 0.1.12 y anteriores los envían, pero el ingest los anula y no los guarda.</li>
           <li>Credenciales en claro: el token del agente se guarda como hash SHA-256; el texto en claro se muestra una única vez al crearlo o rotarlo.</li>
         </ul>
       </section>

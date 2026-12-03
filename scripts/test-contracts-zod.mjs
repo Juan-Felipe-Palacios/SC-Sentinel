@@ -28,6 +28,23 @@ test('Ingest Pipeline Validation & Auth Tests', async (t) => {
     assert.equal(result.success, true, `Validation failed: ${JSON.stringify(result.error?.issues)}`);
   });
 
+  await t.test('Envelope sin device.hostname valida (clase C no sale del nodo)', () => {
+    const withoutHostname = structuredClone(validData);
+    delete withoutHostname.device.hostname;
+    const result = IngestEnvelopeSchema.safeParse(withoutHostname);
+    assert.equal(
+      result.success,
+      true,
+      `Validation failed: ${JSON.stringify(result.error?.issues)}`
+    );
+    assert.equal(result.data.device.hostname, undefined);
+
+    // El resto de la identidad sigue siendo obligatorio.
+    const missingId = structuredClone(withoutHostname);
+    delete missingId.device.id;
+    assert.equal(IngestEnvelopeSchema.safeParse(missingId).success, false);
+  });
+
   await t.test('Invalid contract example fails Zod schema with proper errors', () => {
     const result = IngestEnvelopeSchema.safeParse(invalidData);
     assert.equal(result.success, false, 'Expected validation to fail for invalid contract');

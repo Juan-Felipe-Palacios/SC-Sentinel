@@ -2,18 +2,24 @@
 //! Resiliencia del sync (spec §9.2): solo un 2xx borra del spool.
 //! Mock server real por TCP para ejercitar el `IngestClient` completo.
 
-use sc_core::{AgentHealth, CaptureStatus, IngestEnvelope, WindowSnapshot};
+use sc_core::{AgentHealth, Alert, AlertSeverity, CaptureStatus, IngestEnvelope, WindowSnapshot};
 use sc_sync::{
     build_envelope, Applied, DeviceInfo, IngestClient, Spool, SpoolConfig, SyncDecision, Syncer,
     BASE_BACKOFF,
 };
+use std::collections::BTreeMap;
+use std::io::Read;
 use std::time::Duration;
 
+type Capture = tokio::sync::mpsc::UnboundedSender<Vec<u8>>;
+
 /// Levanta un server HTTP de un solo propósito y devuelve la URL de ingest.
-async fn mock_server(
+/// Con `capture`, entrega el cuerpo de la petición (tal como llegó) por canal.
+async fn spawn_server(
     status_line: &'static str,
     headers: &'static str,
     body: &'static str,
+    capture: Option<Capture>,
 ) -> String {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
@@ -22,10 +28,38 @@ async fn mock_server(
             let Ok((mut socket, _)) = listener.accept().await else {
                 break;
             };
+            let capture = capture.clone();
             tokio::spawn(async move {
                 use tokio::io::{AsyncReadExt, AsyncWriteExt};
-                let mut buf = [0u8; 8192];
-                let _ = socket.read(&mut buf).await;
+                let mut received = Vec::new();
+                let mut buf = [0u8; 4096];
+                let header_end = loop {
+                    let n = socket.read(&mut buf).await.unwrap_or(0);
+                    if n == 0 {
+                        return;
+                    }
+                    received.extend_from_slice(&buf[..n]);
+                    if let Some(pos) = received.windows(4).position(|w| w == b"\r\n\r\n") {
+                        break pos + 4;
+                    }
+                };
+                if let Some(tx) = capture {
+                    let text = String::from_utf8_lossy(&received[..header_end]).to_lowercase();
+                    let content_length: usize = text
+                        .lines()
+                        .find_map(|line| line.strip_prefix("content-length:"))
+                        .and_then(|value| value.trim().parse().ok())
+                        .unwrap_or(0);
+                    while received.len() < header_end + content_length {
+                        let n = socket.read(&mut buf).await.unwrap_or(0);
+                        if n == 0 {
+                            break;
+                        }
+                        received.extend_from_slice(&buf[..n]);
+                    }
+                    let end = (header_end + content_length).min(received.len());
+                    let _ = tx.send(received[header_end..end].to_vec());
+                }
                 let response = format!(
                     "HTTP/1.1 {status_line}\r\ncontent-type: application/json\r\n{headers}content-length: {}\r\nconnection: close\r\n\r\n{body}",
                     body.len()
@@ -36,6 +70,14 @@ async fn mock_server(
         }
     });
     format!("http://{addr}/api/ingest")
+}
+
+async fn mock_server(
+    status_line: &'static str,
+    headers: &'static str,
+    body: &'static str,
+) -> String {
+    spawn_server(status_line, headers, body, None).await
 }
 
 fn sample_envelope() -> IngestEnvelope {
@@ -70,7 +112,6 @@ fn sample_envelope() -> IngestEnvelope {
         &DeviceInfo {
             id: "dev-test".to_string(),
             agent_version: "0.1.0".to_string(),
-            hostname: "test".to_string(),
             boot_id: "boot-test".to_string(),
         },
         "win_test_0001".to_string(),
@@ -211,6 +252,55 @@ async fn un_200_confirma_y_borra_del_spool() {
         Duration::from_secs(2),
         "el backoff se resetea"
     );
+}
+
+#[tokio::test]
+async fn el_drenaje_sanea_clase_c_de_batches_previos() {
+    let (tx, mut captured) = tokio::sync::mpsc::unbounded_channel();
+    let url = spawn_server("200 OK", "", "{\"status\":\"processed\"}", Some(tx)).await;
+    let client = IngestClient::new(url, None).expect("client");
+    let dir = tempfile::tempdir().unwrap();
+
+    // Envelope "legacy": serializado antes del cambio, con hostname y clase C
+    // dentro, como el que puede quedar en el spool de un agente ya instalado.
+    let mut legacy = sample_envelope();
+    legacy.device.hostname = Some("pc-legacy".to_string());
+    let mut evidence = BTreeMap::new();
+    evidence.insert("peer".to_string(), "10.0.0.5".to_string());
+    legacy.snapshot.alerts.push(Alert {
+        rule_id: "ip_enrichment".to_string(),
+        severity: AlertSeverity::High,
+        title: "Conexión desde 203.0.113.7".to_string(),
+        description: Some("host plc01.planta.local".to_string()),
+        evidence: Some(evidence),
+    });
+    // El payload del spool se serializa tal cual, con hostname y clase C.
+    let (mut spool, _) = spool_with_batch(&dir, &legacy);
+
+    // Drenaje: se lee la fila del spool y se envía como hace el agente.
+    let batch = spool.next_batch(10).expect("next_batch").remove(0);
+    let parsed: IngestEnvelope = serde_json::from_slice(&batch.payload).expect("payload");
+    assert_eq!(client.post_envelope(&parsed).await, SyncDecision::Processed);
+
+    let compressed = captured.recv().await.expect("cuerpo capturado");
+    let mut plain = String::new();
+    flate2::read::GzDecoder::new(&compressed[..])
+        .read_to_string(&mut plain)
+        .expect("gzip válido");
+
+    for leaked in ["pc-legacy", "203.0.113", "plc01.planta.local", "10.0.0.5"] {
+        assert!(!plain.contains(leaked), "clase C en el body: {leaked}");
+    }
+    let value: serde_json::Value = serde_json::from_str(&plain).expect("json");
+    assert!(
+        !value["device"]
+            .as_object()
+            .expect("device objeto")
+            .contains_key("hostname"),
+        "el body no debe llevar device.hostname"
+    );
+    // La ventana (señal clase B) se conserva intacta.
+    assert_eq!(value["window"]["id"], legacy.window.id);
 }
 
 #[tokio::test]

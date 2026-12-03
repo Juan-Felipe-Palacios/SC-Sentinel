@@ -3466,6 +3466,7 @@ dependencies = [
  "chrono",
  "flate2",
  "hex",
+ "regex",
  "reqwest",
  "rusqlite",
  "sc-core",

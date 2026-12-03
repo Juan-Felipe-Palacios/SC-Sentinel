@@ -282,7 +282,9 @@ export const WindowSnapshotSchema = z.object({
 export const DeviceIdentitySchema = z.object({
   id: z.string().min(1).max(64),
   agent_version: z.string().min(1).max(32),
-  hostname: z.string().min(1).max(255),
+  // Clase C (AGENTS.md §8): el agente ya no lo envía. Opcional solo por
+  // compatibilidad con agentes anteriores; el servidor no lo persiste.
+  hostname: z.string().min(1).max(255).optional(),
   boot_id: z.string().min(1).max(64),
 });
 

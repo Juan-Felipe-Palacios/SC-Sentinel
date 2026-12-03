@@ -611,7 +611,6 @@ pub(crate) async fn run_agent(args: Args) -> i32 {
     let device = DeviceInfo {
         id: device_id,
         agent_version: env!("CARGO_PKG_VERSION").to_string(),
-        hostname: local_hostname(),
         boot_id: current_boot_id(),
     };
     // F1: endpoint local para la GUI (127.0.0.1:8387). No lleva autenticación,
@@ -685,8 +684,7 @@ pub(crate) async fn run_agent(args: Args) -> i32 {
                     host_keys.insert(ep.host_key.as_str());
                 }
                 snapshot.health.ot_assets_count = Some(host_keys.len() as u64);
-                let mut names: Vec<String> =
-                    ot.protocols.iter().map(|p| p.name.clone()).collect();
+                let mut names: Vec<String> = ot.protocols.iter().map(|p| p.name.clone()).collect();
                 names.sort();
                 names.dedup();
                 if names.len() > 8 {
@@ -1231,38 +1229,6 @@ fn spawn_console_shutdown_listener() {
     });
 }
 
-/// Segunda señal: salida inmediata con código != 0, nunca silenciosa.
-/// Nombre del equipo para el contrato de ingest (1..255 caracteres).
-fn local_hostname() -> String {
-    let candidate = {
-        #[cfg(windows)]
-        {
-            std::env::var("COMPUTERNAME").ok()
-        }
-        #[cfg(unix)]
-        {
-            unix_hostname()
-        }
-        #[cfg(not(any(windows, unix)))]
-        {
-            None
-        }
-    };
-    candidate
-        .map(|name| name.trim().to_string())
-        .filter(|name| !name.is_empty())
-        .unwrap_or_else(|| "unknown".to_string())
-}
-
-#[cfg(unix)]
-fn unix_hostname() -> Option<String> {
-    std::fs::read_to_string("/etc/hostname")
-        .ok()
-        .map(|name| name.trim().to_string())
-        .filter(|name| !name.is_empty())
-        .or_else(|| std::env::var("HOSTNAME").ok())
-}
-
 /// Identificador de arranque (1..64 caracteres en el contrato).
 /// Linux lo lee del kernel; el resto usa un UUID por proceso, que es estable
 /// durante toda la vida del agente aunque no identifique al SO.
@@ -1314,13 +1280,6 @@ mod tests {
     use sc_capture::Direction;
     use sc_core::{FlowKey, Protocol};
     use tokio::net::UdpSocket;
-
-    #[test]
-    fn hostname_resuelto_cabe_en_el_contrato() {
-        let hostname = local_hostname();
-        assert!(!hostname.is_empty());
-        assert!(hostname.chars().count() <= 255);
-    }
 
     #[test]
     fn ventana_vacia_sin_alertas_se_omite() {

@@ -39,8 +39,11 @@ Detalle en `plan-implementacion.md` §6.
 ejecutar E3 completo, incluida la aplicación de `0017` a producción (N3). E3 se
 cerró sin el bloque `ot` del contrato porque el upsert define su propia entrada
 (`OtAssetInput`) y no consume el schema. E2 quedó `hecho` el 2026-11-26 con su
-contrato y sus 4 fixtures, así que E4, E5, E7 y E8 vuelven a `pendiente`; E6,
-E8.1, E8.2, E9 y E10 siguen bloqueadas por sus propias dependencias.
+contrato y sus 4 fixtures, así que E4, E5, E7 y E8 vuelven a `pendiente`;
+**E8.1, E8.2, E9 y E10 quedaron `hecho` entre el 2026-11-26 y el 2026-11-28**
+(cards de red IT/OT, demo sintética TEST-NET y artefacto sensor Linux). Lo que
+sigue abierto son los gates, no etapas: B-028, regeneración del ZIP 0.1.10,
+verificación contra Neon real y `cargo fuzz` (decisión del propietario).
 
 ## Checkpoint E2.0/E2
 

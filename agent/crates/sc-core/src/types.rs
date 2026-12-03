@@ -261,11 +261,15 @@ pub struct WindowSnapshot {
 }
 
 /// Identidad del dispositivo en el envelope de ingest (`examples/ingest-request.valid.json`).
+/// `hostname` es opcional y el agente actual no lo envía: es clase C
+/// (AGENTS.md §8). Se conserva solo por compatibilidad con agentes anteriores;
+/// el servidor lo acepta y no lo persiste.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DeviceIdentity {
     pub id: String,
     pub agent_version: String,
-    pub hostname: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hostname: Option<String>,
     pub boot_id: String,
 }
 
@@ -299,7 +303,7 @@ mod tests {
         DeviceIdentity {
             id: "dev_01HXYZ0001".into(),
             agent_version: "0.1.0".into(),
-            hostname: "pc-office".into(),
+            hostname: Some("pc-office".into()),
             boot_id: "uuid-boot-123".into(),
         }
     }

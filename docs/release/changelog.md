@@ -16,6 +16,14 @@ Formato: Keep a Changelog 1.1 (semantic entries) publicado también en cada GitH
   `linux-x64-sensor` en el empaquetador. El sensor Linux **sí** forma parte de
   la release 0.1.11 (`sc-sentinel-agent-v0.1.11-linux-x64-sensor.tar.gz`).
 
+### Security
+- (Agent) El envelope de sync ya no incluye `device.hostname` (clase C) y el
+  agente sanea IPv4, IPv6/MAC y nombres de host en `alerts`,
+  `health.last_error`, `ip_display` y la evidencia del bloque `ot` antes de
+  serializar y de nuevo en cada envío, así que los batches que ya estaban en el
+  spool antes del cambio tampoco transmiten clase C. El saneamiento del
+  endpoint de ingest queda como defensa adicional, no como la única barrera.
+
 ## [0.1.12] — 2026-11-29
 
 Consolidación de la auditoría completa del repositorio. Los nueve commits de

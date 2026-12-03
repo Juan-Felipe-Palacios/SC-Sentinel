@@ -9,9 +9,9 @@
 - Métricas de salud del agente (paquetes vistos/descartados, uso de CPU/memoria, estado del spool).
 
 **Identificadores:**
-- IP del destino y clave de host hasheada (`host_key`, HMAC truncada). Por defecto el panel muestra IP y nombre de host (resuelto por DNS inverso en el servidor) para que el operador identifique el destino.
-- Con `anonymize_hosts=true` la IP real **no sale del equipo**; el campo `ip_display` se envía `null` y el panel muestra solo la clave hasheada (contrato `ingest-api.v1.md` §1.2).
-- Identificadores técnicos del dispositivo (`device_id`, hostname del nodo, versión del agente) para administrar el enrollment.
+- Clave de host hasheada (`host_key`, HMAC truncada) como único identificador de host en la nube. **A partir de la versión nueva del agente** (posterior a la 0.1.12), la IP textual, el nombre de host y la MAC no salen del nodo: el agente anula `ip_display` antes de serializar. La 0.1.12 y anteriores todavía envían `ip_display` cuando `anonymize_hosts=false` y `device.hostname` en cada sync; el ingest los anula y no los persiste. El panel no muestra esa IP ni resuelve DNS inverso sobre el valor.
+- En la versión nueva, `anonymize_hosts` ya no cambia lo que llega a la nube: con `true` el agente ni siquiera construye `ip_display`; con `false` lo usa solo del lado local. En la 0.1.12 y anteriores, `false` hacía viajar la IP (contrato `ingest-api.v1.md` §1.2).
+- Identificadores técnicos del dispositivo (`device_id`, versión del agente) para administrar el enrollment.
 
 **Del sitio público:** la landing no recaba datos personales: no hay formularios ni campos de recolección. El contacto se realiza por el perfil de LinkedIn del responsable (ver `/contacto`), plataforma de un tercero; el contenido de esa conversación no se copia a nuestros sistemas.
 
@@ -19,7 +19,7 @@
 
 - Paquetes crudos ni contenido de tráfico (nunca se envían ni guardan).
 - Flujos individuales: solo agregación por ventana.
-- IPs reales de la LAN cuando está activa la anonimización.
+- IPs reales, nombres de host ni MAC **persistidos en la nube**: la versión nueva del agente no los envía; la 0.1.12 y anteriores los envían, pero el ingest los anula y no los guarda.
 - Credenciales: el token del agente se guarda hasheado (SHA-256); el plaintext se muestra una única vez al crear.
 
 ## 3. Retención
@@ -48,7 +48,7 @@ Purga automática diaria (03:00 UTC). Si el spool local del agente supera su cot
 - Autenticación: token de agente (rotación manual) + cookie de administración firmada.
 - Transporte: HTTPS only; payload comprimido (gzip) con límite 128 KB.
 - Logs sin datos sensibles: nunca se registran tokens completos, header Authorization ni payloads crudos.
-- Anonimización integrada `anonymize_hosts` (HMAC truncada) — ver también `/security`.
+- Identificadores de host hasheados (HMAC truncada) y, en la versión nueva del agente, saneamiento de clase C en el nodo antes de enviar — ver también `/security`.
 
 ## 6. Derechos / contacto
 

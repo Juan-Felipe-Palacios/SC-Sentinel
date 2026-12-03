@@ -35,10 +35,11 @@ Ejemplo completo válido: `examples/ingest-request.valid.json`. Contraejemplo: `
 
 ### 1.2 Reglas de privacidad (normativas)
 
-- El agente envía `ip_display` con la IP textual del host cuando `anonymize_hosts = false`, o `null` cuando `anonymize_hosts = true`. Desde v0.1.11, el endpoint de ingest **anula `ip_display` en la nube** si el valor parece una IP, un nombre de host o una MAC (clase C, §8 de `AGENTS.md`); el dashboard ya no resuelve DNS inverso sobre ese valor. El comportamiento local del agente no cambia.
-- Si `anonymize_hosts = true` (config del agente), `ip_display` se envía **`null`** — la IP real nunca sale del nodo; `host_key` (HMAC truncado) es el único identificador persistente.
+- `ip_display` **no sale del nodo** a partir de la versión nueva del agente (posterior a la 0.1.12): el agente lo anula antes de serializar el envelope si el valor parece una IP, un nombre de host o una MAC (clase C, §8 de `AGENTS.md`). La 0.1.12 y anteriores **todavía lo envían** cuando `anonymize_hosts = false`; el endpoint de ingest lo anula en la nube como defensa adicional y no lo persiste. El dashboard no muestra esa IP ni resuelve DNS inverso sobre el valor.
+- En la versión nueva del agente, `anonymize_hosts` ya no cambia lo que llega a la nube: con `true` (recomendado) ni siquiera construye `ip_display`; con `false` lo construye para uso local y el saneamiento del límite del nodo lo envía `null`. En la 0.1.12 y anteriores, `false` hacía viajar la IP. `host_key` (HMAC truncado) es el único identificador persistente de host.
 - Las IPs privadas/reservadas (RFC1918, loopback, link-local, CGNAT, ULA IPv6) no están en GeoLite2 y se emiten con `country: "LAN"` para no confundirlas con destinos sin geolocalizar.
 - El snapshot contiene SOLO señales agregadas. Jamás raw packets ni flujos individuales.
+- `device.hostname` es **opcional**: la versión nueva del agente (posterior a la 0.1.12) ya no lo envía —es clase C (`AGENTS.md` §8)— y el servidor lo acepta solo por compatibilidad. La 0.1.12 y anteriores **todavía lo envían** en cada sync; el servidor no lo persiste. Además, el agente nuevo sanea antes de serializar y de nuevo en cada envío (lo que cubre los batches previos que ya estaban en el spool) `alerts[].title/description/evidence`, `health.last_error`, `ip_display` y la evidencia del bloque `ot`; el saneamiento del ingest queda como defensa adicional.
 
 ### 1.3 Límites
 
