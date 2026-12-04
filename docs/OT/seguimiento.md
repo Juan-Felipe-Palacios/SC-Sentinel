@@ -80,6 +80,77 @@ dentro de E2. El checkpoint no autoriza E3–E10 en bloque: cada etapa necesita 
 Si una etapa bloqueada se desbloquea, vuelve a `pendiente` con nota de quién
 levantó el bloqueo y cuándo.
 
+## Auditoría 2026-12-03 — reconciliación A.1–A.3 (N1 autorizado)
+
+Autorización: "dale" del propietario el 2026-12-03 para A.1–A.3 (N1).
+Alcance: solo lectura + edición documental. Los 11 archivos sin versionar se
+**preservaron** (no se commitearon ni se revirtieron), por decisión del propietario.
+
+### A.1 — Clasificación de los 11 archivos sin versionar
+
+Estado del árbol comprobado con `git status --short` (sin elevación):
+`HEAD=bee2bf9`, `MODIFIED=11`, 0 archivos untracked.
+
+| Archivo | Naturaleza del cambio | Coherente con el resto |
+|---|---|---|
+| `docs/contracts/window-snapshot.v1.schema.json` | restricción `host_key` a hex 8–64 (`^[0-9a-f]{8,64}$`) | sí |
+| `web/lib/schemas/ingest.ts` | `OT_HOST_KEY_RE` y `.regex(...)` en `OtEventSchema`/`OtEndpointSchema` | sí (mismo cambio) |
+| `web/app/api/ingest/route.ts` | `sanitizeClassCValue` sobre `ot_protocols` al persistir | sí (defensa en ingest) |
+| `web/lib/query/health.ts` | saneamiento de `ot_protocols` al leer `agent_health` | sí |
+| `web/lib/query/ot-assets.ts` | saneamiento de todos los campos de `ot_assets` al leer | sí |
+| `web/lib/query/ot-summary.ts` | saneamiento de roles/protocolos/host_key en el resumen | sí |
+| `web/lib/query/ot-topology.ts` | saneamiento de nodos y extremos client/server en aristas | sí |
+| `web/lib/query/__tests__/ot-summary.test.ts` | +40 líneas (casos de saneamiento) | sí |
+| `web/lib/query/__tests__/ot-topology.test.ts` | +16 líneas (casos de saneamiento) | sí |
+| `web/lib/query/__tests__/query.test.ts` | +138 líneas (incl. `sanea ot_protocols`, `sanea campos clase C`, `sanea nodos/extremos`) | sí |
+| `web/lib/schemas/ingest-class-c.test.ts` | +190 líneas (pruebas de clase C OT) | sí |
+
+**Veredicto A.1:** cambio **coherente** y en curso — extensión de la sanitización
+de clase C (AGENTS.md §8) a las superficies OT de lectura (web), en defensa en
+profundidad sobre el saneamiento del nodo. No es un cambio de contrato de salida
+ni de topología. Se **preserva** sin commitear ni revertir, a la espera de
+decisión del propietario (N2 para commitear).
+
+### A.2 — Tabla de trazabilidad (afirmaciones cuestionadas)
+
+| Fila del tablero | Afirmación cuestionada | Comando de evidencia citado | Archivo que la sostiene | Reproducible hoy en el árbol actual |
+|---|---|---|---|---|
+| E8.1 | `route.topology.test.ts`: 4/4; `ot-topology.test.ts`: 4/4 (`deriveOtEdges`) | `vitest run` (citado en la fila) | `web/app/api/query/__tests__/route.topology.test.ts`, `web/lib/query/__tests__/ot-topology.test.ts` | **sí**, reproducido 2026-12-03: 4 archivos / 65 tests / 0 fallos (agregado; incluye los casos de saneamiento añadidos en el árbol sin versionar) |
+| E8.2 | `it-exposure.test.ts`: 9 passed; `OtNetworkMap.test.ts` | `vitest run` (citado en la fila) | `web/lib/__tests__/it-exposure.test.ts`, `web/components/dashboard/__tests__/OtNetworkMap.test.ts` | **no verificado en esta auditoría** (archivos no tocados por los 11 cambios; no se re-ejecutaron) |
+| E8 | `typecheck`/`lint`/`build` verdes | `tsc --noEmit`, `pnpm lint`, `pnpm build` | repo completo | **parcial**: `pnpm typecheck` exit 0 (ejecutado 2026-12-03); `lint`/`build` no re-ejecutados en esta auditoría |
+| (global) | gates Rust `cargo test --workspace` | citado en varias filas | `agent/` | **no verificado en esta auditoría** (no se re-ejecutó) |
+
+Nota: la evidencia histórica de `seguimiento.md` (comandos y conteos) **no equivale**
+a una nueva ejecución. Las filas anteriores no se cambian de estado; se registra
+aquí qué se pudo reproducir y qué no.
+
+### A.3 — Bitácora de reconciliación
+
+**2026-12-03 · Auditoría · Buffy (N1 autorizado)**
+
+- **Qué se hizo:** clasificación de los 11 archivos sin versionar (A.1) y tabla de
+  trazabilidad de las afirmaciones cuestionadas (A.2). Reproducción parcial de los
+gates del árbol actual: `vitest run` sobre `ot-summary`, `ot-topology`, `query` e
+`ingest-class-c` → **4 archivos, 65 tests, 0 fallos** (exit 0); `pnpm typecheck`
+→ exit 0. No se modificó ningún archivo de los 11.
+- **Comando ejecutado:** `git status --short`; `git diff --stat` y `git diff` sobre
+  los 11 archivos; `cd web && node node_modules/vitest/vitest.mjs run
+  lib/query/__tests__/ot-summary.test.ts lib/query/__tests__/ot-topology.test.ts
+  lib/query/__tests__/query.test.ts lib/schemas/ingest-class-c.test.ts`;
+  `cd web && pnpm typecheck`.
+- **Salida:** `HEAD=bee2bf9 MODIFIED=11`; vitest `Test Files 4 passed (4)`,
+  `Tests 65 passed (65)`; typecheck exit 0. Lint y build no re-ejecutados en esta
+  auditoría; gates Rust no re-ejecutados.
+- **Qué quedó pendiente:** decisión del propietario sobre los 11 archivos (commitear
+  como cambio coherente o conservarlos); reproducir lint/build y gates Rust si se
+  quiere elevar las filas a "verificado"; piloto real, CU-horas y cron externo
+  siguen sin medir (líneas independientes, no bloquean C).
+- **Corrige el informe anterior:** no se afirma "sin puntos abiertos"; las filas
+  E8.1/E8.2/E8 se mantienen en `hecho` con la evidencia histórica, anotando en
+  esta auditoría qué se pudo reproducir hoy y qué no.
+
+---
+
 ## Bitácora
 
 ### 2026-11-25 · Plan · E2.0 · conteo de fixtures
