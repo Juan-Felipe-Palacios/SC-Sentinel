@@ -7,6 +7,7 @@
 import { sql } from 'drizzle-orm';
 import { getRangeBounds, type RangeBounds } from './range';
 import { defaultQueryDb, isoOrNull, queryRows, type QueryDb } from './db-rows';
+import { sanitizeClassCValue } from '@/lib/schemas/ingest';
 import type { QueryRange } from '@/lib/schemas/query';
 
 export const OT_TOPOLOGY_NODE_CAP = 40;
@@ -79,10 +80,10 @@ export function parseJsonObject(value: unknown): Record<string, unknown> | null 
 
 function mapNode(row: OtAssetRow): OtTopologyNode {
   return {
-    host_key: row.host_key,
-    label: row.label ?? null,
-    role: row.role,
-    protocols: toArray(row.protocols),
+    host_key: sanitizeClassCValue(row.host_key),
+    label: row.label === null ? null : sanitizeClassCValue(row.label),
+    role: sanitizeClassCValue(row.role),
+    protocols: toArray(row.protocols).map((value) => sanitizeClassCValue(value)),
     last_seen: isoOrNull(row.last_seen) ?? String(row.last_seen),
   };
 }
@@ -98,8 +99,8 @@ export function deriveOtEdges(
 ): OtTopologyEdge[] {
   const map = new Map<string, OtTopologyEdge>();
   for (const e of evidences) {
-    const client = typeof e.client === 'string' ? e.client : null;
-    const server = typeof e.server === 'string' ? e.server : null;
+    const client = typeof e.client === 'string' ? sanitizeClassCValue(e.client) : null;
+    const server = typeof e.server === 'string' ? sanitizeClassCValue(e.server) : null;
     if (!client || !server || client === server) continue;
     if (!nodeKeys.has(client) || !nodeKeys.has(server)) continue;
     const key = `${client}|${server}`;

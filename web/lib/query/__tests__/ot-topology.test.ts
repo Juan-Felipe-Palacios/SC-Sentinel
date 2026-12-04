@@ -35,4 +35,20 @@ describe('deriveOtEdges (E8.1)', () => {
     ]);
     expect(edges).toHaveLength(2);
   });
+
+  it('sanea extremos client/server clase C en aristas', () => {
+    const nodes = new Set(['client [dato omitido]', 'server [dato omitido]']);
+    const edges = deriveOtEdges(nodes, [
+      { rule_id: 'ot_new_master', client: 'client 203.0.113.7', server: 'server 10.0.0.1' },
+    ]);
+    expect(edges).toHaveLength(1);
+    expect(edges[0]).toMatchObject({
+      client: 'client [dato omitido]',
+      server: 'server [dato omitido]',
+      rule_id: 'ot_new_master',
+      count: 1,
+    });
+    expect(JSON.stringify(edges)).not.toContain('203.0.113.7');
+    expect(JSON.stringify(edges)).not.toContain('10.0.0.1');
+  });
 });

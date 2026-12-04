@@ -205,9 +205,12 @@ export const AgentHealthSchema = z.object({
 
 export const OtRoleSchema = z.enum(['client', 'server', 'both', 'unknown']);
 
+/** Host OT hasheado: HMAC hex (8-64 caracteres) en el nodo, nunca IP ni MAC. */
+export const OT_HOST_KEY_RE = /^[0-9a-f]{8,64}$/;
+
 export const OtEventSchema = z.object({
   rule: z.string().regex(/^[a-z0-9_]+$/).max(64),
-  host_key: z.string().min(8).max(64),
+  host_key: z.string().min(8).max(64).regex(OT_HOST_KEY_RE),
   protocol: z.enum(['modbus', 's7comm', 's7comm_plus', 'dnp3', 'iec104']),
   confidence: z.number().min(0).max(1),
   evidence: z
@@ -219,8 +222,8 @@ export const OtEventSchema = z.object({
       },
       { message: 'evidence must contain between 1 and 32 key-value pairs' }
     ),
-  client: z.string().min(8).max(64),
-  server: z.string().min(8).max(64),
+  client: z.string().min(8).max(64).regex(OT_HOST_KEY_RE),
+  server: z.string().min(8).max(64).regex(OT_HOST_KEY_RE),
 });
 
 export const OtProtocolSchema = z.object({
@@ -231,7 +234,7 @@ export const OtProtocolSchema = z.object({
 });
 
 export const OtEndpointSchema = z.object({
-  host_key: z.string().min(8).max(64),
+  host_key: z.string().min(8).max(64).regex(OT_HOST_KEY_RE),
   protocol: z.enum(['modbus', 's7comm', 's7comm_plus', 'dnp3', 'iec104']),
   role: OtRoleSchema,
   port: z.number().int().min(1).max(65535),

@@ -7,6 +7,8 @@ import { queryOverview } from '../overview';
 import { queryHosts, HOSTS_LIMIT } from '../hosts';
 import { queryAlerts, ALERTS_LIMIT } from '../alerts';
 import { queryHealth } from '../health';
+import { listOtAssets } from '../ot-assets';
+import { queryOtTopology } from '../ot-topology';
 import { GET } from '@/app/api/query/route';
 
 const fixedNow = new Date('2026-11-04T12:00:00.000Z');
@@ -421,6 +423,39 @@ describe('queryHealth', () => {
 
     expect(result.ingest_cadence_ms).toBeNull();
   });
+
+  it('sanea ot_protocols con clase C al leer agent_health (regresión F1)', async () => {
+    const db = fakeDb([
+      [
+        {
+          device_id: 'dev_123',
+          capture_status: 'ok',
+          packets_seen: '1',
+          packets_dropped: '0',
+          parse_errors: '0',
+          queue_depth: null,
+          spool_bytes: null,
+          collector_packets_received: null,
+          collector_packets_dropped: null,
+          collector_parse_errors: null,
+          collector_templates_cached: null,
+          collector_flows_normalized: null,
+          ot_assets_count: '1',
+          ot_protocols: ['203.0.113.7', 'plc01.planta.local'],
+          ot_events_count: '1',
+          last_error: null,
+          recorded_at: '2026-11-04T11:59:00.000Z',
+        },
+      ],
+      [{ enrolled_at: '2026-10-01T09:00:00.000Z', last_seen_at: null }],
+      [{ windows: '0', bytes: '0', last_at: null }],
+      [{ recorded_at: '2026-11-04T11:59:00.000Z' }],
+    ]);
+
+    const result = await queryHealth('dev_123', db);
+
+    expect(result.ot_protocols).toEqual(['[dato omitido]', '[dato omitido]']);
+  });
 });
 
 describe('GET /api/query', () => {
@@ -456,5 +491,108 @@ describe('GET /api/query', () => {
     const request = new NextRequest('http://localhost/api/query?range=1h');
     const response = await GET(request);
     expect(response.status).toBe(400);
+  });
+});
+
+describe('listOtAssets', () => {
+  it('sanea campos clase C al leer ot_assets', async () => {
+    const db = fakeDb([
+      [
+        {
+          id: 'ota_1',
+          device_id: 'dev_1',
+          host_key: '203.0.113.7',
+          first_seen: '2026-11-20T10:00:00.000Z',
+          last_seen: '2026-11-20T10:00:00.000Z',
+          seen_windows: '1',
+          role: 'plc01.planta.local',
+          protocols: ['Modbus 203.0.113.7', { nested: 'fe80::1' }],
+          vendor: 'siemens',
+          vendor_source: 'oui',
+          model_hint: 'S7-1200 192.0.2.10',
+          zone: 'zona plc01.planta.local',
+          label: 'Equipo 203.0.113.7',
+          baseline_state: 'disabled',
+          peers: ['peer 2001:db8::1'],
+          risk_flags: ['flag 198.51.100.9'],
+        },
+      ],
+    ]);
+
+    const result = await listOtAssets('dev_1', { limit: 10 }, db);
+
+    expect(result[0]).toMatchObject({
+      host_key: '[dato omitido]',
+      role: '[dato omitido]',
+      protocols: ['Modbus [dato omitido]', { nested: '[dato omitido]' }],
+      model_hint: 'S7-1200 [dato omitido]',
+      zone: 'zona [dato omitido]',
+      label: 'Equipo [dato omitido]',
+      peers: ['peer [dato omitido]'],
+      risk_flags: ['flag [dato omitido]'],
+    });
+  });
+});
+
+describe('queryOtTopology', () => {
+  it('sanea nodos clase C al leer ot_assets', async () => {
+    const db = fakeDb([
+      [
+        {
+          host_key: 'a'.repeat(32),
+          role: 'server',
+          protocols: ['modbus plc01.planta.local'],
+          label: 'PLC 203.0.113.7',
+          last_seen: '2026-11-20T10:00:00.000Z',
+        },
+      ],
+      [],
+    ]);
+
+    const result = await queryOtTopology('24h', 'dev_1', db, fixedNow);
+
+    expect(result.nodes[0]).toMatchObject({
+      host_key: 'a'.repeat(32),
+      role: 'server',
+      protocols: ['modbus [dato omitido]'],
+      label: 'PLC [dato omitido]',
+    });
+  });
+
+  it('sanea extremos client/server clase C en aristas', async () => {
+    const db = fakeDb([
+      [
+        {
+          host_key: 'client 203.0.113.7',
+          role: 'client',
+          protocols: ['modbus'],
+          label: null,
+          last_seen: '2026-11-20T10:00:00.000Z',
+        },
+        {
+          host_key: 'server 10.0.0.1',
+          role: 'server',
+          protocols: ['modbus'],
+          label: null,
+          last_seen: '2026-11-20T10:00:00.000Z',
+        },
+      ],
+      [
+        {
+          rule_id: 'ot_new_master',
+          evidence: { client: 'client 203.0.113.7', server: 'server 10.0.0.1' },
+        },
+      ],
+    ]);
+
+    const result = await queryOtTopology('24h', 'dev_1', db, fixedNow);
+
+    expect(result.edges).toHaveLength(1);
+    expect(result.edges[0]).toMatchObject({
+      client: 'client [dato omitido]',
+      server: 'server [dato omitido]',
+    });
+    expect(JSON.stringify(result)).not.toContain('203.0.113.7');
+    expect(JSON.stringify(result)).not.toContain('10.0.0.1');
   });
 });

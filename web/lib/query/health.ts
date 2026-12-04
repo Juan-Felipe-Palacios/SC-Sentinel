@@ -3,6 +3,7 @@
 import { sql } from 'drizzle-orm';
 import { medianCadenceMs } from '@/lib/health/ingest-freshness';
 import { bigintToNumber, defaultQueryDb, isoOrNull, queryRows, type QueryDb } from './db-rows';
+import { sanitizeClassCValue } from '@/lib/schemas/ingest';
 
 /**
  * Filas que se leen para la mediana de la cadencia: 100 huecos. Con el sync por
@@ -202,7 +203,11 @@ export async function queryHealth(
     collector_templates_cached: bigintOrNull(row.collector_templates_cached),
     collector_flows_normalized: bigintOrNull(row.collector_flows_normalized),
     ot_assets_count: bigintOrNull(row.ot_assets_count),
-    ot_protocols: Array.isArray(row.ot_protocols) ? (row.ot_protocols as string[]) : null,
+    ot_protocols: Array.isArray(row.ot_protocols)
+      ? (row.ot_protocols as unknown[]).map((value) =>
+          typeof value === 'string' ? sanitizeClassCValue(value) : sanitizeClassCValue(String(value ?? ''))
+        )
+      : null,
     ot_events_count: bigintOrNull(row.ot_events_count),
     last_error: row.last_error,
     recorded_at: isoOrNull(row.recorded_at),

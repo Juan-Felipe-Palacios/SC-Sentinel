@@ -7,6 +7,7 @@ import { defaultQueryDb, bigintToNumber, queryRows, type QueryDb } from './db-ro
 import type { QueryRange } from '@/lib/schemas/query';
 import type { OtSummaryResponse, OtSummaryProtocol } from '@/lib/api-types';
 import { deriveOtEdges, parseJsonObject, OT_TOPOLOGY_NODE_CAP, OT_TOPOLOGY_EDGE_CAP, OT_TOPOLOGY_ACTIVE_DAYS } from './ot-topology';
+import { sanitizeClassCValue } from '@/lib/schemas/ingest';
 
 interface RoleRow { role: string; cnt: number | string | null; }
 interface ProtocolRow { proto: string; cnt: number | string | null; }
@@ -98,12 +99,12 @@ export async function queryOtSummary(
   const byRole: Record<string, number> = {};
   for (const r of roleRows) {
     const c = bigintToNumber(r.cnt);
-    byRole[r.role] = c;
+    byRole[sanitizeClassCValue(r.role)] = c;
     totalAssets += c;
   }
 
   const protocols: OtSummaryProtocol[] = protocolRows.map((r) => ({
-    name: r.proto,
+    name: sanitizeClassCValue(r.proto),
     count: bigintToNumber(r.cnt),
   }));
 
@@ -117,7 +118,7 @@ export async function queryOtSummary(
 
   const truncatedNodes = activeRows.length > OT_TOPOLOGY_NODE_CAP;
   const nodes = activeRows.slice(0, OT_TOPOLOGY_NODE_CAP);
-  const nodeKeys = new Set(nodes.map((n) => n.host_key));
+  const nodeKeys = new Set(nodes.map((n) => sanitizeClassCValue(n.host_key)));
   const evidences = alertRows.map((r) => {
     const ev = parseJsonObject(r.evidence);
     return { rule_id: r.rule_id, client: ev?.client, server: ev?.server };

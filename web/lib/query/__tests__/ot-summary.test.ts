@@ -63,4 +63,44 @@ describe('queryOtSummary', () => {
     expect(result.topology.nodes).toBe(40);
     expect(result.topology.truncated.nodes).toBe(true);
   });
+
+  it('sanea protocolos, roles y host keys clase C', async () => {
+    const db = fakeDb([
+      [{ role: 'server 203.0.113.7', cnt: '2' }],
+      [{ proto: 'modbus plc01.planta.local', cnt: '3' }],
+      [],
+      [{ host_key: 'a'.repeat(32) }, { host_key: 'b'.repeat(32) }],
+      [
+        { rule_id: 'ot_new_master', evidence: { client: 'a'.repeat(32), server: 'b'.repeat(32) } },
+      ],
+    ]);
+
+    const result = await queryOtSummary('24h', 'dev-1', db, fixedNow);
+
+    expect(result.assets.by_role).toEqual({ 'server [dato omitido]': 2 });
+    expect(result.protocols[0].name).toBe('modbus [dato omitido]');
+    expect(result.edges).toHaveLength(1);
+  });
+
+  it('sanea extremos client/server clase C en aristas', async () => {
+    const db = fakeDb([
+      [],
+      [],
+      [],
+      [{ host_key: 'client 203.0.113.7' }, { host_key: 'server 10.0.0.1' }],
+      [
+        { rule_id: 'ot_new_master', evidence: { client: 'client 203.0.113.7', server: 'server 10.0.0.1' } },
+      ],
+    ]);
+
+    const result = await queryOtSummary('24h', 'dev-1', db, fixedNow);
+
+    expect(result.edges).toHaveLength(1);
+    expect(result.edges[0]).toMatchObject({
+      client: 'client [dato omitido]',
+      server: 'server [dato omitido]',
+    });
+    expect(JSON.stringify(result)).not.toContain('203.0.113.7');
+    expect(JSON.stringify(result)).not.toContain('10.0.0.1');
+  });
 });

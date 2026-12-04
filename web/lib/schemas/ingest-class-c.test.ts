@@ -4,6 +4,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   AlertSchema,
+  OtEndpointSchema,
+  OtEventSchema,
   sanitizeClassCValue,
   sanitizeEvidenceMap,
   sanitizeSnapshotForPersistence,
@@ -30,11 +32,105 @@ describe('sanitizeClassCValue', () => {
   });
 });
 
+describe('OtEventSchema host_key validation', () => {
+  const event = {
+    rule: 'ot_new_master',
+    host_key: 'a'.repeat(32),
+    protocol: 'modbus',
+    confidence: 0.9,
+    evidence: { client: 'b'.repeat(32) },
+    client: 'b'.repeat(32),
+    server: 'c'.repeat(32),
+  };
+
+  it('acepta claves hexadecimales', () => {
+    expect(OtEventSchema.safeParse(event).success).toBe(true);
+  });
+
+  it('rechaza host_key no hexadecimal', () => {
+    expect(
+      OtEventSchema.safeParse({ ...event, host_key: 'plc01.planta.local' }).success
+    ).toBe(false);
+  });
+
+  it('rechaza client no hexadecimal', () => {
+    expect(
+      OtEventSchema.safeParse({ ...event, client: 'plc01.planta.local' }).success
+    ).toBe(false);
+  });
+});
+
+describe('OtEndpointSchema host_key validation', () => {
+  const endpoint = {
+    host_key: 'a'.repeat(32),
+    protocol: 'modbus',
+    role: 'server',
+    port: 502,
+  };
+
+  it('acepta claves hexadecimales', () => {
+    expect(OtEndpointSchema.safeParse(endpoint).success).toBe(true);
+  });
+
+  it('rechaza host_key no hexadecimal', () => {
+    expect(
+      OtEndpointSchema.safeParse({ ...endpoint, host_key: 'plc01.planta.local' }).success
+    ).toBe(false);
+  });
+});
+
 describe('sanitizeEvidenceMap', () => {
   it('sanea claves y valores', () => {
     expect(sanitizeEvidenceMap({ 'src_ip-203.0.113.7': '2001:db8::1' })).toEqual({
       'src_ip-[dato omitido]': '[dato omitido]',
     });
+  });
+});
+
+describe('OtEventSchema host_key validation', () => {
+  const event = {
+    rule: 'ot_new_master',
+    host_key: 'a'.repeat(32),
+    protocol: 'modbus',
+    confidence: 0.9,
+    evidence: { client: 'b'.repeat(32) },
+    client: 'b'.repeat(32),
+    server: 'c'.repeat(32),
+  };
+
+  it('acepta claves hexadecimales', () => {
+    expect(OtEventSchema.safeParse(event).success).toBe(true);
+  });
+
+  it('rechaza host_key no hexadecimal', () => {
+    expect(
+      OtEventSchema.safeParse({ ...event, host_key: 'plc01.planta.local' }).success
+    ).toBe(false);
+  });
+
+  it('rechaza client no hexadecimal', () => {
+    expect(
+      OtEventSchema.safeParse({ ...event, client: 'plc01.planta.local' }).success
+    ).toBe(false);
+  });
+});
+
+describe('OtEndpointSchema host_key validation', () => {
+  const endpoint = {
+    host_key: 'a'.repeat(32),
+    protocol: 'modbus',
+    role: 'server',
+    port: 502,
+  };
+
+  it('acepta claves hexadecimales', () => {
+    expect(OtEndpointSchema.safeParse(endpoint).success).toBe(true);
+  });
+
+  it('rechaza host_key no hexadecimal', () => {
+    expect(
+      OtEndpointSchema.safeParse({ ...endpoint, host_key: 'plc01.planta.local' }).success
+    ).toBe(false);
   });
 });
 
@@ -53,6 +149,53 @@ describe('sanitizeSnapshotForPersistence', () => {
   });
 });
 
+describe('OtEventSchema host_key validation', () => {
+  const event = {
+    rule: 'ot_new_master',
+    host_key: 'a'.repeat(32),
+    protocol: 'modbus',
+    confidence: 0.9,
+    evidence: { client: 'b'.repeat(32) },
+    client: 'b'.repeat(32),
+    server: 'c'.repeat(32),
+  };
+
+  it('acepta claves hexadecimales', () => {
+    expect(OtEventSchema.safeParse(event).success).toBe(true);
+  });
+
+  it('rechaza host_key no hexadecimal', () => {
+    expect(
+      OtEventSchema.safeParse({ ...event, host_key: 'plc01.planta.local' }).success
+    ).toBe(false);
+  });
+
+  it('rechaza client no hexadecimal', () => {
+    expect(
+      OtEventSchema.safeParse({ ...event, client: 'plc01.planta.local' }).success
+    ).toBe(false);
+  });
+});
+
+describe('OtEndpointSchema host_key validation', () => {
+  const endpoint = {
+    host_key: 'a'.repeat(32),
+    protocol: 'modbus',
+    role: 'server',
+    port: 502,
+  };
+
+  it('acepta claves hexadecimales', () => {
+    expect(OtEndpointSchema.safeParse(endpoint).success).toBe(true);
+  });
+
+  it('rechaza host_key no hexadecimal', () => {
+    expect(
+      OtEndpointSchema.safeParse({ ...endpoint, host_key: 'plc01.planta.local' }).success
+    ).toBe(false);
+  });
+});
+
 describe('AlertSchema', () => {
   it('sanea alertas derivadas de OT que no pasan por el envelope', () => {
     const parsed = AlertSchema.safeParse({
@@ -68,5 +211,52 @@ describe('AlertSchema', () => {
     expect(JSON.stringify(alert)).not.toContain('2001:db8::1');
     expect(JSON.stringify(alert)).not.toContain('198.51.100.9');
     expect(JSON.stringify(alert)).not.toContain('plc01.planta.local');
+  });
+});
+
+describe('OtEventSchema host_key validation', () => {
+  const event = {
+    rule: 'ot_new_master',
+    host_key: 'a'.repeat(32),
+    protocol: 'modbus',
+    confidence: 0.9,
+    evidence: { client: 'b'.repeat(32) },
+    client: 'b'.repeat(32),
+    server: 'c'.repeat(32),
+  };
+
+  it('acepta claves hexadecimales', () => {
+    expect(OtEventSchema.safeParse(event).success).toBe(true);
+  });
+
+  it('rechaza host_key no hexadecimal', () => {
+    expect(
+      OtEventSchema.safeParse({ ...event, host_key: 'plc01.planta.local' }).success
+    ).toBe(false);
+  });
+
+  it('rechaza client no hexadecimal', () => {
+    expect(
+      OtEventSchema.safeParse({ ...event, client: 'plc01.planta.local' }).success
+    ).toBe(false);
+  });
+});
+
+describe('OtEndpointSchema host_key validation', () => {
+  const endpoint = {
+    host_key: 'a'.repeat(32),
+    protocol: 'modbus',
+    role: 'server',
+    port: 502,
+  };
+
+  it('acepta claves hexadecimales', () => {
+    expect(OtEndpointSchema.safeParse(endpoint).success).toBe(true);
+  });
+
+  it('rechaza host_key no hexadecimal', () => {
+    expect(
+      OtEndpointSchema.safeParse({ ...endpoint, host_key: 'plc01.planta.local' }).success
+    ).toBe(false);
   });
 });

@@ -5,6 +5,7 @@
 
 import { sql } from 'drizzle-orm';
 import { bigintToNumber, defaultQueryDb, isoOrNull, queryRows, type QueryDb } from './db-rows';
+import { sanitizeClassCValue, sanitizeSnapshotForPersistence } from '@/lib/schemas/ingest';
 
 export const OT_ASSETS_DEFAULT_LIMIT = 100;
 export const OT_ASSETS_MAX_LIMIT = 200;
@@ -61,24 +62,32 @@ function toArray(value: unknown): unknown[] {
   return [];
 }
 
+function sanitizeStringArray(value: unknown): unknown[] {
+  return toArray(value).map((item) =>
+    typeof item === 'string'
+      ? sanitizeClassCValue(item)
+      : sanitizeSnapshotForPersistence(item)
+  );
+}
+
 function mapRow(row: OtAssetRow): OtAssetRecord {
   return {
     id: row.id,
     device_id: row.device_id,
-    host_key: row.host_key,
+    host_key: sanitizeClassCValue(row.host_key),
     first_seen: isoOrNull(row.first_seen) ?? String(row.first_seen),
     last_seen: isoOrNull(row.last_seen) ?? String(row.last_seen),
     seen_windows: bigintToNumber(row.seen_windows),
-    role: row.role,
-    protocols: toArray(row.protocols),
-    vendor: row.vendor,
-    vendor_source: row.vendor_source,
-    model_hint: row.model_hint ?? null,
-    zone: row.zone ?? null,
-    label: row.label ?? null,
-    baseline_state: row.baseline_state,
-    peers: toArray(row.peers),
-    risk_flags: toArray(row.risk_flags),
+    role: sanitizeClassCValue(row.role),
+    protocols: sanitizeStringArray(row.protocols),
+    vendor: sanitizeClassCValue(row.vendor),
+    vendor_source: sanitizeClassCValue(row.vendor_source),
+    model_hint: row.model_hint === null ? null : sanitizeClassCValue(row.model_hint),
+    zone: row.zone === null ? null : sanitizeClassCValue(row.zone),
+    label: row.label === null ? null : sanitizeClassCValue(row.label),
+    baseline_state: sanitizeClassCValue(row.baseline_state),
+    peers: sanitizeStringArray(row.peers),
+    risk_flags: sanitizeStringArray(row.risk_flags),
   };
 }
 

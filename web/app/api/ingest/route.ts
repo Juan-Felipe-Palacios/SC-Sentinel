@@ -281,7 +281,9 @@ export async function POST(request: NextRequest) {
           collectorTemplatesCached: health.collector_templates_cached ?? null,
           collectorFlowsNormalized: health.collector_flows_normalized ?? null,
           otAssetsCount: health.ot_assets_count ?? null,
-          otProtocols: health.ot_protocols ?? null,
+          otProtocols: health.ot_protocols
+            ? health.ot_protocols.map((protocol) => sanitizeClassCValue(protocol))
+            : null,
           otEventsCount: health.ot_events_count ?? null,
           otBlockDiscarded: otDiscard !== null,
           otBlockBytes: otDiscard?.bytes ?? null,
