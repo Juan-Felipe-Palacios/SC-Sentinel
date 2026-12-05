@@ -291,6 +291,132 @@ mod tests {
         );
         assert_eq!(report.aggregates.macro_precision, Some(1.0));
         assert_eq!(report.aggregates.macro_recall, Some(1.0));
+        assert_eq!(
+            report.aggregates.rules_not_implemented,
+            ["ot_it_zone_crossing", "ot_write_outside_hours"]
+        );
+        assert!(
+            report
+                .scenarios
+                .iter()
+                .all(|run| run.latency_windows.is_none()),
+            "una sola ventana no puede medir latencia"
+        );
         assert!(!report.has_failures());
+    }
+
+    /// ADR-0025: cada positivo y su control comparten semilla, configuración y
+    /// duración de ventana, y difieren en una sola hoja de `input`. Así el
+    /// resultado es atribuible a la dimensión declarada en `rationale`.
+    #[test]
+    fn cada_par_difiere_en_una_sola_dimension() {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures");
+        let raws: Vec<(String, serde_json::Value)> = scenario_paths(&dir)
+            .expect("directorio de fixtures legible")
+            .iter()
+            .map(|path| {
+                let text = std::fs::read_to_string(path)
+                    .unwrap_or_else(|error| panic!("{}: {error}", path.display()));
+                let value = serde_json::from_str(&text)
+                    .unwrap_or_else(|error| panic!("{}: {error}", path.display()));
+                (path.display().to_string(), value)
+            })
+            .collect();
+
+        let mut pairs = 0;
+        for (path, positivo) in &raws {
+            if positivo["label"] != "positivo" {
+                continue;
+            }
+            let rule = &positivo["rule_id"];
+            let controles: Vec<&(String, serde_json::Value)> = raws
+                .iter()
+                .filter(|(_, other)| other["label"] == "negativo" && &other["rule_id"] == rule)
+                .collect();
+            assert_eq!(controles.len(), 1, "{path}: se espera un control de {rule}");
+            let (control_path, control) = controles[0];
+
+            assert_eq!(
+                positivo["seed"], control["seed"],
+                "{control_path}: semilla distinta de su positivo"
+            );
+            assert_eq!(
+                positivo["window"]["duration_ms"], control["window"]["duration_ms"],
+                "{control_path}: duración de ventana distinta de su positivo"
+            );
+            assert_eq!(
+                positivo["config"], control["config"],
+                "{control_path}: configuración distinta de su positivo"
+            );
+
+            let mut differences = Vec::new();
+            diff_leaves(
+                &positivo["input"],
+                &control["input"],
+                "input",
+                &mut differences,
+            );
+            assert_eq!(
+                differences.len(),
+                1,
+                "{control_path}: el control difiere en {differences:?}, se espera una sola dimensión"
+            );
+            pairs += 1;
+        }
+        assert_eq!(pairs, 5, "se esperan los cinco pares IT");
+    }
+
+    /// Un control que dispara su propia regla debe bajar la precisión del par:
+    /// el falso positivo entra en el denominador aunque esté en otra fila.
+    #[test]
+    fn el_falso_positivo_del_control_entra_en_la_precision() {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures");
+        let positivo =
+            Scenario::load(&dir.join("port-scan-positivo.json")).expect("positivo cargado");
+        let mut control =
+            Scenario::load(&dir.join("port-scan-negativo.json")).expect("control cargado");
+
+        let config = positivo.detector_config().expect("configuración válida");
+        let positive_run = evaluate(&positivo, &config);
+        // La entrada del positivo dispara `port_scan`; el control deja de ser
+        // negativo por una sola dimensión y su alerta debe contar como FP.
+        control.input = positivo.input;
+        let control_run = evaluate(&control, &config);
+
+        let report = Report::build(vec![positive_run, control_run], Duration::ZERO);
+        assert_eq!(report.scenarios[0].precision, Some(0.5));
+        assert_eq!(report.aggregates.macro_precision, Some(0.5));
+        assert_eq!(report.aggregates.macro_recall, Some(1.0));
+        assert!(report.has_failures());
+    }
+
+    fn diff_leaves(
+        positive: &serde_json::Value,
+        control: &serde_json::Value,
+        path: &str,
+        differences: &mut Vec<String>,
+    ) {
+        match (positive, control) {
+            (serde_json::Value::Object(left), serde_json::Value::Object(right)) => {
+                let keys: std::collections::BTreeSet<&String> =
+                    left.keys().chain(right.keys()).collect();
+                for key in keys {
+                    let nested = format!("{path}.{key}");
+                    match (left.get(key), right.get(key)) {
+                        (Some(a), Some(b)) => diff_leaves(a, b, &nested, differences),
+                        _ => differences.push(nested),
+                    }
+                }
+            }
+            (serde_json::Value::Array(left), serde_json::Value::Array(right))
+                if left.len() == right.len() =>
+            {
+                for (index, (a, b)) in left.iter().zip(right).enumerate() {
+                    diff_leaves(a, b, &format!("{path}[{index}]"), differences);
+                }
+            }
+            _ if positive != control => differences.push(path.to_string()),
+            _ => {}
+        }
     }
 }

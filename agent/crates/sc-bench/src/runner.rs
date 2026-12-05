@@ -17,6 +17,10 @@ use crate::fixture::{Kind, Label, Scenario};
 const BENCHMARK: &str = "sc-detect-synthetic";
 const DISCLAIMER: &str = "Evidencia sintética; no mide eficacia en tráfico real.";
 
+/// Reglas del contrato OT que `sc-detect` todavía no implementa (F1.5/F2). El
+/// banco las declara para que el informe no las confunda con cobertura completa.
+const RULES_NOT_IMPLEMENTED: [&str; 2] = ["ot_it_zone_crossing", "ot_write_outside_hours"];
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Outcome {
@@ -68,7 +72,8 @@ pub struct Env {
 pub struct Aggregates {
     pub rules_measured: Vec<String>,
     pub rules_without_control: Vec<String>,
-    /// El runner no infiere reglas ausentes: A3 las declara en sus escenarios.
+    /// Reglas ausentes del motor, declaradas por el banco; no se infieren de
+    /// los escenarios.
     pub rules_not_implemented: Vec<String>,
     pub macro_precision: Option<f64>,
     pub macro_recall: Option<f64>,
@@ -160,10 +165,14 @@ pub fn evaluate(scenario: &Scenario, config: &DetectorConfig) -> ScenarioRun {
         fp,
         fn_count,
         tn,
-        precision: ratio(tp, tp + fp),
-        recall: ratio(tp, tp + fn_count),
+        // Las métricas del par las completa `Report::build` con los conteos del
+        // positivo y de su control; una fila suelta no mide precisión.
+        precision: None,
+        recall: None,
         false_positives_per_day,
-        latency_windows: (tp > 0).then_some(0),
+        // Una sola ventana no tiene índice de inyección: la latencia se mide
+        // recién con escenarios `secuencia`.
+        latency_windows: None,
         // Lo completa `Report::build`: un positivo tiene control si el mismo
         // conjunto incluye un negativo de la misma regla.
         has_control: false,
@@ -186,46 +195,64 @@ fn mean(values: &[f64]) -> Option<f64> {
 
 impl Report {
     pub fn build(mut runs: Vec<ScenarioRun>, elapsed: Duration) -> Self {
-        for index in 0..runs.len() {
-            if runs[index].label != Label::Positivo {
-                continue;
-            }
-            let rule = runs[index].rule_id.clone();
-            let has_control = runs
-                .iter()
-                .any(|other| other.rule_id == rule && other.label == Label::Negativo);
-            runs[index].has_control = has_control;
-        }
-
+        // Un par es un positivo y su control negativo de la misma regla. Las
+        // métricas salen de los conteos de ambos: TP/FN del positivo y FP/TN del
+        // control, para que un falso positivo del control no quede fuera del
+        // promedio por estar en otra fila.
+        let rules: BTreeSet<String> = runs.iter().map(|run| run.rule_id.clone()).collect();
         let mut rules_measured = BTreeSet::new();
         let mut rules_without_control = BTreeSet::new();
-        for run in &runs {
-            if run.label != Label::Positivo {
+        let mut precisions = Vec::new();
+        let mut recalls = Vec::new();
+
+        for rule in rules {
+            let positives: Vec<usize> = (0..runs.len())
+                .filter(|&index| {
+                    runs[index].rule_id == rule && runs[index].label == Label::Positivo
+                })
+                .collect();
+            if positives.is_empty() {
                 continue;
             }
-            if run.has_control {
-                rules_measured.insert(run.rule_id.clone());
-            } else {
-                rules_without_control.insert(run.rule_id.clone());
+            let controls: Vec<usize> = (0..runs.len())
+                .filter(|&index| {
+                    runs[index].rule_id == rule && runs[index].label == Label::Negativo
+                })
+                .collect();
+            if controls.is_empty() {
+                rules_without_control.insert(rule);
+                continue;
             }
-        }
 
-        let precisions: Vec<f64> = runs
-            .iter()
-            .filter(|run| run.has_control && run.precision.is_some())
-            .filter_map(|run| run.precision)
-            .collect();
-        let recalls: Vec<f64> = runs
-            .iter()
-            .filter(|run| run.has_control && run.recall.is_some())
-            .filter_map(|run| run.recall)
-            .collect();
+            rules_measured.insert(rule);
+            for &index in &positives {
+                runs[index].has_control = true;
+            }
+
+            let tp: u32 = positives.iter().map(|&index| runs[index].tp).sum();
+            let fn_count: u32 = positives.iter().map(|&index| runs[index].fn_count).sum();
+            let fp: u32 = controls.iter().map(|&index| runs[index].fp).sum();
+            let precision = ratio(tp, tp + fp);
+            let recall = ratio(tp, tp + fn_count);
+
+            // Con un solo positivo por regla la fila muestra las métricas del
+            // par; con varios, quedan solo en los agregados para no duplicarlas.
+            if let [only] = positives[..] {
+                runs[only].precision = precision;
+                runs[only].recall = recall;
+            }
+            precisions.extend(precision);
+            recalls.extend(recall);
+        }
 
         let code_rev = std::env::var("SC_BENCH_CODE_REV").unwrap_or_else(|_| "unknown".to_string());
         let aggregates = Aggregates {
             rules_measured: rules_measured.into_iter().collect(),
             rules_without_control: rules_without_control.into_iter().collect(),
-            rules_not_implemented: Vec::new(),
+            rules_not_implemented: RULES_NOT_IMPLEMENTED
+                .iter()
+                .map(|rule| (*rule).to_string())
+                .collect(),
             macro_precision: mean(&precisions),
             macro_recall: mean(&recalls),
         };
@@ -336,6 +363,10 @@ impl Report {
         out.push_str(&format!(
             "- Reglas sin control negativo (fuera de agregados): {}\n",
             list(&self.aggregates.rules_without_control)
+        ));
+        out.push_str(&format!(
+            "- Reglas no implementadas (no medidas): {}\n",
+            list(&self.aggregates.rules_not_implemented)
         ));
         out.push_str(&format!(
             "- Precisión macro: {} · Recall macro: {}\n",

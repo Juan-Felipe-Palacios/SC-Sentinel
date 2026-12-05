@@ -2,7 +2,7 @@
   "scenario_id": "port-scan-negativo",
   "rule_id": "port_scan",
   "kind": "ventana",
-  "seed": 20261206,
+  "seed": 20261205,
   "window": {
     "id": "win_sc_bench_port_scan_neg",
     "start": "2026-12-05T00:00:00Z",
@@ -43,7 +43,7 @@
         "packets": 120,
         "outbound_connections": 20,
         "distinct_dst_ports": 19,
-        "distinct_dst_ips": 19,
+        "distinct_dst_ips": 20,
         "inbound_connections": 0,
         "distinct_inbound_ports": 0,
         "destinations": [],

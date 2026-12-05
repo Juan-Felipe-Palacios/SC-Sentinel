@@ -2,7 +2,7 @@
   "scenario_id": "dns-tunnel-negativo",
   "rule_id": "dns_tunneling",
   "kind": "ventana",
-  "seed": 20261210,
+  "seed": 20261209,
   "window": {
     "id": "win_sc_bench_dns_tunnel_neg",
     "start": "2026-12-05T00:00:00Z",

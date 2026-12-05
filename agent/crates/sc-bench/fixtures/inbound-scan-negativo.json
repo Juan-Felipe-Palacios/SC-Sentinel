@@ -2,7 +2,7 @@
   "scenario_id": "inbound-scan-negativo",
   "rule_id": "inbound_port_scan",
   "kind": "ventana",
-  "seed": 20261208,
+  "seed": 20261207,
   "window": {
     "id": "win_sc_bench_inbound_scan_neg",
     "start": "2026-12-05T00:00:00Z",

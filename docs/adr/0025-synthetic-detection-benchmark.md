@@ -77,13 +77,16 @@ reales ni de datasets de terceros (AGENTS §10.5).
 |---|---|
 | Positivo | el escenario exige al menos una alerta de su `rule_id` (`alerts_required`) |
 | Negativo | el escenario prohíbe cualquier alerta de su `rule_id` (`alerts_forbidden`) |
-| Control | cada positivo lleva un negativo que difiere en **una sola** dimensión de entrada |
+| Control | cada positivo lleva un negativo de la misma regla que difiere en **una sola** hoja de `input`, con la misma semilla, la misma configuración y la misma duración de ventana |
 
 - El control negativo es obligatorio. Un escenario sin control no entra en los agregados;
   se reporta como `no_medido`.
 - La dimensión que cambia se escribe en `rationale` (por ejemplo, «mismo volumen, 19
   puertos en lugar de 20»), para que el resultado sea atribuible a la condición de la regla
   y no al tamaño del caso.
+- La semilla y la duración de ventana del control son iguales a las del positivo. Si
+  cambian, el par también varía en generación o exposición y deja de ser atribuible a una
+  sola dimensión; un test compara `input` y `config` de cada par y exige un único cambio.
 - Una alerta de **otra** regla en un control negativo no se cuenta como falso positivo de
   la regla evaluada: se registra aparte como `cross_rule_noise` y se informa. Ocultarla
   convertiría el banco en una prueba de una sola regla disfrazada de prueba del motor.
@@ -109,14 +112,22 @@ reales ni de datasets de terceros (AGENTS §10.5).
 | Métrica | Fórmula | Si el denominador es 0 |
 |---|---|---|
 | TP / FP / FN / TN | conteo por escenario y por regla | — (un conteo puede ser 0) |
-| Precisión | `TP / (TP + FP)` | `"no_medida"` |
-| Recall | `TP / (TP + FN)` | `"no_medida"` |
+| Precisión | `TP / (TP + FP)` con `TP`/`FN` del positivo y `FP`/`TN` del control | `"no_medida"` |
+| Recall | `TP / (TP + FN)` del par positivo/control | `"no_medida"` |
 | FP por día | `FP / exposicion_dias` | `"no_medida"` |
-| Latencia | índice de la primera alerta − índice de la ventana con la inyección | `"no_medida"` si no hay alerta |
+| Latencia | índice de la primera alerta − índice de la ventana de inyección (`kind: "secuencia"`) | `"no_medida"` en `ventana` o si no hay alerta |
 
 - `exposicion_dias = ventanas_negativas × duración declarada de la ventana / 86400`. Se usa la duración
   **declarada** en el escenario, no el tiempo de pared de la ejecución: un banco de 30
   ventanas de 30 s no expone 30 s de tráfico normal.
+- Las métricas de un par usan los conteos de sus dos escenarios: `TP`/`FN` del positivo y
+  `FP`/`TN` del control negativo. Un falso positivo del control baja la precisión; no se
+  descarta por estar en otra fila. En el reporte la precisión y el recall aparecen en la
+  fila positiva, porque el control no tiene verdaderos positivos propios; los conteos
+  TP/FP/FN/TN siguen siendo por escenario.
+- La latencia solo existe con varias ventanas. En un escenario `ventana` no hay índice de
+  inyección contra el cual restar, así que se reporta `"no_medida"` en lugar de un cero que
+  parecería una medición.
 - `"no_medida"` nunca se sustituye por 0 ni por 1, y no entra en los promedios.
 - Los agregados son promedio macro **solo sobre reglas medidas**. Una regla sin escenario
   válido se lista aparte; no baja el promedio como si hubiera fallado.
@@ -151,17 +162,17 @@ Dos artefactos por ejecución, con los mismos números:
       "has_control": false,
       "outcome": "correcto",
       "tp": 1, "fp": 0, "fn": 0, "tn": 0,
-      "precision": 1.0,
-      "recall": 1.0,
+      "precision": null,
+      "recall": null,
       "false_positives_per_day": 0.0,
-      "latency_windows": 0,
+      "latency_windows": null,
       "cross_rule_noise": []
     }
   ],
   "aggregates": {
     "rules_measured": [],
     "rules_without_control": ["port_scan"],
-    "rules_not_implemented": [],
+    "rules_not_implemented": ["ot_it_zone_crossing", "ot_write_outside_hours"],
     "macro_precision": null,
     "macro_recall": null
   },
@@ -172,9 +183,9 @@ Dos artefactos por ejecución, con los mismos números:
 - Markdown por ejecución, con la misma tabla por escenario, el agregado, la semilla y la
   versión de código, y el aviso «Evidencia sintética; no mide eficacia en tráfico real.»
   en la cabecera.
-- `outcome` admite `correcto`, `incorrecto` y `no_medido`; `no_implementado` se agrega
-  con el primer escenario OT (resto de A3), que es cuando una regla ausente puede
-  declararse.
+- `outcome` admite `correcto`, `incorrecto` y `no_medido`; `no_implementado` como
+  `outcome` se agrega con el primer escenario OT. Mientras tanto, las reglas ausentes del
+  motor se declaran en `aggregates.rules_not_implemented` y no cuentan como cobertura.
   No existe un valor «pasa»: aprobar un umbral es una decisión del propietario, no un
   veredicto del banco.
 - Ubicación: `docs/OT/benchmarks/AAAA-MM-DD-<rev7>-<seed>.json` y `.md`. Con varios
@@ -211,9 +222,10 @@ Dos artefactos por ejecución, con los mismos números:
 | `ot-zone-crossing-positivo` | `ot_it_zone_crossing` | **no implementado** (F1.5/F2) | — | — |
 
 Los cinco pares IT existen como fixtures en `agent/crates/sc-bench/fixtures/` desde A3
-(2026-12-05). Los dos últimos se declararán `no_implementado` cuando el banco incorpore su
-primer escenario OT: hoy no hay escenario que los mencione. Este ADR no adelanta su
-implementación ni cambia el plan M6, que las difiere a F1.5/F2.
+(2026-12-05). Los dos últimos no tienen fixture: el reporte los declara en
+`aggregates.rules_not_implemented`, de modo que una regla ausente no se lea como cobertura
+completa. Este ADR no adelanta su implementación ni cambia el plan M6, que las difiere a
+F1.5/F2.
 
 ## Forma de ejecución (aceptada)
 
@@ -240,8 +252,10 @@ explícito.
 
 **Alcance de A3 (2026-12-05):** los cinco pares positivo/control de las reglas IT
 (`port_scan`, `inbound_port_scan`, `dns_tunneling`, `volume_anomaly`, `blacklist_hit`),
-cada control diferenciado en una sola dimensión de entrada. `kind: "secuencia"`, la
-configuración OT y `no_implementado` siguen pendientes con el primer escenario OT.
+cada control con la misma semilla y duración que su positivo y diferenciado en una sola
+hoja de entrada, verificado por test. Las dos reglas OT sin implementar se declaran en
+`aggregates.rules_not_implemented`. `kind: "secuencia"`, la configuración OT y el
+`outcome` `no_implementado` siguen pendientes con el primer escenario OT.
 
 ## Consecuencias
 

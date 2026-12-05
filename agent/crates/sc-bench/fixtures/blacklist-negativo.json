@@ -2,7 +2,7 @@
   "scenario_id": "blacklist-negativo",
   "rule_id": "blacklist_hit",
   "kind": "ventana",
-  "seed": 20261214,
+  "seed": 20261213,
   "window": {
     "id": "win_sc_bench_blacklist_neg",
     "start": "2026-12-05T00:00:00Z",
@@ -35,8 +35,8 @@
     "hosts": [
       {
         "host_key": "bench-remote-0003",
-        "ip_display": "198.51.100.7",
-        "country": "US",
+        "ip_display": "203.0.113.5",
+        "country": "RU",
         "is_local": false,
         "bytes_in": 1500,
         "bytes_out": 900,

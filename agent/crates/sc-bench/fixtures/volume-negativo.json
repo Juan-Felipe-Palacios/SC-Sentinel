@@ -2,7 +2,7 @@
   "scenario_id": "volume-negativo",
   "rule_id": "volume_anomaly",
   "kind": "ventana",
-  "seed": 20261212,
+  "seed": 20261211,
   "window": {
     "id": "win_sc_bench_volume_neg",
     "start": "2026-12-05T00:00:00Z",
