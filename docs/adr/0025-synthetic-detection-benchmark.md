@@ -172,7 +172,7 @@ Dos artefactos por ejecución, con los mismos números:
       "tp": 1, "fp": 0, "fn": 0, "tn": 0,
       "precision": null,
       "recall": null,
-      "false_positives_per_day": 0.0,
+      "false_positives_per_day": null,
       "latency_windows": null,
       "cross_rule_noise": []
     }
