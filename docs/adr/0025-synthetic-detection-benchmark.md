@@ -173,7 +173,8 @@ Dos artefactos por ejecución, con los mismos números:
   versión de código, y el aviso «Evidencia sintética; no mide eficacia en tráfico real.»
   en la cabecera.
 - `outcome` admite `correcto`, `incorrecto` y `no_medido`; `no_implementado` se agrega
-  con el primer escenario OT (A3), que es cuando una regla ausente puede declararse.
+  con el primer escenario OT (resto de A3), que es cuando una regla ausente puede
+  declararse.
   No existe un valor «pasa»: aprobar un umbral es una decisión del propietario, no un
   veredicto del banco.
 - Ubicación: `docs/OT/benchmarks/AAAA-MM-DD-<rev7>-<seed>.json` y `.md`. Con varios
@@ -209,8 +210,10 @@ Dos artefactos por ejecución, con los mismos números:
 | `ot-write-hours-positivo` | `ot_write_outside_hours` | **no implementado** (F1.5/F2) | — | — |
 | `ot-zone-crossing-positivo` | `ot_it_zone_crossing` | **no implementado** (F1.5/F2) | — | — |
 
-Los dos últimos se publican como `no_implementado` hasta que exista la regla. Este ADR no
-adelanta su implementación ni cambia el plan M6, que las difiere a F1.5/F2.
+Los cinco pares IT existen como fixtures en `agent/crates/sc-bench/fixtures/` desde A3
+(2026-12-05). Los dos últimos se declararán `no_implementado` cuando el banco incorpore su
+primer escenario OT: hoy no hay escenario que los mencione. Este ADR no adelanta su
+implementación ni cambia el plan M6, que las difiere a F1.5/F2.
 
 ## Forma de ejecución (aceptada)
 
@@ -234,6 +237,11 @@ detector y la blacklist, y un fixture por escenario. `kind: "secuencia"` y la
 configuración OT (`OtConfig`, allowlist) se agregan con el primer escenario OT, porque
 recién ahí hacen falta; hasta entonces el runner rechaza `secuencia` con un error
 explícito.
+
+**Alcance de A3 (2026-12-05):** los cinco pares positivo/control de las reglas IT
+(`port_scan`, `inbound_port_scan`, `dns_tunneling`, `volume_anomaly`, `blacklist_hit`),
+cada control diferenciado en una sola dimensión de entrada. `kind: "secuencia"`, la
+configuración OT y `no_implementado` siguen pendientes con el primer escenario OT.
 
 ## Consecuencias
 

@@ -10,16 +10,16 @@ use std::path::{Path, PathBuf};
 
 use sc_core::{AgentHealth, DetectionInput, HostSignal, PortStat, Window};
 use sc_detect::{Blacklist, DetectorConfig};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Kind {
     Ventana,
     Secuencia,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Label {
     Positivo,
@@ -229,24 +229,68 @@ pub fn scenario_paths(path: &Path) -> Result<Vec<PathBuf>, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::runner::{evaluate, Outcome, Report};
+    use std::time::Duration;
 
-    fn fixture() -> Scenario {
-        let path = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("fixtures")
-            .join("port-scan-positivo.json");
-        Scenario::load(&path).expect("el fixture del esqueleto debe cargar")
+    fn fixtures() -> Vec<Scenario> {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures");
+        let paths = scenario_paths(&dir).expect("directorio de fixtures legible");
+        assert!(!paths.is_empty(), "el banco no tiene fixtures");
+        paths
+            .iter()
+            .map(|path| Scenario::load(path).unwrap_or_else(|error| panic!("{error}")))
+            .collect()
     }
 
+    /// Gate del banco: cada fixture coincide con su verdad de terreno, no genera
+    /// ruido de otra regla y su regla tiene el control negativo que la habilita.
     #[test]
-    fn el_fixture_port_scan_produce_su_alerta() {
-        let scenario = fixture();
-        let config = scenario.detector_config().expect("configuración válida");
-        let run = crate::runner::evaluate(&scenario, &config);
+    fn todos_los_fixtures_coinciden_con_su_verdad() {
+        let scenarios = fixtures();
+        let runs: Vec<_> = scenarios
+            .iter()
+            .map(|scenario| {
+                let config = scenario
+                    .detector_config()
+                    .unwrap_or_else(|error| panic!("{error}"));
+                evaluate(scenario, &config)
+            })
+            .collect();
 
-        assert_eq!(run.outcome, crate::runner::Outcome::Correcto);
-        assert_eq!(run.tp, 1);
-        assert_eq!(run.fp, 0);
-        assert!(run.cross_rule_noise.is_empty());
-        assert!(!run.has_control);
+        for run in &runs {
+            assert_eq!(run.outcome, Outcome::Correcto, "{}", run.scenario_id);
+            assert!(
+                run.cross_rule_noise.is_empty(),
+                "{} disparó reglas ajenas: {:?}",
+                run.scenario_id,
+                run.cross_rule_noise
+            );
+        }
+
+        let report = Report::build(runs, Duration::ZERO);
+        assert!(
+            report.aggregates.rules_without_control.is_empty(),
+            "reglas sin control negativo: {:?}",
+            report.aggregates.rules_without_control
+        );
+        let measured: Vec<&str> = report
+            .aggregates
+            .rules_measured
+            .iter()
+            .map(String::as_str)
+            .collect();
+        assert_eq!(
+            measured,
+            [
+                "blacklist_hit",
+                "dns_tunneling",
+                "inbound_port_scan",
+                "port_scan",
+                "volume_anomaly",
+            ]
+        );
+        assert_eq!(report.aggregates.macro_precision, Some(1.0));
+        assert_eq!(report.aggregates.macro_recall, Some(1.0));
+        assert!(!report.has_failures());
     }
 }

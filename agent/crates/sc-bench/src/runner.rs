@@ -12,7 +12,7 @@ use std::time::Duration;
 use sc_detect::DetectorConfig;
 use serde::Serialize;
 
-use crate::fixture::{Label, Scenario};
+use crate::fixture::{Kind, Label, Scenario};
 
 const BENCHMARK: &str = "sc-detect-synthetic";
 const DISCLAIMER: &str = "Evidencia sintética; no mide eficacia en tráfico real.";
@@ -29,8 +29,8 @@ pub enum Outcome {
 pub struct ScenarioRun {
     pub scenario_id: String,
     pub rule_id: String,
-    pub kind: String,
-    pub label: String,
+    pub kind: Kind,
+    pub label: Label,
     pub seed: u64,
     pub window_seconds: u64,
     pub outcome: Outcome,
@@ -151,11 +151,8 @@ pub fn evaluate(scenario: &Scenario, config: &DetectorConfig) -> ScenarioRun {
     ScenarioRun {
         scenario_id: scenario.scenario_id.clone(),
         rule_id: scenario.rule_id.clone(),
-        kind: match scenario.kind {
-            crate::fixture::Kind::Ventana => "ventana".to_string(),
-            crate::fixture::Kind::Secuencia => "secuencia".to_string(),
-        },
-        label: scenario.label.as_str().to_string(),
+        kind: scenario.kind,
+        label: scenario.label,
         seed: scenario.seed,
         window_seconds,
         outcome,
@@ -190,20 +187,20 @@ fn mean(values: &[f64]) -> Option<f64> {
 impl Report {
     pub fn build(mut runs: Vec<ScenarioRun>, elapsed: Duration) -> Self {
         for index in 0..runs.len() {
-            if runs[index].label != Label::Positivo.as_str() {
+            if runs[index].label != Label::Positivo {
                 continue;
             }
             let rule = runs[index].rule_id.clone();
             let has_control = runs
                 .iter()
-                .any(|other| other.rule_id == rule && other.label == Label::Negativo.as_str());
+                .any(|other| other.rule_id == rule && other.label == Label::Negativo);
             runs[index].has_control = has_control;
         }
 
         let mut rules_measured = BTreeSet::new();
         let mut rules_without_control = BTreeSet::new();
         for run in &runs {
-            if run.label != Label::Positivo.as_str() {
+            if run.label != Label::Positivo {
                 continue;
             }
             if run.has_control {
@@ -317,7 +314,7 @@ impl Report {
                 "| {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} |\n",
                 run.scenario_id,
                 run.rule_id,
-                run.label,
+                run.label.as_str(),
                 outcome_label(run.outcome),
                 run.tp,
                 run.fp,

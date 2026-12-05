@@ -967,6 +967,30 @@ ventanas, de modo que un reintento de la misma ventana no duplica nada.
   escenario OT; `no_implementado` en el enum se agrega en A3. No se escribió informe en
   `docs/OT/benchmarks/` (no se pidió) ni hubo commit o push.
 
+### 2026-12-05 · A3 (reglas IT) · Buffy
+
+- **Qué se hizo:** agregué el control negativo de `port_scan` y los cuatro pares
+  positivo/control restantes de las reglas IT (`inbound_port_scan`, `dns_tunneling`,
+  `volume_anomaly`, `blacklist_hit`) como fixtures JSON: diez escenarios en total, cada
+  control diferenciado en una sola dimensión (19 en lugar de 20 puertos o conexiones, 99
+  consultas, 99 MiB, destino fuera de la blacklist) y con la configuración del detector
+  explícita. En el runner, `ScenarioRun` lleva `Kind` y `Label` tipados en lugar de
+  cadenas, y el test único pasó a ser un gate que evalúa todos los fixtures y exige
+  `correcto`, sin `cross_rule_noise`, las cinco reglas en `rules_measured` y
+  `rules_without_control` vacío. No se agregó `kind: "secuencia"`, `OtConfig` ni
+  `no_implementado`; el ADR-0025 y el índice quedaron con el alcance real.
+- **Comando ejecutado:** `cd agent && cargo fmt --all --check`; `cargo clippy --workspace --all-targets -- -D warnings`; `cargo test -q -p sc-bench`; `SC_BENCH_CODE_REV=$(git rev-parse --short HEAD) cargo run -q -p sc-bench -- --json`; `cargo run -q -p sc-bench` (Markdown).
+- **Salida:** `fmt_exit=0`; `clippy_exit=0`; `test result: ok. 1 passed; 0 failed`;
+  `run_exit=0` con diez escenarios `"outcome": "correcto"`, `cross_rule_noise: []` en
+  todos, `has_control: true` en los cinco positivos, `rules_measured` con las cinco reglas
+  IT, `rules_without_control: []`, `macro_precision: 1.0`, `macro_recall: 1.0`,
+  `code_rev: "35b4144"` y `comparable: true`. Limitación: `latency_windows` es 0 por
+  definición en una sola ventana; no mide latencia real.
+- **Qué quedó pendiente:** `kind: "secuencia"` con anti-storm y latencia medida,
+  `OtConfig`/allowlist y `no_implementado` en el primer escenario OT;
+  `ot_write_outside_hours` y `ot_it_zone_crossing` siguen sin regla (F1.5/F2). No se
+  escribió informe en `docs/OT/benchmarks/` (no se pidió) ni hubo commit o push.
+
  Formato fijo de cada entrada (no borrar los encabezados; una entrada por etapa
 cerrada o por bloqueo nuevo):
 

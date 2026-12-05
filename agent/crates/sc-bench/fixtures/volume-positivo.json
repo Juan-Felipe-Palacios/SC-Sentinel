@@ -1,0 +1,68 @@
+{
+  "scenario_id": "volume-positivo",
+  "rule_id": "volume_anomaly",
+  "kind": "ventana",
+  "seed": 20261211,
+  "window": {
+    "id": "win_sc_bench_volume",
+    "start": "2026-12-05T00:00:00Z",
+    "end": "2026-12-05T00:00:30Z",
+    "duration_ms": 30000,
+    "sequence": 1
+  },
+  "config": {
+    "blacklist": [],
+    "detector": {
+      "enabled": true,
+      "max_alerts": 50,
+      "port_scan_min_ports": 20,
+      "port_scan_min_connections": 20,
+      "port_scan_max_connections_per_port": 3,
+      "inbound_scan_enabled": true,
+      "inbound_scan_min_ports": 20,
+      "inbound_scan_min_connections": 20,
+      "inbound_scan_max_connections_per_port": 3,
+      "dns_min_queries": 100,
+      "dns_min_bytes": 65536,
+      "dns_min_avg_bytes": 100,
+      "volume_min_bytes": 104857600,
+      "drop_ratio_percent": 5.0,
+      "min_drops": 100,
+      "min_parse_errors": 10
+    }
+  },
+  "input": {
+    "hosts": [
+      {
+        "host_key": "bench-remote-0002",
+        "ip_display": "198.51.100.30",
+        "country": "US",
+        "is_local": false,
+        "bytes_in": 104857600,
+        "bytes_out": 0,
+        "packets": 70000,
+        "outbound_connections": 0,
+        "distinct_dst_ports": 0,
+        "distinct_dst_ips": 0,
+        "inbound_connections": 0,
+        "distinct_inbound_ports": 0,
+        "destinations": [],
+        "dns_queries": 0,
+        "dns_bytes": 0
+      }
+    ],
+    "ports": [],
+    "health": {
+      "capture_status": "ok",
+      "packets_seen": 5000,
+      "packets_dropped": 0,
+      "parse_errors": 0
+    }
+  },
+  "expected": {
+    "alerts_required": ["volume_anomaly"],
+    "alerts_forbidden": []
+  },
+  "label": "positivo",
+  "rationale": "un peer remoto transfiere exactamente 100 MiB en la ventana, el umbral declarado de la regla"
+}
