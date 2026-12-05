@@ -1,7 +1,8 @@
 # ADR-0026 — OT operativo en el agente instalable (V0.1.13)
 
-**Estado:** Propuesto — borrador para revisión del propietario.
+**Estado:** Aceptado (H0) — decisiones de diseño cerradas el 2026-12-05.
 **Fecha:** 2026-12-05.
+**Autorización:** «Dale: H0 (decisiones de diseño OT operativo V0.1.13)».
 **Contexto:** ADR-0025 (banco sintético de detección), ADR-0023 (techo de confianza OT), ADR-0022 (invariante pasiva), ADR-0017 (sc-gui/eframe/bandeja).
 **Relacionado:** `agent/crates/sc-detect/src/ot.rs` (`OtDetector`, `OtConfig`, `Allowlist`), `agent/crates/sc-ot` (disección OT), `agent/crates/sc-bench` (gate de regresión), `agent/crates/sc-agent/src/main.rs` (sync, spool, drenaje), `/status`.
 
@@ -104,7 +105,75 @@ Hoy `OtDetector` existe en `sc-detect/src/ot.rs` y se ejercita en el banco sint�
 - `agent/crates/sc-detect/src/ot.rs` (`OtDetector` y allowlist), `agent/crates/sc-ot/src/` (disección), `agent/crates/sc-bench/src/fixture.rs`, `agent/crates/sc-bench/src/runner.rs`.
 - `agent/crates/sc-agent/src/main.rs` (sync, spool, drenaje), `/status`.
 
-## 9. Estado del trabajo relacionado (2026-12-05)
+## 9. Decisiones de diseño cerradas en H0 (2026-12-05)
+
+H0 es solo documentación: no se tocó código, runtime, `sc-bench` ni `design_draft.md`. Las decisiones siguientes cierran las ambigüedades que bloqueaban H1 y se convierten en contrato para la implementación.
+
+### 9.1 Configuración TOML — sección `[ot]`
+
+Sección opcional, desactivada por defecto (`enabled = false`), con `#[serde(deny_unknown_fields, default)]` para mantener compatibilidad con configuraciones antiguas. Campos propuestos:
+
+- `enabled: bool` (default `false`).
+- `allowlist_file: Option<PathBuf>` — ruta al archivo de allowlist (obligatoria si `enabled = true`).
+- `host_key_env: String` (default `SC_OT_HMAC_KEY`) — variable de entorno con la clave HMAC OT.
+- `host_key_file: PathBuf` (default `./config/ot/.host-key`) — archivo donde se persiste la clave generada.
+- `max_entries: usize` (default `64`, tope `MAX_ALLOWLIST_ENTRIES`).
+- `cooldown_windows: u64` (default `120`, `DEFAULT_COOLDOWN_WINDOWS`).
+
+**Comportamiento ante errores:**
+
+- TOML globalmente ilegible conserva el comportamiento actual: `ConfigError::Parse` y el agente no arranca. No se intenta degradar a una configuración parcial.
+- Errores aislables de OT (allowlist ausente, vacía o malformada; `host_key` irresoluble; `max_entries` fuera de rango) deshabilitan OT, mantienen la captura y la detección IT funcionando, y publican `configuration_error` en `/status`. Nunca se sustituye por una allowlist vacía que active el modo de descubrimiento.
+- La allowlist vacía se rechaza en configuración. El modo de descubrimiento explícito (allowlist vacía como "autorizar ninguno / descubrir maestros") queda fuera de alcance de V0.1.13.
+
+### 9.2 Allowlist inválida
+
+OT habilitado + allowlist inválida → OT deshabilitado, captura y detección IT siguen, `/status` muestra `configuration_error`. Nunca allowlist vacía silenciosa.
+
+### 9.3 Identidad HMAC — derivación específica de OT
+
+La clave HMAC OT se resuelve con la misma precedencia que la clave de `host_mark` (variable de entorno → archivo → generada y persistida), pero con variables y archivos propios (`SC_OT_HMAC_KEY` / `config/ot/.host-key`) para **no reutilizar** la clave de IT. El `host_key` se calcula antes de construir `OtObservation`/`OtEvent`; la allowlist guarda esa misma representación.
+
+La documentación actual de `sc-detect` ("misma derivación que `top_hosts`") se corrige en H1: la derivación OT es independiente de la de IT, aunque el algoritmo (HMAC sobre la IP) sea el mismo. El operador obtiene los `host_key` para configurar la allowlist mediante una herramienta/CLI documentada (fuera de alcance de H0); el contrato es: `host_key = HMAC(clave OT, IP del maestro)`.
+
+### 9.4 Cobertura de paquetes
+
+- Protocolos admitidos: Modbus, S7Comm, S7CommPlus, Dnp3, Iec104 (los de `PROTOCOLS` en `sc-detect`).
+- Dirección maestro/servidor: por dirección (local vs. remoto) y semántica de la petición, no por código de función (ADR-0022 §3).
+- Paquetes fragmentados o truncados: descartados como `Ok(None)` (sin reensamblado). PDU malformado → `Ok(None)`, sin panic.
+- Sin reensamblado TCP: `sc-ot` declara que no reensambla; la detección se limita a las observaciones que el parser puede clasificar en un único segmento.
+
+### 9.5 Salida del evento — campos de `/status`
+
+`snapshot.ot.events` es la representación canónica. `/status` expone únicamente:
+
+- `ot_enabled: bool`.
+- `ot_configuration_error: Option<String>` (sanitizado, sin rutas ni valores).
+- `ot_events_last_window: usize` (eventos de la última ventana procesada).
+- `ot_pending_batches: usize` (batches pendientes del spool que contienen OT).
+
+No se promete un conteo de "alertas OT pendientes" sin definir cómo calcularlo. Nunca se exponen `host_key`, IP, MAC, hostname ni PDU.
+
+### 9.6 Contrato
+
+Se mantiene el `OtEvent`/`OtBlock` existente si alcanza. Cambios de contrato (JSON Schema + Zod + serde + tests) solo si aparece un campo nuevo realmente necesario, y en ese caso con despliegue web antes del agente.
+
+### 9.7 Privacidad
+
+HMAC antes de construir el evento; la verificación se hace desde el origen del evento (evento, snapshot, spool), además del envelope sincronizado y `/status`.
+
+### 9.8 Referencias de código
+
+- `agent/crates/sc-detect/src/ot.rs`: `OtDetector`, `OtConfig`, `Allowlist`, `MAX_ALLOWLIST_ENTRIES`, `DEFAULT_COOLDOWN_WINDOWS`, `PROTOCOLS`.
+- `agent/crates/sc-capture/src/parser.rs`: `parse_packet`, fragmentos descartados, sin reensamblado.
+- `agent/crates/sc-ot/src/lib.rs`: declaración de no reensamblado.
+- `agent/crates/sc-core/src/types.rs`: `OtEvent`, `OtBlock`, bloque OT opcional del snapshot.
+- `agent/crates/sc-config/src/lib.rs`: `AgentConfig`, `ConfigError`, resolución HMAC existente.
+- `agent/crates/sc-sync/src/sanitize.rs`: saneamiento de evidencia OT.
+- `agent/crates/sc-telemetry/src/status.rs`: contrato de `/status`.
+- `web/lib/ot/from-snapshot.ts`, `web/lib/schemas/ingest.ts`: reconocimiento de `ot_new_master` y validación del bloque OT.
+
+## 10. Estado del trabajo relacionado (2026-12-05)
 
 - El commit local `0d30064` (`feat(sc-bench): regla ot_new_master/secuencia con escenario positivo y control allowlisted`) añade cobertura sintética al banco: fixtures positivo/control, adaptación del runner, dependencias del crate y una actualización de ADR-0025. No modifica el runtime instalable; queda separado de este ADR y de V0.1.13.
 - `sc-bench` entrega observaciones sintéticas al detector. Este caso prueba la regla y la allowlist, pero no valida disección de paquetes, captura pasiva, privacidad del pipeline real, spool ni sync.
