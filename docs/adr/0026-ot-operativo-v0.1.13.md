@@ -1,0 +1,113 @@
+# ADR-0026 — OT operativo en el agente instalable (V0.1.13)
+
+**Estado:** Propuesto — borrador para revisión del propietario.
+**Fecha:** 2026-12-05.
+**Contexto:** ADR-0025 (banco sintético de detección), ADR-0023 (techo de confianza OT), ADR-0022 (invariante pasiva), ADR-0017 (sc-gui/eframe/bandeja).
+**Relacionado:** `agent/crates/sc-detect/src/ot.rs` (`OtDetector`, `OtConfig`, `Allowlist`), `agent/crates/sc-ot` (disección OT), `agent/crates/sc-bench` (gate de regresión), `agent/crates/sc-agent/src/main.rs` (sync, spool, drenaje), `/status`.
+
+## 1. Decisión
+
+Priorizar para V0.1.13 la **primera mejora OT operativa en el agente instalable**: llevar la regla `ot_new_master` (ya medida en `sc-bench`) hasta una alerta verificable de extremo a extremo, con configuración local de allowlist, detección pasiva y recorrido por spool/sync. El banco actualizado queda como evidencia y gate de regresión; el valor de la versión está en el agente, no en el banco.
+
+La prueba manual de «Salir» sobre el binario `--release` se mantiene como gate de aceptación de Windows: si falla, se atiende ese defecto antes de ampliar OT. Si no hay cambio real en el agente, V0.1.12 sigue siendo la última versión del instalable.
+
+## 2. Problema que resuelve
+
+Hoy `OtDetector` existe en `sc-detect/src/ot.rs` y se ejercita en el banco sintético, pero el agente instalable no produce una alerta OT operativa verificable: no hay configuración local de allowlist ni observaciones pasivas alimentando la regla en el nodo; falta comprobar el recorrido de la alerta por spool/sync y su exposición en `/status`. El banco mide la regla sobre observaciones sintéticas; falta el camino desde la captura hasta el usuario.
+
+## 3. Alcance y no alcance
+
+**En alcance (V0.1.13):**
+
+- Configuración local de allowlist para `ot_new_master`.
+- Detección pasiva alimentando la regla en el nodo (sin responder, sin escanear; ADR-0022).
+- Recorrido de la alerta por spool y sync, con exposición en `/status`.
+- Privacidad conforme a la clasificación A/B/C (§8 de AGENTS.md).
+- Pruebas unitarias del detector y de integración del pipeline.
+
+**Fuera de alcance (no se toca en esta versión):**
+
+- `sc-bench` y ADR-0025: quedan como herramienta y evidencia, sin mezclar con el alcance del agente.
+- Prueba manual de «Salir»: gate de aceptación, no parte del alcance OT.
+- Correlación IT+OT completa y modelo de normalidad local (premisa §9): se deja para versiones posteriores.
+- Multi-tenant, macOS, móvil, exportación de PCAP.
+
+## 4. Cinco puntos de diseño
+
+### 4.1 Configuración local de allowlist
+
+- **Dónde vive:** archivo de configuración local del nodo, junto al resto de la configuración del agente (no en el repo, no en la nube). Ruta y formato se fijan en un ADR o doc hijo antes de implementar.
+- **Qué contiene:** lista de maestros autorizados para la regla `ot_new_master` (identificadores hasheados, no IPs reales ni nombres de host).
+- **Carga:** al arrancar el agente; recarga solo con reinicio del servicio o recarga explícita documentada. No se promete recarga en caliente en V0.1.13 salvo que se justifique y se pruebe.
+- **Validación y fallo seguro:** OT queda desactivado por defecto. Si OT está habilitado y falta la allowlist o es inválida, se rechaza la configuración OT, el agente conserva la captura y detección IT, y `/status` informa `configuration_error`; nunca se sustituye por una lista vacía que active el modo de descubrimiento. El detector actual admite una allowlist vacía como descubrimiento, por lo que la integración debe rechazarla en esta versión; el modo de descubrimiento explícito queda fuera de alcance.
+- **Privacidad:** la allowlist contiene solo identificadores hasheados (clase B). Nunca se persisten IPs reales ni nombres de host.
+
+### 4.2 Alcance de la detección pasiva
+
+- **Fuente:** tráfico OT capturado pasivamente (SPAN/TAP) y diseccionado por `sc-ot`. El dissector existe, pero aún debe conectarse al pipeline de captura del agente. No se responde ni se escanea (ADR-0022).
+- **Qué alimenta la regla:** observaciones de maestros OT (rol por dirección, no por código de función), deduplicadas por secuencia TCP, con lectura de cabeceras en secuencia dentro del segmento (ADR-0022 §3).
+- **Qué se extrae:** código de función, rol, contadores y lo permitido por el ADR de datos OT. Nunca valores ni direcciones de registros (clase C).
+- **Presupuesto:** disección barata en la ruta caliente, con costo medido por paquete. PDU malformado → `Ok(None)`, sin panic.
+- **Volumen:** se alimenta la regla por ventana de agregación existente; no se cambia la cadencia de ventanas en esta versión.
+
+### 4.3 Recorrido de la alerta por spool/sync
+
+- **Generación:** la alerta se emite cuando `OtDetector` (regla `ot_new_master`) detecta un maestro no autorizado. Se registra en el spool local con la misma disciplina que el resto de alertas.
+- **Persistencia:** la alerta queda en el spool SQLite hasta sincronización exitosa. Se aplica la retención existente; toda tabla nueva entra en la limpieza (AGENTS.md §8.4).
+- **Sync:** se sincroniza en la cadencia configurada (30 min por defecto, sync inmediato al arrancar, disparo manual). No se cambia la cadencia en esta versión.
+- **Exposición en `/status`:** versión del agente, estado de captura, y señal de alertas OT pendientes (conteo, sin identificadores). El endpoint no expone clase C.
+- **Drenaje:** al detener el servicio, el spool se drena con `spool_flushed pending=<n>` (n ≥ 0) y se imprime `n` con nota si `n > 0`.
+
+### 4.4 Privacidad
+
+- **Clasificación:** maestros autorizados y observados se tratan como clase B (agregados OT con host hasheado, HMAC con clave derivada específica, solo en el nodo). Nunca clase C (IP real, nombres de host, MAC, valores de registros).
+- **Identidad:** calcular el `host_key` HMAC aprobado para OT antes de construir `OtObservation`/`OtEvent`; `host_key`, `client` y `server` que entren al snapshot, spool y sync no pueden contener IP, MAC ni hostname. La allowlist guarda esa misma representación. La regla actual documenta una derivación igual a `top_hosts`; confirmar y alinear esto con el requisito de clave derivada específica para OT antes de implementar.
+- **Evidencia:** solo protocolo, puerto, códigos de función permitidos, versión de allowlist y conteos; nunca payload, valores ni direcciones de registros.
+- **Frontera:** el evento viaja en el bloque OT existente de la ventana y su clasificación/saneamiento se prueba de extremo a extremo. Este alcance no añade webhooks ni envíos a IA externa.
+
+### 4.5 Pruebas de extremo a extremo
+
+- **Unitarias del detector:** cubren la regla `ot_new_master` sobre observaciones sintéticas (ya existe un par positivo/control allowlisted en `sc-bench`), más casos de allowlist válida, inválida, vacía rechazada por configuración y maestro duplicado.
+- **Integración del pipeline:** prueba que una observación de maestro no autorizado genera alerta, queda en spool, se sincroniza y se refleja en `/status` (conteo), sin exponer clase C.
+- **Prueba de privacidad:** verificación de que ni el spool ni el sync ni `/status` contienen clase C (IP real, nombres de host, MAC, valores de registros).
+- **Prueba manual de «Salir»:** gate de aceptación de Windows sobre `--release`, ejecutada antes del sello.
+- **Gates de build:** `cargo fmt --check`, `clippy -D warnings`, `cargo test --workspace` en verde; costo por paquete medido en la ruta caliente.
+
+## 5. Puertas de aceptación
+
+1. La regla `ot_new_master` produce una alerta real en el agente instalable a partir de tráfico capturado pasivamente.
+2. La allowlist se configura localmente, se valida al arrancar y se rechaza si está malformada, con señal en `/status`.
+3. La alerta queda en el spool, se sincroniza en la cadencia configurada y se refleja en `/status` (conteo, sin identificadores).
+4. Ningún dato de clase C sale del nodo (verificado por prueba de privacidad).
+5. Todos los gates de build en verde y la prueba manual de «Salir» sobre `--release` pasa.
+6. `sc-bench` sigue en verde como gate de regresión (sin mezclar con el alcance del agente).
+
+## 6. Riesgos
+
+- **Configuración malformada en producción:** OT se mantiene desactivado y se muestra el error en `/status`; la captura y detección IT continúan. No se activa el modo de descubrimiento como fallback.
+- **Falso positivo por allowlist incompleta:** riesgo residual. El control sintético solo prueba que un maestro incluido en la lista no dispara la regla; no demuestra que una allowlist operacional esté completa ni mide falsos positivos en tráfico real.
+- **Fuga de clase C:** mitigado por la prueba de privacidad y por la clasificación estricta; cualquier hallazgo bloquea la versión.
+- **Costo en la ruta caliente:** mitigado por medición por paquete y por el presupuesto de disección (ADR-0022).
+- **Regresión en «Salir»:** mitigado por la prueba manual como gate de aceptación.
+
+## 7. Lo que no se toca (explícito)
+
+- `sc-bench` y ADR-0025: no se mezclan con el alcance del agente; quedan como herramienta y evidencia.
+- Prueba manual de «Salir»: gate de aceptación, no parte del alcance OT.
+- Correlación IT+OT completa y modelo de normalidad local: versiones posteriores.
+- Versionado: si no hay cambio real en el agente, se mantiene V0.1.12 como última versión del instalable.
+
+## 8. Referencias
+
+- ADR-0022 (invariante pasiva), ADR-0023 (techo de confianza OT), ADR-0025 (banco sintético).
+- AGENTS.md §8 (clasificación A/B/C), §9 (detección), §10 (observación OT).
+- `agent/crates/sc-detect/src/ot.rs` (`OtDetector` y allowlist), `agent/crates/sc-ot/src/` (disección), `agent/crates/sc-bench/src/fixture.rs`, `agent/crates/sc-bench/src/runner.rs`.
+- `agent/crates/sc-agent/src/main.rs` (sync, spool, drenaje), `/status`.
+
+## 9. Estado del trabajo relacionado (2026-12-05)
+
+- El commit local `0d30064` (`feat(sc-bench): regla ot_new_master/secuencia con escenario positivo y control allowlisted`) añade cobertura sintética al banco: fixtures positivo/control, adaptación del runner, dependencias del crate y una actualización de ADR-0025. No modifica el runtime instalable; queda separado de este ADR y de V0.1.13.
+- `sc-bench` entrega observaciones sintéticas al detector. Este caso prueba la regla y la allowlist, pero no valida disección de paquetes, captura pasiva, privacidad del pipeline real, spool ni sync.
+- El propietario reportó `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings` y `cargo test --workspace` en verde, además de 12 escenarios y 6 reglas medidas. Es evidencia sintética; estos gates no se reejecutaron al actualizar este ADR.
+- Estado comprobado al redactar: `HEAD=0d30064`, `origin/main=b8c1b93`; el commit está local y aún no publicado. Este ADR sigue como borrador sin commit. `design_draft.md` permanece fuera de este cambio.
+- No se revirtió `0d30064`: su alcance es coherente con mantener `sc-bench` como herramienta separada y no se encontró un motivo concreto para deshacerlo en esta revisión documental.
