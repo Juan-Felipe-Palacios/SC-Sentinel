@@ -3356,6 +3356,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "sc-bench"
+version = "0.1.12"
+dependencies = [
+ "chrono",
+ "sc-core",
+ "sc-detect",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "sc-capture"
 version = "0.1.12"
 dependencies = [

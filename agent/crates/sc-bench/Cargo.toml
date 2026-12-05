@@ -1,0 +1,19 @@
+[package]
+name = "sc-bench"
+description = "Banco sintético reproducible del motor de detección (ADR-0025)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license-file = "../../../LICENSE"
+authors.workspace = true
+
+[[bin]]
+name = "sc-bench"
+path = "src/main.rs"
+
+[dependencies]
+sc-core = { path = "../sc-core" }
+sc-detect = { path = "../sc-detect" }
+serde = { workspace = true }
+serde_json = { workspace = true }
+chrono = { workspace = true }

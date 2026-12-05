@@ -918,6 +918,55 @@ ventanas, de modo que un reintento de la misma ventana no duplica nada.
 - **Salida:** `Test Files 7 passed (7)`, `Tests 52 passed (52)`, `vitest_exit=0` (incluye el caso nuevo: bloque >8192 B → 200, sin `INSERT INTO ot_assets`, log con `ot_block_discarded` y `8192 B`); `tsc_exit=0`; `Contratos OK (Rust + JSON Schema + Zod).`, `contracts_exit=0`; `OK: ninguna guia apunta a otra version.`, `docs_exit=0`. Limitación medida: `eslint` no se pudo ejecutar (`eslint-plugin-react-hooks` no resuelve desde `web/node_modules`; desincronización previa del árbol de dependencias). No se tocó `node_modules`.
 - **Qué quedó pendiente:** B-028 (rotación de secretos, N4), regenerar el ZIP 0.1.10 por la fuga de `.cargo\registry` (N4), verificar el camino OT contra Neon real (HTTP 402 hasta el reset de cuota), `cargo fuzz` real (decisión del propietario) y todo lo diferido a F1.5/F2 (baseline automático, reglas OT restantes, BPF por CIDR, topología real IT/OT). Nada de esto lo cierra un agente.
 
+### 2026-12-05 · A1 (ADR-0025) · Buffy
+
+- **Qué se hizo:** redacté `docs/adr/0025-synthetic-detection-benchmark.md` (estado
+  `propuesto`) con el formato del banco sintético de detección: campos del escenario,
+  etiquetas y controles negativos, semillas y criterio de reproducibilidad,
+  denominadores de precisión/recall/FP por día/latencia, esquema del reporte JSON y
+  Markdown, y límites de interpretación (evidencia sintética, calibración separada de
+  validación, `no_implementado` frente a cero falsos negativos). Verifiqué el estado
+  real del código antes de declarar cobertura: hay cinco reglas IT, cuatro de salud y
+  `ot_new_master`; `ot_write_outside_hours` y `ot_it_zone_crossing` no existen (F1.5/F2),
+  así que el ADR las fija como `no_implementado`. Actualicé el índice `docs/README.md`
+  al conteo de 25 ADRs. No se escribió código, ni fixtures, ni reportes.
+- **Comando ejecutado:** `ls docs/adr | tail -3`; `wc -l docs/adr/0025-synthetic-detection-benchmark.md`;
+  `grep -n "0001–0025\|ADRs (0001" docs/README.md`;
+  `grep -n "pub fn observe" agent/crates/sc-detect/src/ot.rs`; `git status --short`.
+- **Salida:** el listado de `docs/adr` termina en `0025-synthetic-detection-benchmark.md`;
+  `259 docs/adr/0025-synthetic-detection-benchmark.md`; índice en `13:` y `67:` con
+  `0001–0025`; `285:    pub fn observe(&mut self, sequence: u64, observations: &[OtObservation]) -> Vec<OtEvent>`;
+  `git status` → `M docs/README.md`, `?? design_draft.md`,
+  `?? docs/adr/0025-synthetic-detection-benchmark.md`.
+- **Qué quedó pendiente:** la forma de ejecución (módulo de tests en `sc-detect` o
+  crate/binario `sc-bench`) requiere decisión explícita del propietario; A2 no está
+  autorizado. El ADR no fija umbrales de aceptación (los decide el propietario antes de
+  interpretar resultados). Sin commit ni push.
+
+### 2026-12-05 · A2 (esqueleto) · Buffy
+
+- **Qué se hizo:** creé el crate `agent/crates/sc-bench` (binario `sc-bench`) que el
+  propietario eligió en ADR-0025: CLI sin dependencias externas nuevas (`--scenario`,
+  `--out`, `--json`, `--help`), lectura de escenarios `ventana` con configuración
+  explícita del detector y blacklist, evaluación con `sc_detect::detect`, métricas con
+  denominador declarado y reporte JSON + Markdown sin sobrescritura. Un solo escenario:
+  `fixtures/port-scan-positivo.json` (dirección de documentación RFC 5737), más un test
+  que carga el fixture y exige `correcto` con `tp=1`. Actualicé ADR-0025 a `aceptado`
+  con la decisión de ejecución, el alcance real de A2 y el campo `window`.
+- **Comando ejecutado:** `cd agent && cargo fmt --all --check`;
+  `cargo clippy --workspace --all-targets -- -D warnings`; `cargo test --workspace`;
+  `cargo run -q -p sc-bench -- --json`.
+- **Salida:** `fmt_exit=0`; `clippy_ws_exit=0`; `test_ws_exit=0`, con
+  `test fixture::tests::el_fixture_port_scan_produce_su_alerta ... ok` y
+  `test result: ok. 1 passed; 0 failed`; el JSON da `"outcome": "correcto"`, `tp=1`,
+  `fp=0`, `has_control=false`, `aggregates.rules_measured=[]`, `macro_precision=null` y
+  `code_rev="unknown"` / `comparable=false` (no se pasó `SC_BENCH_CODE_REV`).
+- **Qué quedó pendiente:** los otros siete escenarios y el control negativo de
+  `port_scan` (sin control, la regla queda fuera de los agregados por diseño);
+  `kind: "secuencia"` y la configuración OT (`OtConfig`, allowlist) con el primer
+  escenario OT; `no_implementado` en el enum se agrega en A3. No se escribió informe en
+  `docs/OT/benchmarks/` (no se pidió) ni hubo commit o push.
+
  Formato fijo de cada entrada (no borrar los encabezados; una entrada por etapa
 cerrada o por bloqueo nuevo):
 
