@@ -128,7 +128,15 @@ reales ni de datasets de terceros (AGENTS §10.5).
 - La latencia solo existe con varias ventanas. En un escenario `ventana` no hay índice de
   inyección contra el cual restar, así que se reporta `"no_medida"` en lugar de un cero que
   parecería una medición.
-- `"no_medida"` nunca se sustituye por 0 ni por 1, y no entra en los promedios.
+- `"no_medida"` nunca se sustituye por 0 ni por 1, y no entra en los promedios. En
+  particular, un `0/0` de precisión no se convierte en cero para igualar denominadores.
+- La precisión macro y el recall macro pueden cubrir conjuntos distintos de reglas. Un par
+  medido aporta siempre recall, porque su positivo declara al menos una alerta exigida
+  (`TP + FN ≥ 1`), y aporta precisión solo si algo se alertó (`TP + FP > 0`). El reporte
+  declara en `aggregates.macro_precision_rules` y `aggregates.macro_recall_rules` las
+  reglas que entraron en cada promedio; el Markdown muestra la cobertura (`n/m reglas`) y
+  nombra las que quedaron sin precisión medida. Dos promedios con cobertura distinta no se
+  leen como comparables.
 - Los agregados son promedio macro **solo sobre reglas medidas**. Una regla sin escenario
   válido se lista aparte; no baja el promedio como si hubiera fallado.
 - El umbral de aceptación (qué precisión o qué FP/día se considera suficiente) **no** lo
@@ -173,6 +181,8 @@ Dos artefactos por ejecución, con los mismos números:
     "rules_measured": [],
     "rules_without_control": ["port_scan"],
     "rules_not_implemented": ["ot_it_zone_crossing", "ot_write_outside_hours"],
+    "macro_precision_rules": [],
+    "macro_recall_rules": [],
     "macro_precision": null,
     "macro_recall": null
   },

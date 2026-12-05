@@ -75,6 +75,10 @@ pub struct Aggregates {
     /// Reglas ausentes del motor, declaradas por el banco; no se infieren de
     /// los escenarios.
     pub rules_not_implemented: Vec<String>,
+    /// Reglas que entraron en cada promedio macro. La precisión puede cubrir
+    /// menos reglas que el recall (ADR-0025, Decisión 4).
+    pub macro_precision_rules: Vec<String>,
+    pub macro_recall_rules: Vec<String>,
     pub macro_precision: Option<f64>,
     pub macro_recall: Option<f64>,
 }
@@ -204,6 +208,8 @@ impl Report {
         let mut rules_without_control = BTreeSet::new();
         let mut precisions = Vec::new();
         let mut recalls = Vec::new();
+        let mut precision_rules = Vec::new();
+        let mut recall_rules = Vec::new();
 
         for rule in rules {
             let positives: Vec<usize> = (0..runs.len())
@@ -224,7 +230,7 @@ impl Report {
                 continue;
             }
 
-            rules_measured.insert(rule);
+            rules_measured.insert(rule.clone());
             for &index in &positives {
                 runs[index].has_control = true;
             }
@@ -241,8 +247,16 @@ impl Report {
                 runs[only].precision = precision;
                 runs[only].recall = recall;
             }
-            precisions.extend(precision);
-            recalls.extend(recall);
+            // La precisión puede no medirse (`TP + FP = 0`); el recall de un par
+            // medido siempre existe. Cada promedio registra sus propias reglas.
+            if let Some(value) = precision {
+                precisions.push(value);
+                precision_rules.push(rule.clone());
+            }
+            if let Some(value) = recall {
+                recalls.push(value);
+                recall_rules.push(rule);
+            }
         }
 
         let code_rev = std::env::var("SC_BENCH_CODE_REV").unwrap_or_else(|_| "unknown".to_string());
@@ -253,6 +267,8 @@ impl Report {
                 .iter()
                 .map(|rule| (*rule).to_string())
                 .collect(),
+            macro_precision_rules: precision_rules,
+            macro_recall_rules: recall_rules,
             macro_precision: mean(&precisions),
             macro_recall: mean(&recalls),
         };
@@ -368,11 +384,31 @@ impl Report {
             "- Reglas no implementadas (no medidas): {}\n",
             list(&self.aggregates.rules_not_implemented)
         ));
+        let measured = self.aggregates.rules_measured.len();
+        let precision_coverage = format!(
+            "{}/{}",
+            self.aggregates.macro_precision_rules.len(),
+            measured
+        );
+        let recall_coverage = format!("{}/{}", self.aggregates.macro_recall_rules.len(), measured);
         out.push_str(&format!(
-            "- Precisión macro: {} · Recall macro: {}\n",
+            "- Precisión macro: {} ({precision_coverage} reglas) · Recall macro: {} ({recall_coverage} reglas)\n",
             metric(self.aggregates.macro_precision),
             metric(self.aggregates.macro_recall)
         ));
+        let without_precision: Vec<&str> = self
+            .aggregates
+            .rules_measured
+            .iter()
+            .filter(|rule| !self.aggregates.macro_precision_rules.contains(*rule))
+            .map(String::as_str)
+            .collect();
+        if !without_precision.is_empty() {
+            out.push_str(&format!(
+                "- Reglas sin precisión medida (TP=0 y FP=0): {}\n",
+                without_precision.join(", ")
+            ));
+        }
         out
     }
 }

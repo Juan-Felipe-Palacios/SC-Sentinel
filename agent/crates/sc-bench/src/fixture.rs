@@ -378,8 +378,9 @@ mod tests {
 
         let config = positivo.detector_config().expect("configuración válida");
         let positive_run = evaluate(&positivo, &config);
-        // La entrada del positivo dispara `port_scan`; el control deja de ser
-        // negativo por una sola dimensión y su alerta debe contar como FP.
+        // Caso sintético, no un par de una dimensión: se reemplaza la entrada
+        // completa del control por la del positivo para forzar un falso positivo
+        // en su propia regla y comprobar que baja la precisión del par.
         control.input = positivo.input;
         let control_run = evaluate(&control, &config);
 
@@ -388,6 +389,48 @@ mod tests {
         assert_eq!(report.aggregates.macro_precision, Some(0.5));
         assert_eq!(report.aggregates.macro_recall, Some(1.0));
         assert!(report.has_failures());
+    }
+
+    /// Un par medido aporta siempre recall, pero precisión solo si algo se
+    /// alertó: con `TP = 0` y `FP = 0` el cociente es `0/0` y queda no medido.
+    /// El reporte debe declarar en qué promedio entró cada regla.
+    #[test]
+    fn el_macro_declara_las_reglas_de_cada_promedio() {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures");
+        let mut positivo =
+            Scenario::load(&dir.join("port-scan-positivo.json")).expect("positivo cargado");
+        let control =
+            Scenario::load(&dir.join("port-scan-negativo.json")).expect("control cargado");
+
+        // Un puerto menos que el umbral: el positivo no dispara y el control
+        // tampoco, así que no hay verdaderos positivos ni falsos positivos.
+        positivo.input.hosts[0].distinct_dst_ports = 19;
+
+        let config = positivo.detector_config().expect("configuración válida");
+        let positive_run = evaluate(&positivo, &config);
+        assert_eq!(
+            (positive_run.tp, positive_run.fn_count, positive_run.fp),
+            (0, 1, 0)
+        );
+
+        let report = Report::build(
+            vec![positive_run, evaluate(&control, &config)],
+            Duration::ZERO,
+        );
+        assert_eq!(report.aggregates.macro_precision, None);
+        assert_eq!(report.aggregates.macro_recall, Some(0.0));
+        assert!(report.aggregates.macro_precision_rules.is_empty());
+        assert_eq!(report.aggregates.macro_recall_rules, ["port_scan"]);
+
+        let markdown = report.markdown();
+        assert!(
+            markdown.contains("Precisión macro: no medida (0/1 reglas)"),
+            "{markdown}"
+        );
+        assert!(
+            markdown.contains("Reglas sin precisión medida (TP=0 y FP=0): port_scan"),
+            "{markdown}"
+        );
     }
 
     fn diff_leaves(
