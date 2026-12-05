@@ -32,6 +32,12 @@ const MIN_COLLECTOR_PORT: u16 = 1024;
 const DEFAULT_TEMPLATE_CACHE_CAPACITY: usize = 10_000;
 const DEFAULT_TEMPLATE_CACHE_TTL_SECS: u64 = 3_600;
 const DEFAULT_COLLECTOR_PROTOCOL: &str = "auto";
+/// Configuración OT desactivada por defecto: el operador la habilita explícitamente.
+const DEFAULT_OT_ENABLED: bool = false;
+const DEFAULT_OT_HOST_KEY_ENV: &str = "SC_OT_HMAC_KEY";
+const DEFAULT_OT_HOST_KEY_FILE: &str = "./config/ot/.host-key";
+const DEFAULT_OT_MAX_ENTRIES: usize = 64;
+const DEFAULT_OT_COOLDOWN_WINDOWS: u64 = 120;
 const COLLECTOR_PROTOCOLS: [&str; 4] = ["auto", "v5", "v9", "ipfix"];
 /// 32 bytes (dos UUID v4) de entropía del CSPRNG del sistema.
 const HMAC_KEY_LEN: usize = 32;
@@ -72,6 +78,7 @@ pub struct AgentConfig {
     pub log: LogSection,
     pub collector: CollectorSection,
     pub detection: DetectionSection,
+    pub ot: OtSection,
 }
 
 #[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
@@ -211,6 +218,40 @@ impl Default for DetectionSection {
     }
 }
 
+/// Configuración OT de F1 (regla `ot_new_master`). Desactivada por defecto:
+/// un error aislable de OT (allowlist ausente/vacía/malformada, clave HMAC
+/// irresoluble, topes fuera de rango) deshabilita OT pero mantiene la captura
+/// y la detección IT, publicando `configuration_error` en `/status`.
+#[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields, default)]
+pub struct OtSection {
+    /// OT es opt-in: sin esto el agente no evalúa `ot_new_master`.
+    pub enabled: bool,
+    /// Ruta al archivo de allowlist (obligatoria si `enabled = true`).
+    pub allowlist_file: Option<PathBuf>,
+    /// Nombre de la variable de entorno con la clave HMAC OT.
+    pub host_key_env: String,
+    /// Archivo donde se persiste la clave HMAC OT generada en el primer arranque.
+    pub host_key_file: PathBuf,
+    /// Tope de entradas de la allowlist (máximo `MAX_ALLOWLIST_ENTRIES` = 64).
+    pub max_entries: usize,
+    /// Ventanas de supresión por clave; `0` desactiva el anti-storm temporal.
+    pub cooldown_windows: u64,
+}
+
+impl Default for OtSection {
+    fn default() -> Self {
+        Self {
+            enabled: DEFAULT_OT_ENABLED,
+            allowlist_file: None,
+            host_key_env: DEFAULT_OT_HOST_KEY_ENV.to_string(),
+            host_key_file: PathBuf::from(DEFAULT_OT_HOST_KEY_FILE),
+            max_entries: DEFAULT_OT_MAX_ENTRIES,
+            cooldown_windows: DEFAULT_OT_COOLDOWN_WINDOWS,
+        }
+    }
+}
+
 /// Colector pasivo de flujos por UDP (NetFlow v5/v9 e IPFIX).
 #[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields, default)]
@@ -295,6 +336,10 @@ impl AgentConfig {
         if let Some(path) = &mut self.detection.blacklist_file {
             absolutize(path, base);
         }
+        if let Some(path) = &mut self.ot.allowlist_file {
+            absolutize(path, base);
+        }
+        absolutize(&mut self.ot.host_key_file, base);
     }
 
     /// Parsea TOML sin tocar el filesystem (tests y defaults).
@@ -349,6 +394,12 @@ impl AgentConfig {
         }
         if let Some(raw) = lookup("SC_COLLECTOR_PORTS") {
             self.collector.listeners = parse_collector_ports(&raw)?;
+        }
+        if let Some(raw) = lookup("SC_OT_ENABLED") {
+            self.ot.enabled = parse_bool("SC_OT_ENABLED", &raw)?;
+        }
+        if let Some(path) = lookup("SC_OT_ALLOWLIST_FILE") {
+            self.ot.allowlist_file = Some(PathBuf::from(path));
         }
         self.validate()?;
         Ok(self)
@@ -462,6 +513,9 @@ impl AgentConfig {
         }
         self.validate_detection()?;
         self.validate_collector()?;
+        // La validación OT es aislable: un error aquí deshabilita OT pero no
+        // aborta el arranque del agente. Se expone vía `validate_ot()` para que
+        // el runtime la invoque y publique `configuration_error` en `/status`.
         Ok(())
     }
 
@@ -579,6 +633,49 @@ impl AgentConfig {
         Ok(())
     }
 
+    /// Valida la sección OT de forma aislable: un error aquí deshabilita OT
+    /// pero no aborta el arranque del agente (ADR-0026 §9.1).
+    pub fn validate_ot(&self) -> Result<(), ConfigError> {
+        if self.ot.host_key_env.trim().is_empty() {
+            return Err(ConfigError::Invalid {
+                field: "ot.host_key_env",
+                value: self.ot.host_key_env.clone(),
+                expected: "nombre de una variable de entorno",
+            });
+        }
+        if self.ot.host_key_file.as_os_str().is_empty() {
+            return Err(ConfigError::Invalid {
+                field: "ot.host_key_file",
+                value: self.ot.host_key_file.display().to_string(),
+                expected: "ruta para persistir la clave HMAC OT",
+            });
+        }
+        if self.ot.max_entries == 0 || self.ot.max_entries > 64 {
+            return Err(ConfigError::Invalid {
+                field: "ot.max_entries",
+                value: self.ot.max_entries.to_string(),
+                expected: "un entero entre 1 y 64 (MAX_ALLOWLIST_ENTRIES)",
+            });
+        }
+        if self.ot.enabled && self.ot.allowlist_file.is_none() {
+            return Err(ConfigError::Invalid {
+                field: "ot.allowlist_file",
+                value: "<ausente>".to_string(),
+                expected: "ruta al archivo de allowlist cuando OT está habilitado",
+            });
+        }
+        if let Some(path) = &self.ot.allowlist_file {
+            if path.as_os_str().is_empty() {
+                return Err(ConfigError::Invalid {
+                    field: "ot.allowlist_file",
+                    value: path.display().to_string(),
+                    expected: "ruta no vacía al archivo de allowlist",
+                });
+            }
+        }
+        Ok(())
+    }
+
     /// Resuelve la clave HMAC de `host_mark` (nunca se registra su valor).
     ///
     /// Precedencia: variable de entorno nombrada por `privacy.hmac_key_env` →
@@ -592,64 +689,32 @@ impl AgentConfig {
         &self,
         lookup: impl Fn(&str) -> Option<String>,
     ) -> Result<ResolvedHmacKey, ConfigError> {
-        if let Some(value) = lookup(&self.privacy.hmac_key_env) {
-            return Ok(ResolvedHmacKey {
-                key: value.into_bytes(),
-                generated: false,
-                path: None,
-            });
-        }
+        resolve_hmac_key_parts(
+            &self.privacy.hmac_key_env,
+            &self.privacy.hmac_key_file,
+            "privacy.hmac_key_file",
+            lookup,
+        )
+    }
 
-        let path = &self.privacy.hmac_key_file;
-        match std::fs::read(path) {
-            Ok(bytes) if !bytes.is_empty() => Ok(ResolvedHmacKey {
-                key: bytes,
-                generated: false,
-                path: Some(path.clone()),
-            }),
-            Ok(_) => Err(ConfigError::Invalid {
-                field: "privacy.hmac_key_file",
-                value: path.display().to_string(),
-                expected: "archivo no vacío con la clave HMAC",
-            }),
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-                let key = random_hmac_key();
-                match write_new_key_file(path, &key) {
-                    Ok(()) => Ok(ResolvedHmacKey {
-                        key,
-                        generated: true,
-                        path: Some(path.clone()),
-                    }),
-                    // Otro proceso ganó la carrera: se usa la clave ya persistida.
-                    Err(write_error) if write_error.kind() == std::io::ErrorKind::AlreadyExists => {
-                        let bytes = std::fs::read(path).map_err(|source| ConfigError::Io {
-                            path: path.clone(),
-                            source,
-                        })?;
-                        if bytes.is_empty() {
-                            return Err(ConfigError::Invalid {
-                                field: "privacy.hmac_key_file",
-                                value: path.display().to_string(),
-                                expected: "archivo no vacío con la clave HMAC",
-                            });
-                        }
-                        Ok(ResolvedHmacKey {
-                            key: bytes,
-                            generated: false,
-                            path: Some(path.clone()),
-                        })
-                    }
-                    Err(source) => Err(ConfigError::Io {
-                        path: path.clone(),
-                        source,
-                    }),
-                }
-            }
-            Err(source) => Err(ConfigError::Io {
-                path: path.clone(),
-                source,
-            }),
-        }
+    /// Resuelve la clave HMAC OT de `host_key` (derivación independiente de IT).
+    pub fn resolve_ot_hmac_key(&self) -> Result<ResolvedHmacKey, ConfigError> {
+        self.resolve_ot_hmac_key_from(|key| {
+            std::env::var(key).ok().filter(|value| !value.is_empty())
+        })
+    }
+
+    /// Variante testeable de `resolve_ot_hmac_key`.
+    pub fn resolve_ot_hmac_key_from(
+        &self,
+        lookup: impl Fn(&str) -> Option<String>,
+    ) -> Result<ResolvedHmacKey, ConfigError> {
+        resolve_hmac_key_parts(
+            &self.ot.host_key_env,
+            &self.ot.host_key_file,
+            "ot.host_key_file",
+            lookup,
+        )
     }
 
     /// Resuelve el token desde `ingest.token_env`. El valor no se registra en logs.
@@ -754,6 +819,74 @@ fn write_new_key_file(path: &Path, key: &[u8]) -> std::io::Result<()> {
     let mut file = options.open(path)?;
     file.write_all(key)?;
     file.sync_all()
+}
+
+/// Resuelve una clave HMAC a partir de un nombre de variable de entorno y una
+/// ruta de archivo, con la misma precedencia que `resolve_hmac_key`:
+/// env → archivo existente → clave nueva persistida.
+fn resolve_hmac_key_parts(
+    env_name: &str,
+    file_path: &Path,
+    field: &'static str,
+    lookup: impl Fn(&str) -> Option<String>,
+) -> Result<ResolvedHmacKey, ConfigError> {
+    if let Some(value) = lookup(env_name) {
+        return Ok(ResolvedHmacKey {
+            key: value.into_bytes(),
+            generated: false,
+            path: None,
+        });
+    }
+
+    let path = file_path;
+    match std::fs::read(path) {
+        Ok(bytes) if !bytes.is_empty() => Ok(ResolvedHmacKey {
+            key: bytes,
+            generated: false,
+            path: Some(path.to_path_buf()),
+        }),
+        Ok(_) => Err(ConfigError::Invalid {
+            field,
+            value: path.display().to_string(),
+            expected: "archivo no vacío con la clave HMAC",
+        }),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            let key = random_hmac_key();
+            match write_new_key_file(path, &key) {
+                Ok(()) => Ok(ResolvedHmacKey {
+                    key,
+                    generated: true,
+                    path: Some(path.to_path_buf()),
+                }),
+                Err(write_error) if write_error.kind() == std::io::ErrorKind::AlreadyExists => {
+                    let bytes = std::fs::read(path).map_err(|source| ConfigError::Io {
+                        path: path.to_path_buf(),
+                        source,
+                    })?;
+                    if bytes.is_empty() {
+                        return Err(ConfigError::Invalid {
+                            field,
+                            value: path.display().to_string(),
+                            expected: "archivo no vacío con la clave HMAC",
+                        });
+                    }
+                    Ok(ResolvedHmacKey {
+                        key: bytes,
+                        generated: false,
+                        path: Some(path.to_path_buf()),
+                    })
+                }
+                Err(source) => Err(ConfigError::Io {
+                    path: path.to_path_buf(),
+                    source,
+                }),
+            }
+        }
+        Err(source) => Err(ConfigError::Io {
+            path: path.to_path_buf(),
+            source,
+        }),
+    }
 }
 
 #[cfg(test)]
@@ -1362,5 +1495,199 @@ mod tests {
         let error = AgentConfig::load(Path::new("no-existe-config.toml")).expect_err("falta");
         assert!(matches!(error, ConfigError::Io { .. }));
         assert!(error.to_string().contains("no-existe-config.toml"));
+    }
+
+    #[test]
+    fn ot_desactivado_por_defecto() {
+        let config = AgentConfig::default();
+        assert!(!config.ot.enabled);
+        assert!(config.ot.allowlist_file.is_none());
+        assert_eq!(config.ot.host_key_env, "SC_OT_HMAC_KEY");
+        assert_eq!(
+            config.ot.host_key_file,
+            PathBuf::from("./config/ot/.host-key")
+        );
+        assert_eq!(config.ot.max_entries, 64);
+        assert_eq!(config.ot.cooldown_windows, 120);
+        assert!(config.validate_ot().is_ok());
+    }
+
+    #[test]
+    fn parsea_seccion_ot_desde_toml() {
+        let config = AgentConfig::parse(
+            r#"
+            [ot]
+            enabled = true
+            allowlist_file = "ot/allowlist.txt"
+            host_key_env = "MI_OT_HMAC"
+            host_key_file = "ot/.host-key"
+            max_entries = 32
+            cooldown_windows = 0
+            "#,
+        )
+        .expect("config OT válido");
+        assert!(config.ot.enabled);
+        assert_eq!(
+            config.ot.allowlist_file,
+            Some(PathBuf::from("ot/allowlist.txt"))
+        );
+        assert_eq!(config.ot.host_key_env, "MI_OT_HMAC");
+        assert_eq!(config.ot.host_key_file, PathBuf::from("ot/.host-key"));
+        assert_eq!(config.ot.max_entries, 32);
+        assert_eq!(config.ot.cooldown_windows, 0);
+        assert!(config.validate_ot().is_ok());
+    }
+
+    #[test]
+    fn rechaza_claves_desconocidas_en_ot() {
+        let error = AgentConfig::parse(
+            "[ot]
+foo = 1
+",
+        )
+        .expect_err("typo");
+        assert!(matches!(error, ConfigError::Parse { .. }));
+    }
+
+    #[test]
+    fn validate_ot_rechaza_host_key_env_vacio() {
+        let mut config = AgentConfig::default();
+        config.ot.host_key_env = "   ".to_string();
+        let error = config.validate_ot().expect_err("env vacío");
+        assert!(matches!(
+            error,
+            ConfigError::Invalid {
+                field: "ot.host_key_env",
+                ..
+            }
+        ));
+    }
+
+    #[test]
+    fn validate_ot_rechaza_max_entries_fuera_de_rango() {
+        for value in [0usize, 65] {
+            let mut config = AgentConfig::default();
+            config.ot.max_entries = value;
+            let error = config.validate_ot().expect_err("max_entries inválido");
+            assert!(matches!(
+                error,
+                ConfigError::Invalid {
+                    field: "ot.max_entries",
+                    ..
+                }
+            ));
+        }
+    }
+
+    #[test]
+    fn validate_ot_rechaza_enabled_sin_allowlist() {
+        let mut config = AgentConfig::default();
+        config.ot.enabled = true;
+        let error = config.validate_ot().expect_err("sin allowlist");
+        assert!(matches!(
+            error,
+            ConfigError::Invalid {
+                field: "ot.allowlist_file",
+                ..
+            }
+        ));
+    }
+
+    #[test]
+    fn validate_ot_rechaza_allowlist_vacia() {
+        let mut config = AgentConfig::default();
+        config.ot.allowlist_file = Some(PathBuf::from(""));
+        let error = config.validate_ot().expect_err("ruta vacía");
+        assert!(matches!(
+            error,
+            ConfigError::Invalid {
+                field: "ot.allowlist_file",
+                ..
+            }
+        ));
+    }
+
+    #[test]
+    fn ot_aislado_no_aborta_parse() {
+        // Un error OT aislable no debe impedir el arranque del agente: el
+        // arranque global sigue válido y `validate_ot()` lo reporta.
+        let config = AgentConfig::parse(
+            "[ot]
+enabled = true
+",
+        )
+        .expect("parse ok");
+        assert!(config.validate().is_ok());
+        assert!(config.validate_ot().is_err());
+    }
+
+    #[test]
+    fn ot_host_key_se_resuelve_desde_entorno() {
+        let mut config = AgentConfig::default();
+        config.ot.host_key_env = "MI_OT_HMAC".to_string();
+        config.ot.host_key_file = PathBuf::from("no-se-debe-leer");
+        let resolved = config
+            .resolve_ot_hmac_key_from(|key| (key == "MI_OT_HMAC").then(|| "clave-ot".to_string()))
+            .expect("clave desde entorno");
+        assert_eq!(resolved.key, b"clave-ot");
+        assert!(!resolved.generated);
+        assert!(resolved.path.is_none());
+    }
+
+    #[test]
+    fn ot_host_key_se_genera_y_persiste() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let mut config = AgentConfig::default();
+        config.ot.host_key_file = dir.path().join("ot-host-key");
+        let first = config
+            .resolve_ot_hmac_key_from(|_| None)
+            .expect("genera clave");
+        assert!(first.generated);
+        assert_eq!(first.key.len(), HMAC_KEY_LEN);
+        let second = config
+            .resolve_ot_hmac_key_from(|_| None)
+            .expect("relee clave");
+        assert!(!second.generated);
+        assert_eq!(first.key, second.key);
+    }
+
+    #[test]
+    fn rutas_relativas_ot_se_resuelven_contra_el_config() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let config_path = dir.path().join("config.toml");
+        std::fs::write(
+            &config_path,
+            b"[ot]
+allowlist_file = \"config/allowlist.txt\"
+host_key_file = \"config/ot/.host-key\"
+",
+        )
+        .expect("escribe config");
+        let config = AgentConfig::load(&config_path).expect("config válido");
+        assert_eq!(
+            config.ot.allowlist_file,
+            Some(dir.path().join("config").join("allowlist.txt"))
+        );
+        assert_eq!(
+            config.ot.host_key_file,
+            dir.path().join("config").join("ot").join(".host-key")
+        );
+    }
+
+    #[test]
+    fn overrides_de_entorno_ot() {
+        let mut config = AgentConfig::default();
+        config
+            .with_env_from(|key| match key {
+                "SC_OT_ENABLED" => Some("yes".to_string()),
+                "SC_OT_ALLOWLIST_FILE" => Some("/tmp/allowlist.txt".to_string()),
+                _ => None,
+            })
+            .expect("overrides válidos");
+        assert!(config.ot.enabled);
+        assert_eq!(
+            config.ot.allowlist_file,
+            Some(PathBuf::from("/tmp/allowlist.txt"))
+        );
     }
 }

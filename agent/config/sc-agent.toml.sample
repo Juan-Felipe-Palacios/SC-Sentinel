@@ -85,3 +85,12 @@ listeners = [
 # Cache LRU de templates por socket (cada listener tiene la suya).
 template_cache_capacity = 10000
 template_cache_ttl_secs = 3600
+
+[ot]
+# OT es opt-in: desactivado por defecto. Requiere allowlist local para ot_new_master.
+enabled = false
+# allowlist_file = "./ot/allowlist.txt"
+host_key_env = "SC_OT_HMAC_KEY"
+host_key_file = "./config/ot/.host-key"
+max_entries = 64
+cooldown_windows = 120
