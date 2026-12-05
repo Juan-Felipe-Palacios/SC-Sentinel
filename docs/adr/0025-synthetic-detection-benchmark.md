@@ -280,6 +280,16 @@ hoja de entrada, verificado por test. Las dos reglas OT sin implementar se decla
 
 ## Lo que este ADR no decide
 
+- **No** valida escenarios con varios positivos o controles por regla: el
+  validador agrupa por `rule_id` y suma los conteos (`TP`/`FN` de los positivos,
+  `FP`/`TN` de los controles). El emparejamiento 1:1 positivo-control es un
+  supuesto del banco, no una propiedad verificada. Un banco con pares
+  múltiples por regla queda fuera del alcance de esta versión.
+- **No** exige identidad de ventanas más allá de su duración: la comparación
+  de atribuibilidad (`cada_par_difiere_en_una_sola_dimension`) verifica semilla,
+  duración de ventana, configuración e `input`, pero no los demás campos de
+  `Window` (`id`, `start`, `end`, `sequence`). Los escenarios personalizados son
+  responsables de mantener esos campos consistentes entre positivo y control.
 - **No** fija umbrales de aceptación ni declara que una regla «pasa».
 - **No** autoriza A2 ni A3, ni escribe el runner ni los fixtures: solo fija su formato.
 - **No** implementa `ot_write_outside_hours` ni `ot_it_zone_crossing`, ni adelanta F1.5/F2.

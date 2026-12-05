@@ -13,6 +13,7 @@ use sc_detect::DetectorConfig;
 use serde::Serialize;
 
 use crate::fixture::{Kind, Label, Scenario};
+use sc_detect::OtDetector;
 
 const BENCHMARK: &str = "sc-detect-synthetic";
 const DISCLAIMER: &str = "Evidencia sintética; no mide eficacia en tráfico real.";
@@ -27,6 +28,7 @@ pub enum Outcome {
     Correcto,
     Incorrecto,
     NoMedido,
+    NoImplementado,
 }
 
 #[derive(Debug, Serialize)]
@@ -95,6 +97,31 @@ pub struct Report {
 
 /// Evalúa una ventana contra el detector y cuenta la verdad de terreno declarada.
 pub fn evaluate(scenario: &Scenario, config: &DetectorConfig) -> ScenarioRun {
+    if RULES_NOT_IMPLEMENTED.contains(&scenario.rule_id.as_str()) {
+        return ScenarioRun {
+            scenario_id: scenario.scenario_id.clone(),
+            rule_id: scenario.rule_id.clone(),
+            kind: scenario.kind,
+            label: scenario.label,
+            seed: scenario.seed,
+            window_seconds: scenario.window.duration_ms / 1000,
+            outcome: Outcome::NoImplementado,
+            tp: 0,
+            fp: 0,
+            fn_count: 0,
+            tn: 0,
+            precision: None,
+            recall: None,
+            false_positives_per_day: None,
+            latency_windows: None,
+            has_control: false,
+            cross_rule_noise: Vec::new(),
+            rationale: scenario.rationale.clone(),
+        };
+    }
+    if scenario.kind == Kind::Secuencia {
+        return evaluate_secuencia(scenario);
+    }
     let input = scenario.input.to_detection_input();
     let alerts = sc_detect::detect(&scenario.window, &input, config).alerts;
     let observed: BTreeSet<&str> = alerts.iter().map(|alert| alert.rule_id.as_str()).collect();
@@ -179,6 +206,100 @@ pub fn evaluate(scenario: &Scenario, config: &DetectorConfig) -> ScenarioRun {
         latency_windows: None,
         // Lo completa `Report::build`: un positivo tiene control si el mismo
         // conjunto incluye un negativo de la misma regla.
+        has_control: false,
+        cross_rule_noise,
+        rationale: scenario.rationale.clone(),
+    }
+}
+
+/// Evalúa un escenario `secuencia` con `OtDetector` y cuenta la verdad de
+/// terreno declarada. La latencia real (varias ventanas) se mide en una etapa
+/// posterior; con una sola ventana queda `no_medida`.
+fn evaluate_secuencia(scenario: &Scenario) -> ScenarioRun {
+    let ot_config = scenario
+        .ot_config()
+        .unwrap_or_else(|error| panic!("{error}"));
+    let observations = scenario
+        .ot_observations()
+        .unwrap_or_else(|error| panic!("{error}"));
+    let mut detector = OtDetector::new(ot_config);
+    let events = detector.observe(scenario.window.sequence, &observations);
+    let observed: BTreeSet<&str> = events.iter().map(|event| event.rule.as_str()).collect();
+
+    let mut tp = 0;
+    let mut fn_count = 0;
+    for rule in &scenario.expected.alerts_required {
+        if observed.contains(rule.as_str()) {
+            tp += 1;
+        } else {
+            fn_count += 1;
+        }
+    }
+
+    let mut fp = 0;
+    let mut tn = 0;
+    for rule in &scenario.expected.alerts_forbidden {
+        if observed.contains(rule.as_str()) {
+            fp += 1;
+        } else {
+            tn += 1;
+        }
+    }
+
+    let outcome = if tp + fn_count + fp + tn == 0 {
+        Outcome::NoMedido
+    } else if fn_count > 0 || fp > 0 {
+        Outcome::Incorrecto
+    } else {
+        Outcome::Correcto
+    };
+
+    let window_seconds = scenario.window.duration_ms / 1000;
+    let negative_windows = if scenario.label == Label::Negativo {
+        1_u64
+    } else {
+        0
+    };
+    let exposure_days = negative_windows as f64 * window_seconds as f64 / 86_400.0;
+    let false_positives_per_day = if exposure_days > 0.0 {
+        Some(f64::from(fp) / exposure_days)
+    } else {
+        None
+    };
+
+    let cross_rule_noise = observed
+        .iter()
+        .filter(|rule| {
+            !scenario
+                .expected
+                .alerts_required
+                .iter()
+                .any(|item| item == *rule)
+                && !scenario
+                    .expected
+                    .alerts_forbidden
+                    .iter()
+                    .any(|item| item == *rule)
+        })
+        .map(|rule| (*rule).to_string())
+        .collect();
+
+    ScenarioRun {
+        scenario_id: scenario.scenario_id.clone(),
+        rule_id: scenario.rule_id.clone(),
+        kind: scenario.kind,
+        label: scenario.label,
+        seed: scenario.seed,
+        window_seconds,
+        outcome,
+        tp,
+        fp,
+        fn_count,
+        tn,
+        precision: None,
+        recall: None,
+        false_positives_per_day,
+        latency_windows: None,
         has_control: false,
         cross_rule_noise,
         rationale: scenario.rationale.clone(),
@@ -418,6 +539,7 @@ fn outcome_label(outcome: Outcome) -> &'static str {
         Outcome::Correcto => "correcto",
         Outcome::Incorrecto => "incorrecto",
         Outcome::NoMedido => "no medido",
+        Outcome::NoImplementado => "no implementado",
     }
 }
 

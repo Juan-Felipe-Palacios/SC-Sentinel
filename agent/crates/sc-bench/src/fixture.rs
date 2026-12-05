@@ -9,7 +9,8 @@
 use std::path::{Path, PathBuf};
 
 use sc_core::{AgentHealth, DetectionInput, HostSignal, PortStat, Window};
-use sc_detect::{Blacklist, DetectorConfig};
+use sc_detect::{Allowlist, Blacklist, DetectorConfig, OtConfig, OtObservation};
+use sc_ot::Protocol;
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
@@ -57,6 +58,61 @@ pub struct Config {
     #[serde(default)]
     pub blacklist: Vec<String>,
     pub detector: Detector,
+    /// Configuración OT (allowlist y anti-storm). Obligatoria en escenarios
+    /// `secuencia`; ausente en los de ventana.
+    #[serde(default)]
+    pub ot: Option<OtConfigFixture>,
+}
+
+/// Espejo local de `OtConfig` (allowlist como líneas de texto).
+#[derive(Debug, Deserialize)]
+pub struct OtConfigFixture {
+    #[serde(default)]
+    pub allowlist: Vec<String>,
+    pub max_events: usize,
+    pub cooldown_windows: u64,
+}
+
+/// Espejo local de `OtObservation`.
+#[derive(Debug, Deserialize)]
+pub struct OtObservationFixture {
+    pub client: String,
+    pub server: String,
+    pub protocol: String,
+    pub server_port: u16,
+    #[serde(default)]
+    pub fn_codes: Vec<u8>,
+    #[serde(default = "default_confidence")]
+    pub confidence: f64,
+}
+
+fn default_confidence() -> f64 {
+    0.95
+}
+
+impl OtObservationFixture {
+    pub fn to_observation(&self) -> Result<OtObservation, String> {
+        let protocol = match self.protocol.as_str() {
+            "modbus" => Protocol::Modbus,
+            "s7comm" => Protocol::S7Comm,
+            "s7comm_plus" => Protocol::S7CommPlus,
+            "dnp3" => Protocol::Dnp3,
+            "iec104" => Protocol::Iec104,
+            other => {
+                return Err(format!(
+                    "protocolo OT desconocido en la observación: {other}"
+                ))
+            }
+        };
+        Ok(OtObservation {
+            client: self.client.clone(),
+            server: self.server.clone(),
+            protocol,
+            server_port: self.server_port,
+            fn_codes: self.fn_codes.clone(),
+            confidence: self.confidence,
+        })
+    }
 }
 
 /// Espejo explícito de `DetectorConfig` (sin `Blacklist`, que va aparte).
@@ -125,10 +181,13 @@ impl HostFixture {
 
 #[derive(Debug, Deserialize)]
 pub struct Input {
+    #[serde(default)]
     pub hosts: Vec<HostFixture>,
     #[serde(default)]
     pub ports: Vec<PortStat>,
     pub health: AgentHealth,
+    #[serde(default)]
+    pub observations: Vec<OtObservationFixture>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -148,11 +207,28 @@ impl Scenario {
     }
 
     fn validate(&self) -> Result<(), String> {
-        if self.kind != Kind::Ventana {
-            return Err(format!(
-                "{}: A2 solo implementa escenarios `ventana`; `secuencia` llega con el primer escenario OT",
-                self.scenario_id
-            ));
+        match self.kind {
+            Kind::Ventana => {}
+            Kind::Secuencia => {
+                if self.rule_id != "ot_new_master" {
+                    return Err(format!(
+                        "{}: `secuencia` solo está implementado para `ot_new_master`",
+                        self.scenario_id
+                    ));
+                }
+                if self.config.ot.is_none() {
+                    return Err(format!(
+                        "{}: falta `config.ot` en un escenario `secuencia`",
+                        self.scenario_id
+                    ));
+                }
+                if self.input.observations.is_empty() {
+                    return Err(format!(
+                        "{}: un escenario `secuencia` necesita al menos una observación",
+                        self.scenario_id
+                    ));
+                }
+            }
         }
 
         let listed = match self.label {
@@ -193,6 +269,30 @@ impl Scenario {
             min_drops: detector.min_drops,
             min_parse_errors: detector.min_parse_errors,
         })
+    }
+
+    pub fn ot_config(&self) -> Result<OtConfig, String> {
+        let ot = self.config.ot.as_ref().ok_or_else(|| {
+            format!(
+                "{}: falta `config.ot` para un escenario secuencia",
+                self.scenario_id
+            )
+        })?;
+        let allowlist = Allowlist::from_lines(&ot.allowlist.join("\n"))
+            .map_err(|error| format!("{}: allowlist inválida: {error}", self.scenario_id))?;
+        Ok(OtConfig {
+            allowlist,
+            max_events: ot.max_events,
+            cooldown_windows: ot.cooldown_windows,
+        })
+    }
+
+    pub fn ot_observations(&self) -> Result<Vec<OtObservation>, String> {
+        self.input
+            .observations
+            .iter()
+            .map(OtObservationFixture::to_observation)
+            .collect()
     }
 }
 
@@ -285,6 +385,7 @@ mod tests {
                 "blacklist_hit",
                 "dns_tunneling",
                 "inbound_port_scan",
+                "ot_new_master",
                 "port_scan",
                 "volume_anomaly",
             ]
@@ -363,7 +464,7 @@ mod tests {
             );
             pairs += 1;
         }
-        assert_eq!(pairs, 5, "se esperan los cinco pares IT");
+        assert_eq!(pairs, 6, "se esperan los cinco pares IT más el par OT");
     }
 
     /// Un control que dispara su propia regla debe bajar la precisión del par:

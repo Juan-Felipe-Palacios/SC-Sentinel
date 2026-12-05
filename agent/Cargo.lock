@@ -3362,6 +3362,7 @@ dependencies = [
  "chrono",
  "sc-core",
  "sc-detect",
+ "sc-ot",
  "serde",
  "serde_json",
 ]
