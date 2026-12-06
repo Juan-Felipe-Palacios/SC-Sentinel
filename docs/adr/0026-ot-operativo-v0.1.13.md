@@ -134,7 +134,21 @@ OT habilitado + allowlist inválida → OT deshabilitado, captura y detección I
 
 La clave HMAC OT se resuelve con la misma precedencia que la clave de `host_mark` (variable de entorno → archivo → generada y persistida), pero con variables y archivos propios (`SC_OT_HMAC_KEY` / `config/ot/.host-key`) para **no reutilizar** la clave de IT. El `host_key` se calcula antes de construir `OtObservation`/`OtEvent`; la allowlist guarda esa misma representación.
 
-La documentación actual de `sc-detect` ("misma derivación que `top_hosts`") se corrige en H1: la derivación OT es independiente de la de IT, aunque el algoritmo (HMAC sobre la IP) sea el mismo. El operador obtiene los `host_key` para configurar la allowlist mediante una herramienta/CLI documentada (fuera de alcance de H0); el contrato es: `host_key = HMAC(clave OT, IP del maestro)`.
+La documentación actual de `sc-detect` ("misma derivación que `top_hosts`") se corrige en H1: la derivación OT es independiente de la de IT, aunque el algoritmo (HMAC sobre la IP) sea el mismo. El contrato es: `host_key = HMAC(clave OT, IP del maestro)`.
+
+**Herramienta del operador (H2, 2026-12-06):** el mismo binario del agente emite la línea de allowlist; no hay un ejecutable aparte porque `package-release.ps1` publica solo `sc-sentinel-agent.exe`:
+
+```
+sc-sentinel-agent.exe --derive-ot-host-key <IPv4> [--ot-protocol <nombre>] [--ot-port <puerto>] [--config <ruta>]
+```
+
+- Resuelve la clave con la precedencia de §9.1 (`ot.host_key_env` → `ot.host_key_file` → generada y persistida). Si la genera, avisa por stderr con la ruta del archivo; nunca imprime la clave.
+- Deriva el `host_key` con `sc_capture::ot_host_key_hex` (HMAC-SHA256 sobre la IPv4, truncado a 16 bytes, 32 hex en minúsculas), la misma función que usa la captura pasiva.
+- Escribe en stdout una única línea `host_key protocolo puerto`, lista para el archivo de allowlist. Protocolo por defecto `modbus`; puerto por defecto el canónico del protocolo (502, 102, 20000 o 2404).
+- Antes de emitir, valida la línea con `Allowlist::from_lines`. Una IPv4 inválida, un nombre de host, una IPv6, un protocolo desconocido o un puerto no numérico terminan con código 2 y stdout vacío.
+- `--config` debe apuntar al `config.toml` del servicio: las rutas relativas de `[ot]` se resuelven contra su directorio, como en el arranque. Sin `--config` aplican los defaults y el directorio de trabajo, que puede no ser el del servicio.
+
+Cobertura en `sc-agent`: la línea derivada coincide con el `client` de una observación Modbus real del parser, usa el puerto canónico, la acepta `Allowlist::from_lines`, rechaza protocolos no admitidos y clap rechaza nombres de host o IPv6. El test de privacidad de clase C (`agent/crates/sc-agent/tests/ot_privacy_class_c.rs`) recorre snapshot saneado, envelope y `/status`.
 
 ### 9.4 Cobertura de paquetes
 

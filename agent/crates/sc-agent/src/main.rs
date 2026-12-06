@@ -19,6 +19,7 @@ use sc_sync::{
 };
 use sc_telemetry::status::{StatusConfig, StatusServer, StatusShared, WindowStatus, STATUS_ADDR};
 use sc_telemetry::{logging, HealthRegistry};
+use std::net::Ipv4Addr;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc as std_mpsc;
@@ -87,6 +88,92 @@ struct Args {
     /// Puertos UDP del colector separados por coma; elegirlos lo habilita.
     #[arg(long = "collector-port", value_delimiter = ',', value_name = "PORT")]
     collector_ports: Vec<u16>,
+    /// Deriva el `host_key` OT de una IPv4 y emite la línea de allowlist
+    /// (`host_key protocolo puerto`) en stdout; no arranca el agente.
+    ///
+    /// Usá `--config` con el `config.toml` del servicio para que el archivo de
+    /// la clave HMAC OT se resuelva contra su directorio, igual que al arrancar.
+    #[arg(long = "derive-ot-host-key", value_name = "IPV4")]
+    derive_ot_host_key: Option<Ipv4Addr>,
+    /// Protocolo de la línea derivada: modbus, s7comm, s7comm_plus, dnp3 o iec104.
+    #[arg(
+        long = "ot-protocol",
+        default_value = "modbus",
+        value_name = "PROTOCOLO",
+        requires = "derive_ot_host_key"
+    )]
+    ot_protocol: String,
+    /// Puerto del servidor OT; por defecto, el canónico del protocolo.
+    #[arg(
+        long = "ot-port",
+        value_name = "PUERTO",
+        requires = "derive_ot_host_key"
+    )]
+    ot_port: Option<u16>,
+}
+
+/// Línea de allowlist para un maestro OT: `host_key protocolo puerto`.
+///
+/// Deriva el `host_key` con la misma función que la captura
+/// (`sc_capture::ot_host_key_hex`, 32 hex en minúsculas) y valida el resultado
+/// con `Allowlist::from_lines`, que es el parser real del archivo: una línea
+/// que no cargue ahí no se emite.
+fn ot_allowlist_line(
+    key: &[u8],
+    ip: Ipv4Addr,
+    protocol_name: &str,
+    port: Option<u16>,
+) -> Result<String, String> {
+    let protocol = sc_detect::protocol_from_name(protocol_name).ok_or_else(|| {
+        format!(
+            "protocolo no admitido: {protocol_name} (modbus, s7comm, s7comm_plus, dnp3, iec104)"
+        )
+    })?;
+    let port = port.unwrap_or_else(|| protocol.canonical_port());
+    let host_key = sc_capture::ot_host_key_hex(key, u32::from(ip) as u128);
+    let line = format!("{host_key} {} {port}", protocol.as_str());
+    Allowlist::from_lines(&line).map_err(|error| format!("línea generada inválida: {error}"))?;
+    Ok(line)
+}
+
+/// Implementación de `--derive-ot-host-key`: resuelve la clave HMAC OT con la
+/// precedencia del agente (variable → archivo → generada y persistida) y
+/// escribe la línea en stdout. Nunca imprime la clave.
+fn derive_ot_host_key(args: &Args, ip: Ipv4Addr) -> i32 {
+    let config = match &args.config {
+        Some(path) => AgentConfig::load(path),
+        None => AgentConfig::from_env(),
+    };
+    let config = match config {
+        Ok(config) => config,
+        Err(error) => {
+            eprintln!("sc-sentinel-agent: configuración inválida: {error}");
+            return 2;
+        }
+    };
+    let resolved = match config.resolve_ot_hmac_key() {
+        Ok(resolved) => resolved,
+        Err(error) => {
+            eprintln!("sc-sentinel-agent: clave HMAC OT irresoluble: {error}");
+            return 2;
+        }
+    };
+    if resolved.generated {
+        eprintln!(
+            "sc-sentinel-agent: clave HMAC OT nueva persistida en {}; el agente debe usar el mismo archivo",
+            config.ot.host_key_file.display()
+        );
+    }
+    match ot_allowlist_line(&resolved.key, ip, &args.ot_protocol, args.ot_port) {
+        Ok(line) => {
+            println!("{line}");
+            0
+        }
+        Err(error) => {
+            eprintln!("sc-sentinel-agent: {error}");
+            2
+        }
+    }
 }
 
 /// Punto de entrada sync: en Windows decide primero si lo lanzó el SCM
@@ -118,6 +205,10 @@ fn main() {
 /// parseo; `run_agent` devuelve el código de salida real del daemon).
 async fn run_cli() -> i32 {
     let args = Args::parse();
+
+    if let Some(ip) = args.derive_ot_host_key {
+        return derive_ot_host_key(&args, ip);
+    }
 
     // En modo CLI las señales vienen de la consola (Ctrl+C / SIGTERM). Como
     // servicio las aporta el SCM, que llama a `notify_shutdown_signal`.
@@ -1469,6 +1560,108 @@ mod tests {
         let error = Args::try_parse_from(["sc-sentinel-agent", "--collector", "--no-collector"])
             .expect_err("flags contradictorios");
         assert_eq!(error.kind(), clap::error::ErrorKind::ArgumentConflict);
+    }
+
+    /// Ethernet + IPv4 + TCP con un request Modbus de 10.0.0.1:1234 a
+    /// 10.0.0.2:502, para comparar la CLI con el pipeline real.
+    fn modbus_request_packet() -> Vec<u8> {
+        let payload: [u8; 8] = [0x00, 0x01, 0x00, 0x00, 0x00, 0x02, 0x01, 0x03];
+        let mut tcp = Vec::new();
+        tcp.extend_from_slice(&1234u16.to_be_bytes());
+        tcp.extend_from_slice(&502u16.to_be_bytes());
+        tcp.extend_from_slice(&1u32.to_be_bytes());
+        tcp.extend_from_slice(&[0, 0, 0, 1]);
+        tcp.push(0x50);
+        tcp.push(0x18);
+        tcp.extend_from_slice(&[0x05, 0xb4, 0, 0, 0, 0]);
+        tcp.extend_from_slice(&payload);
+
+        let mut packet = vec![0u8; 12];
+        packet.extend_from_slice(&[0x08, 0x00]);
+        packet.push(0x45);
+        packet.push(0);
+        packet.extend_from_slice(&((20 + tcp.len()) as u16).to_be_bytes());
+        packet.extend_from_slice(&[0, 1, 0x40, 0]);
+        packet.push(64);
+        packet.push(6);
+        packet.extend_from_slice(&[0, 0]);
+        packet.extend_from_slice(&[10, 0, 0, 1]);
+        packet.extend_from_slice(&[10, 0, 0, 2]);
+        packet.extend_from_slice(&tcp);
+        packet
+    }
+
+    #[test]
+    fn la_cli_deriva_el_mismo_host_key_que_la_captura() {
+        let key = b"ot-test-key";
+        let ip = Ipv4Addr::new(10, 0, 0, 1);
+        let line = ot_allowlist_line(key, ip, "modbus", None).expect("línea derivada");
+        assert_eq!(
+            line,
+            format!(
+                "{} modbus 502",
+                sc_capture::ot_host_key_hex(key, u32::from(ip) as u128)
+            )
+        );
+
+        let (_, ot) = sc_capture::parse_packet(
+            &LocalIpSet::default(),
+            &modbus_request_packet(),
+            0,
+            Some(key),
+        )
+        .expect("sin error");
+        let ot = ot.expect("observación Modbus");
+        assert_eq!(
+            ot.client,
+            line.split(' ').next().unwrap(),
+            "la línea de la allowlist debe ser el mismo host_key que emite la captura"
+        );
+    }
+
+    #[test]
+    fn la_linea_derivada_valida_en_la_allowlist_y_usa_el_puerto_canonico() {
+        let key = b"ot-test-key";
+        let line = ot_allowlist_line(key, Ipv4Addr::new(192, 168, 1, 10), "iec104", None)
+            .expect("línea derivada");
+        assert!(line.ends_with(" iec104 2404"), "{line}");
+
+        let parsed = Allowlist::from_lines(&line).expect("la allowlist acepta la línea");
+        assert_eq!(parsed.len(), 1);
+        assert!(parsed.allows(
+            line.split(' ').next().unwrap(),
+            sc_detect::protocol_from_name("iec104").unwrap(),
+            2404
+        ));
+
+        let custom = ot_allowlist_line(key, Ipv4Addr::new(192, 168, 1, 10), "modbus", Some(8502))
+            .expect("puerto no canónico explícito");
+        assert!(custom.ends_with(" modbus 8502"), "{custom}");
+
+        assert!(
+            ot_allowlist_line(key, Ipv4Addr::new(192, 168, 1, 10), "bacnet", None).is_err(),
+            "un protocolo fuera de la allowlist no debe emitir línea"
+        );
+    }
+
+    #[test]
+    fn la_cli_rechaza_nombres_de_host_y_acepta_ipv4() {
+        assert!(Args::try_parse_from([
+            "sc-sentinel-agent",
+            "--derive-ot-host-key",
+            "plc01.planta.local"
+        ])
+        .is_err());
+        assert!(
+            Args::try_parse_from(["sc-sentinel-agent", "--derive-ot-host-key", "::1"]).is_err(),
+            "solo se admiten IPv4"
+        );
+
+        let args = Args::try_parse_from(["sc-sentinel-agent", "--derive-ot-host-key", "10.0.0.1"])
+            .expect("IPv4 válida");
+        assert_eq!(args.derive_ot_host_key, Some(Ipv4Addr::new(10, 0, 0, 1)));
+        assert_eq!(args.ot_protocol, "modbus");
+        assert_eq!(args.ot_port, None);
     }
 
     #[test]

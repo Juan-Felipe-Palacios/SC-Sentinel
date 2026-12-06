@@ -242,7 +242,13 @@ const MAX_HOST_KEY_ENTRIES: usize = 1024;
 const HOST_KEY_TTL_NS: i64 = 600 * 1_000_000_000;
 
 /// `host_key` = HMAC-SHA256(clave OT, IP) truncado a 16 bytes, en hex.
-fn hmac_host_key(key: &[u8], ip: u128) -> String {
+///
+/// Es la representación canónica de la identidad OT (32 hex en minúsculas) y
+/// la que emite `sc-sentinel-agent --derive-ot-host-key` para armar la
+/// allowlist: ambos caminos comparten esta función, y un test de `sc-agent`
+/// verifica que la línea emitida coincida con el `client` de una observación
+/// real del parser.
+pub fn ot_host_key_hex(key: &[u8], ip: u128) -> String {
     let mut mac = Hmac::<Sha256>::new_from_slice(key).expect("HMAC key");
     mac.update(&ip.to_be_bytes());
     let tag = mac.finalize().into_bytes();
@@ -267,7 +273,7 @@ impl HostKeyCache {
             *last_seen = ts;
             return cached.clone();
         }
-        let computed = hmac_host_key(key, ip);
+        let computed = ot_host_key_hex(key, ip);
         if self.entries.len() < MAX_HOST_KEY_ENTRIES {
             self.entries.insert(ip, (computed.clone(), ts));
         }
@@ -602,7 +608,7 @@ fn ot_observation_from_payload(
     let mut cache = ctx.host_keys;
     let mut host_key = |ip: u128| match cache.as_deref_mut() {
         Some(cache) => cache.host_key(key, ip, ts),
-        None => hmac_host_key(key, ip),
+        None => ot_host_key_hex(key, ip),
     };
     let client = host_key(client_ip);
     let server = host_key(server_ip);
@@ -737,7 +743,7 @@ mod tests {
     }
 
     fn host_key(ip: u128, key: &[u8]) -> String {
-        hmac_host_key(key, ip)
+        ot_host_key_hex(key, ip)
     }
 
     const MODBUS_PAYLOAD: [u8; 8] = [0x00, 0x01, 0x00, 0x00, 0x00, 0x02, 0x01, 0x03];
@@ -1120,7 +1126,7 @@ mod tests {
         let ip = 0x0a00_0001u128;
 
         let first = cache.host_key(key, ip, 0);
-        assert_eq!(first, hmac_host_key(key, ip));
+        assert_eq!(first, ot_host_key_hex(key, ip));
         assert_eq!(
             cache.host_key(key, ip, 1),
             first,

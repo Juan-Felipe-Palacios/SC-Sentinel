@@ -42,6 +42,19 @@ fn hostname_re() -> &'static Regex {
     })
 }
 
+/// MAC de seis pares hex separados por `:` o `-`.
+///
+/// Necesita patrón propio: [`should_redact_ipv6`] exige letras hex para no
+/// confundir una hora (`10:30:00`), así que una MAC compuesta solo por dígitos
+/// (`00:11:22:33:44:55`) se le escapaba. Seis pares no son una marca de tiempo.
+fn mac_re() -> &'static Regex {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    RE.get_or_init(|| {
+        Regex::new(r"(?:[0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}|(?:[0-9A-Fa-f]{2}-){5}[0-9A-Fa-f]{2}")
+            .expect("regex de MAC válida")
+    })
+}
+
 /// IPv6 y MAC comparten forma. Solo se redactan si el match tiene letras
 /// hexadecimales o `::`, para no confundir marcas de tiempo (`10:30:00`) con
 /// direcciones — el mismo filtro que el saneador del web.
@@ -54,7 +67,8 @@ fn should_redact_ipv6(candidate: &str) -> bool {
 
 /// Redacta IPv4, IPv6/MAC y nombres de host embebidos en texto libre.
 fn sanitize_class_c_value(value: &str) -> String {
-    let ipv4_clean = ipv4_re().replace_all(value, CLASS_C_REDACTED);
+    let mac_clean = mac_re().replace_all(value, CLASS_C_REDACTED);
+    let ipv4_clean = ipv4_re().replace_all(&mac_clean, CLASS_C_REDACTED);
     let ipv6_clean = ipv6_re().replace_all(&ipv4_clean, |caps: &regex::Captures<'_>| {
         let candidate = &caps[0];
         if should_redact_ipv6(candidate) {
@@ -70,7 +84,7 @@ fn sanitize_class_c_value(value: &str) -> String {
 
 /// `true` si el texto contiene una IP, una MAC o un nombre de host.
 fn contains_class_c(value: &str) -> bool {
-    if ipv4_re().is_match(value) || hostname_re().is_match(value) {
+    if ipv4_re().is_match(value) || mac_re().is_match(value) || hostname_re().is_match(value) {
         return true;
     }
     ipv6_re()
@@ -157,6 +171,12 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn redacta_mac_sin_letras_hex() {
+        assert!(!sanitize_class_c_value("mac 00:11:22:33:44:55").contains("11:22:33"));
+        assert!(!sanitize_class_c_value("mac 00-11-22-33-44-55").contains("11-22-33"));
     }
 
     #[test]

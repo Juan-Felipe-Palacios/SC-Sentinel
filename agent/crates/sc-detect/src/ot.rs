@@ -172,6 +172,12 @@ impl Allowlist {
                     line: index + 1,
                     value: fields[2].to_string(),
                 })?;
+            if port == 0 {
+                return Err(AllowlistError::InvalidLine {
+                    line: index + 1,
+                    value: fields[2].to_string(),
+                });
+            }
             entries.push(AllowlistEntry {
                 host_key: fields[0].to_string(),
                 protocol,
@@ -354,6 +360,14 @@ fn truncate(value: &str) -> String {
         return value.to_string();
     }
     value.chars().take(MAX_EVIDENCE_VALUE_LEN).collect()
+}
+
+/// Resuelve el nombre canónico de un protocolo admitido en la allowlist.
+///
+/// Es el mismo vocabulario que acepta `from_lines`; lo usa la CLI que deriva
+/// el `host_key` para no duplicar la lista de nombres.
+pub fn protocol_from_name(value: &str) -> Option<Protocol> {
+    parse_protocol(value)
 }
 
 fn parse_protocol(value: &str) -> Option<Protocol> {
@@ -661,6 +675,10 @@ mod tests {
         ));
         assert!(matches!(
             Allowlist::from_lines("0123456789abcdef0123456789abcdef modbus 99999"),
+            Err(AllowlistError::InvalidLine { .. })
+        ));
+        assert!(matches!(
+            Allowlist::from_lines("0123456789abcdef0123456789abcdef modbus 0"),
             Err(AllowlistError::InvalidLine { .. })
         ));
         assert!(matches!(

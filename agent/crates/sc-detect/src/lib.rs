@@ -22,7 +22,8 @@ pub mod ot;
 
 pub use blacklist::{Blacklist, BlacklistError};
 pub use ot::{
-    build_ot_block, Allowlist, AllowlistEntry, AllowlistError, OtConfig, OtDetector, OtObservation,
+    build_ot_block, protocol_from_name, Allowlist, AllowlistEntry, AllowlistError, OtConfig,
+    OtDetector, OtObservation,
 };
 
 use sc_core::{
