@@ -61,6 +61,7 @@ fn update(i: u64) -> FlowUpdate {
         bytes: 1_400,
         packets: 1,
         direction: Direction::Out,
+        ot: None,
     }
 }
 

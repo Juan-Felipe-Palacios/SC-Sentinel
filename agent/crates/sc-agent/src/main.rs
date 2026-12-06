@@ -11,7 +11,7 @@ use sc_collector::{
     Collector, CollectorConfig, CollectorHandle, CollectorMetrics, ListenerConfig, ProtocolFilter,
 };
 use sc_config::{AgentConfig, CollectorSection};
-use sc_detect::{Blacklist, DetectorConfig};
+use sc_detect::{Allowlist, Blacklist, DetectorConfig, OtConfig, OtDetector};
 use sc_geo::{GeoLite2Asn, GeoLite2Country, NoLookup};
 use sc_sync::{
     build_envelope, rebase_device_id, Applied, DeviceInfo, IngestClient, Spool, SpoolConfig,
@@ -393,6 +393,82 @@ pub(crate) async fn run_agent(args: Args) -> i32 {
         );
     }
 
+    // OT (M6): configuración aislable. Un error aquí deshabilita OT pero
+    // mantiene la captura y la detección IT, publicando configuration_error
+    // en /status. Nunca se sustituye por una allowlist vacía.
+    let mut ot_enabled = config.ot.enabled;
+    let mut ot_configuration_error: Option<String> = None;
+    if ot_enabled {
+        if let Err(error) = config.validate_ot() {
+            ot_enabled = false;
+            ot_configuration_error = Some("ot: configuración inválida".to_string());
+            tracing::warn!(event = "ot_configuration_error", %error, "OT deshabilitado por configuración");
+        }
+    }
+    let mut ot_hmac_key_bytes: Option<Vec<u8>> = None;
+    let ot_detector: Option<OtDetector> = if ot_enabled {
+        // Clave HMAC OT específica (no reutiliza la de IT).
+        let ot_hmac_key = match config.resolve_ot_hmac_key() {
+            Ok(resolved) => {
+                if resolved.generated {
+                    tracing::warn!(
+                        event = "ot_hmac_key_generated",
+                        "clave HMAC OT generada y persistida"
+                    );
+                }
+                resolved.key
+            }
+            Err(error) => {
+                ot_enabled = false;
+                ot_configuration_error = Some("ot: clave HMAC irresoluble".to_string());
+                tracing::warn!(event = "ot_configuration_error", %error, "OT deshabilitado");
+                Vec::new()
+            }
+        };
+        if !ot_enabled {
+            None
+        } else {
+            ot_hmac_key_bytes = Some(ot_hmac_key.clone());
+            // Allowlist: archivo obligatorio si OT está habilitado.
+            let allowlist = match &config.ot.allowlist_file {
+                Some(path) => match Allowlist::from_path(path) {
+                    Ok(list) => list,
+                    Err(error) => {
+                        ot_enabled = false;
+                        ot_configuration_error = Some("ot: allowlist inválida".to_string());
+                        tracing::warn!(event = "ot_configuration_error", %error, "OT deshabilitado");
+                        Allowlist::default()
+                    }
+                },
+                None => {
+                    ot_enabled = false;
+                    ot_configuration_error = Some("ot: allowlist ausente".to_string());
+                    tracing::warn!(
+                        event = "ot_configuration_error",
+                        "OT deshabilitado: falta allowlist"
+                    );
+                    Allowlist::default()
+                }
+            };
+            if !ot_enabled {
+                ot_hmac_key_bytes = None;
+                None
+            } else {
+                let ot_config = OtConfig {
+                    allowlist,
+                    max_events: config.ot.max_entries,
+                    cooldown_windows: config.ot.cooldown_windows,
+                };
+                Some(OtDetector::new(ot_config))
+            }
+        }
+    } else {
+        None
+    };
+    if !ot_enabled && config.ot.enabled {
+        tracing::warn!(event = "ot_disabled", "OT deshabilitado");
+    }
+
     // Channels
     let (snap_tx, mut snap_rx) = mpsc::channel::<AggregatedWindow>(1000);
 
@@ -425,7 +501,7 @@ pub(crate) async fn run_agent(args: Args) -> i32 {
             );
             return 2;
         };
-        match run_offline(fixture, LocalIpSet::default()) {
+        match run_offline(fixture, LocalIpSet::default(), ot_hmac_key_bytes.clone()) {
             Ok(capture) => capture,
             Err(error) => {
                 tracing::error!(event = "offline_load_failed", %error, "no se pudo abrir el fixture pcap");
@@ -483,7 +559,13 @@ pub(crate) async fn run_agent(args: Args) -> i32 {
                     ),
                 }
 
-                match run_live_with_updates(iface, initial, ip_rx, ip_dirty) {
+                match run_live_with_updates(
+                    iface,
+                    initial,
+                    ip_rx,
+                    ip_dirty,
+                    ot_hmac_key_bytes.clone(),
+                ) {
                     Ok(capture) => capture,
                     Err(error) => {
                         tracing::error!(event = "capture_start_failed", %error, interface = iface, "no se pudo abrir la captura");
@@ -593,6 +675,10 @@ pub(crate) async fn run_agent(args: Args) -> i32 {
             let mut spool = spool_stats.lock().await;
             let bytes = spool.len_bytes().unwrap_or(0);
             spool_health.spool_bytes.store(bytes, Ordering::Relaxed);
+            let ot_pending = spool.pending_ot_batches().unwrap_or(0);
+            spool_health
+                .ot_pending_batches
+                .store(ot_pending, Ordering::Relaxed);
             // §9.4: la cota (edad y 500 MB) se aplica aunque el backend esté caído.
             ticks += 1;
             if ticks % RETENTION_EVERY_TICKS == 0 {
@@ -651,6 +737,8 @@ pub(crate) async fn run_agent(args: Args) -> i32 {
             // La interfaz que el agente ya usa para capturar: no se relee del
             // binPath del SCM, que puede estar editado a mano.
             interface: args.interface.clone(),
+            ot_enabled,
+            ot_configuration_error: ot_configuration_error.clone(),
         },
     );
     let client = match IngestClient::new(endpoint, api_key) {
@@ -666,15 +754,30 @@ pub(crate) async fn run_agent(args: Args) -> i32 {
     let device_clone = device.clone();
     let status_windows = status_shared.clone();
     let spooler_handle = tokio::spawn(async move {
+        let mut ot_detector = ot_detector;
         let seq_base = sequence_base();
         while let Some(frame) = snap_rx.recv().await {
             let AggregatedWindow {
                 window,
                 mut snapshot,
                 signals,
+                ot_observations,
             } = frame;
             let detected =
                 sc_detect::detect_and_apply(&window, &signals, &detector_config, &mut snapshot);
+            // OT pasivo (M6): alimenta el detector con las observaciones normalizadas
+            // capturadas en esta ventana y pobla `snapshot.ot`.
+            if !ot_observations.is_empty() {
+                if let Some(detector) = ot_detector.as_mut() {
+                    let events = detector.observe(window.sequence, &ot_observations);
+                    snapshot.ot = Some(sc_detect::build_ot_block(
+                        events,
+                        &ot_observations,
+                        &window.start.to_rfc3339(),
+                        &window.end.to_rfc3339(),
+                    ));
+                }
+            }
             // Señales OT de salud (M6): derivadas del bloque `ot` de la ventana,
             // condicionales: si `snapshot.ot` es None se omiten (skip_serializing_if).
             if let Some(ot) = &snapshot.ot {
@@ -705,6 +808,9 @@ pub(crate) async fn run_agent(args: Args) -> i32 {
             // Historial para `/status`: se registra al construir la ventana y no
             // al enviarla, porque un 2xx borra la fila del spool (ADR-0008) y la
             // GUI necesita el histórico reciente para su tabla y su gráfico.
+            status_windows.set_ot_events_last_window(
+                snapshot.ot.as_ref().map(|ot| ot.events.len()).unwrap_or(0),
+            );
             status_windows.record_window(WindowStatus {
                 start_at: window
                     .start
@@ -1441,6 +1547,7 @@ mod tests {
                 bytes: 100,
                 packets: 1,
                 direction: Direction::Out,
+                ot: None,
             })
             .expect("push de captura");
 

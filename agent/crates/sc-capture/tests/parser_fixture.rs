@@ -30,10 +30,15 @@ fn parse_loopback_fixture() {
     let mut arp_count = 0;
     while let Some(pkt) = reader.next_packet() {
         let packet = pkt.unwrap();
-        match parse_packet(&local, &packet.data, packet.timestamp.as_secs() as i64) {
-            Ok(Some(update)) => updates.push(update),
-            Ok(None) => arp_count += 1, // ARP u otro no-IP
-            Err(_) => {}                // contar como parse_error, no fallar el test
+        match parse_packet(
+            &local,
+            &packet.data,
+            packet.timestamp.as_secs() as i64,
+            None,
+        ) {
+            Ok((Some(update), _)) => updates.push(update),
+            Ok((None, _)) => arp_count += 1, // ARP u otro no-IP
+            Err(_) => {}                     // contar como parse_error, no fallar el test
         }
     }
 

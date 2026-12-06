@@ -13,6 +13,9 @@ live = ["dep:pcap"]
 
 [dependencies]
 sc-core = { path = "../sc-core" }
+sc-ot = { path = "../sc-ot" }
+hmac = "0.12"
+sha2 = "0.10"
 thiserror = { workspace = true }
 tracing = "0.1"
 etherparse = "0.20"

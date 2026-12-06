@@ -9,6 +9,7 @@
 //! Copyright (c) 2026 Strategic Connex. Todos los derechos reservados.
 
 use sc_core::FlowKey;
+use sc_ot::OtObservation;
 use std::collections::HashSet;
 use std::net::IpAddr;
 
@@ -30,6 +31,8 @@ pub struct FlowUpdate {
     pub bytes: u64,
     pub packets: u64,
     pub direction: Direction,
+    /// Observación OT normalizada derivada del mismo paquete (sin payload ni clase C).
+    pub ot: Option<OtObservation>,
 }
 
 /// Conjunto de IPs locales del nodo, codificadas como `u128`

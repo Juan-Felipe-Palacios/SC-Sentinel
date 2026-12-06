@@ -30,8 +30,9 @@ pub fn run_live_with_updates(
     mut local: LocalIpSet,
     updates: Receiver<LocalIpSet>,
     updates_dirty: Arc<AtomicBool>,
+    ot_hmac_key: Option<Vec<u8>>,
 ) -> Result<CaptureChannel, CaptureError> {
-    use crate::parse_packet;
+    use crate::parser::PacketParser;
     use std::sync::atomic::Ordering;
     use std::thread;
     use tokio::sync::mpsc::error::TrySendError;
@@ -47,6 +48,7 @@ pub fn run_live_with_updates(
     // Copias para el hilo lector: el canal devuelto conserva las originales.
     let thread_packets_seen = packets_seen.clone();
     let thread_parse_errors = parse_errors.clone();
+    let mut parser = PacketParser::new(ot_hmac_key);
 
     // Acepta nombre de dispositivo o su descripción ("Ethernet", "Wi-Fi"…).
     let device = pcap::Device::list()
@@ -89,8 +91,8 @@ pub fn run_live_with_updates(
                         packet.header.ts.tv_sec as i64,
                         packet.header.ts.tv_usec as i64,
                     );
-                    match parse_packet(&local, packet.data, ts) {
-                        Ok(Some(update)) => {
+                    match parser.parse(&local, packet.data, ts) {
+                        Ok((Some(update), _ot)) => {
                             match producer.try_push(update) {
                                 Ok(()) => {}
                                 // Contados como drop dentro del canal.
@@ -98,7 +100,7 @@ pub fn run_live_with_updates(
                                 Err(TrySendError::Closed(_)) => break,
                             }
                         }
-                        Ok(None) => {}
+                        Ok((None, _)) => {}
                         // Se publica vía health (§9): paquetes que el parser rechazó.
                         Err(_) => {
                             thread_parse_errors.fetch_add(1, Ordering::Relaxed);
@@ -138,6 +140,7 @@ pub fn run_live_with_updates(
     _local: LocalIpSet,
     _updates: Receiver<LocalIpSet>,
     _updates_dirty: Arc<AtomicBool>,
+    _ot_hmac_key: Option<Vec<u8>>,
 ) -> Result<CaptureChannel, CaptureError> {
     Err(CaptureError::Runtime(
         "captura live no compilada: recompilar con --features live".to_string(),

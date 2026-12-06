@@ -22,7 +22,7 @@ use serde::Serialize;
 use std::collections::VecDeque;
 use std::convert::Infallible;
 use std::net::SocketAddr;
-use std::sync::atomic::{AtomicI64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tokio::net::TcpListener;
@@ -125,6 +125,18 @@ pub struct AgentStatus {
     /// nueva. El spool no sirve para esto: un 2xx lo vacía (ADR-0008).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub windows: Vec<WindowStatus>,
+    /// OT habilitado en esta instancia.
+    #[serde(default)]
+    pub ot_enabled: bool,
+    /// Error de configuración OT sanitizado (sin rutas ni valores), si lo hay.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ot_configuration_error: Option<String>,
+    /// Eventos OT de la última ventana procesada.
+    #[serde(default)]
+    pub ot_events_last_window: usize,
+    /// Batches del spool que contienen OT.
+    #[serde(default)]
+    pub ot_pending_batches: usize,
     /// Estado del conjunto de IPs locales que usa el parser.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub local_ips_usable: Option<bool>,
@@ -148,6 +160,10 @@ pub struct StatusConfig {
     pub geo_asn_loaded: bool,
     /// Interfaz pasada por `--interface`; `None` si no hay captura live.
     pub interface: Option<String>,
+    /// OT habilitado.
+    pub ot_enabled: bool,
+    /// Error de configuración OT sanitizado.
+    pub ot_configuration_error: Option<String>,
 }
 
 /// Estado compartido entre el agente y el endpoint.
@@ -162,17 +178,23 @@ pub struct StatusShared {
     started_unix: i64,
     /// Anillo de las últimas ventanas publicadas hacia `/status`.
     windows: Mutex<VecDeque<WindowStatus>>,
+    ot_enabled: AtomicBool,
+    ot_configuration_error: Mutex<Option<String>>,
+    ot_events_last_window: AtomicU64,
 }
 
 impl StatusShared {
     pub fn new(health: Arc<HealthRegistry>, config: StatusConfig) -> Arc<Self> {
         Arc::new(Self {
             health,
-            config,
+            config: config.clone(),
             last_sync_unix: AtomicI64::new(0),
             last_sync_window: Mutex::new(None),
             started_unix: Utc::now().timestamp(),
             windows: Mutex::new(VecDeque::with_capacity(WINDOW_HISTORY)),
+            ot_enabled: AtomicBool::new(config.ot_enabled),
+            ot_configuration_error: Mutex::new(config.ot_configuration_error.clone()),
+            ot_events_last_window: AtomicU64::new(0),
         })
     }
 
@@ -215,6 +237,14 @@ impl StatusShared {
             uptime_seconds: Some(self.uptime_seconds()),
             interface: self.config.interface.clone(),
             windows: self.window_history(),
+            ot_enabled: self.ot_enabled.load(Ordering::Relaxed),
+            ot_configuration_error: self
+                .ot_configuration_error
+                .lock()
+                .ok()
+                .and_then(|g| g.clone()),
+            ot_events_last_window: self.ot_events_last_window.load(Ordering::Relaxed) as usize,
+            ot_pending_batches: self.health.ot_pending_batches.load(Ordering::Relaxed) as usize,
             local_ips_usable: local_ips.checked.then_some(local_ips.usable),
             local_ips_ipv4: local_ips.checked.then_some(local_ips.ipv4),
             local_ips_last_refresh: local_ips.last_refresh_unix.and_then(|unix| {
@@ -232,6 +262,24 @@ impl StatusShared {
                 windows.pop_front();
             }
             windows.push_back(window);
+        }
+    }
+
+    /// Actualiza el conteo de eventos OT de la última ventana procesada.
+    pub fn set_ot_events_last_window(&self, count: usize) {
+        self.ot_events_last_window
+            .store(count as u64, Ordering::Relaxed);
+    }
+
+    /// Marca OT como habilitado/deshabilitado en runtime.
+    pub fn set_ot_enabled(&self, enabled: bool) {
+        self.ot_enabled.store(enabled, Ordering::Relaxed);
+    }
+
+    /// Establece el error de configuración OT sanitizado.
+    pub fn set_ot_configuration_error(&self, error: Option<String>) {
+        if let Ok(mut slot) = self.ot_configuration_error.lock() {
+            *slot = error;
         }
     }
 
@@ -382,6 +430,8 @@ mod tests {
                 geo_country_loaded: true,
                 geo_asn_loaded: true,
                 interface: None,
+                ot_enabled: false,
+                ot_configuration_error: None,
             },
         )
     }
@@ -438,6 +488,8 @@ mod tests {
                 geo_country_loaded: false,
                 geo_asn_loaded: false,
                 interface: Some("test0".to_string()),
+                ot_enabled: false,
+                ot_configuration_error: None,
             },
         );
 
@@ -468,6 +520,8 @@ mod tests {
                 geo_country_loaded: false,
                 geo_asn_loaded: false,
                 interface: Some("test0".to_string()),
+                ot_enabled: false,
+                ot_configuration_error: None,
             },
         );
         assert_eq!(status.report().capture_status, "ok");
@@ -524,6 +578,8 @@ mod tests {
             geo_country_loaded: false,
             geo_asn_loaded: false,
             interface: Some("\\\\Device\\\\NPF_{GUID}".to_string()),
+            ot_enabled: false,
+            ot_configuration_error: None,
         };
         let status = StatusShared::new(Arc::new(HealthRegistry::default()), config);
         let json = serde_json::to_string(&status.report()).unwrap();

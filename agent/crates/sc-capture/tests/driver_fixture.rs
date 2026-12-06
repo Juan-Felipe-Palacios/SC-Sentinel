@@ -14,7 +14,7 @@ async fn test_driver_offline_fixture() {
     path.push("fixtures");
     path.push("loopback-trace.pcap");
 
-    let mut channel = run_offline(&path, local).unwrap();
+    let mut channel = run_offline(&path, local, None).unwrap();
     let mut updates = Vec::new();
     while let Some(u) = channel.rx.recv().await {
         updates.push(u);

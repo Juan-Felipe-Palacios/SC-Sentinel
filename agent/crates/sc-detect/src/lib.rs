@@ -21,7 +21,9 @@ pub mod blacklist;
 pub mod ot;
 
 pub use blacklist::{Blacklist, BlacklistError};
-pub use ot::{Allowlist, AllowlistEntry, AllowlistError, OtConfig, OtDetector, OtObservation};
+pub use ot::{
+    build_ot_block, Allowlist, AllowlistEntry, AllowlistError, OtConfig, OtDetector, OtObservation,
+};
 
 use sc_core::{
     AgentHealth, Alert, AlertSeverity, CaptureStatus, DetectionInput, HostSignal, Window,

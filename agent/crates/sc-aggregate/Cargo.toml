@@ -11,6 +11,7 @@ authors.workspace = true
 sc-core = { path = "../sc-core" }
 sc-geo = { path = "../sc-geo" }
 sc-capture = { path = "../sc-capture" }
+sc-ot = { path = "../sc-ot" }
 sc-telemetry = { path = "../sc-telemetry" }
 tokio = { workspace = true, features = ["sync", "time", "rt", "macros"] }
 hmac = "0.12"

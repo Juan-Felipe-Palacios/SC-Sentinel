@@ -19,7 +19,7 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use sc_core::OtEvent;
+use sc_core::{OtBlock, OtEndpoint, OtEvent, OtProtocol, OtRole};
 use sc_ot::Protocol;
 use thiserror::Error;
 
@@ -208,22 +208,8 @@ impl Allowlist {
     }
 }
 
-/// Conversación OT observada en la ventana, ya clasificada por `sc-ot`.
-#[derive(Debug, Clone, PartialEq)]
-pub struct OtObservation {
-    /// `host_key` del maestro (inicia la conversación).
-    pub client: String,
-    /// `host_key` del servidor OT.
-    pub server: String,
-    /// Protocolo confirmado o probable.
-    pub protocol: Protocol,
-    /// Puerto del servidor.
-    pub server_port: u16,
-    /// Códigos de función vistos; se recortan a [`MAX_FN_CODES`].
-    pub fn_codes: Vec<u8>,
-    /// Confianza 0.0–1.0 aportada por la captura.
-    pub confidence: f64,
-}
+/// Reexportado desde `sc-ot` para no duplicar el tipo.
+pub use sc_ot::OtObservation;
 
 /// Configuración de las reglas OT de F1.
 #[derive(Debug, Clone)]
@@ -381,6 +367,59 @@ fn valid_host_key(value: &str) -> bool {
     (8..=64).contains(&value.len()) && value.chars().all(|c| c.is_ascii_alphanumeric())
 }
 
+pub fn build_ot_block(
+    events: Vec<OtEvent>,
+    observations: &[OtObservation],
+    first_seen: &str,
+    last_seen: &str,
+) -> OtBlock {
+    let mut protocol_names: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
+    let mut endpoints: Vec<OtEndpoint> = Vec::new();
+    let mut seen_endpoints: std::collections::BTreeSet<(String, u16, &'static str)> =
+        std::collections::BTreeSet::new();
+    for obs in observations {
+        protocol_names.insert(obs.protocol.as_str().to_string());
+        for (host, role) in [
+            (obs.client.as_str(), OtRole::Client),
+            (obs.server.as_str(), OtRole::Server),
+        ] {
+            let key = (
+                host.to_string(),
+                obs.server_port,
+                if matches!(role, OtRole::Client) {
+                    "c"
+                } else {
+                    "s"
+                },
+            );
+            if seen_endpoints.insert(key) {
+                endpoints.push(OtEndpoint {
+                    host_key: host.to_string(),
+                    protocol: obs.protocol.as_str().to_string(),
+                    role,
+                    port: obs.server_port,
+                });
+            }
+        }
+    }
+    let protocols: Vec<OtProtocol> = protocol_names
+        .into_iter()
+        .map(|name| OtProtocol {
+            name,
+            role: OtRole::Unknown,
+            first_seen: first_seen.to_string(),
+            last_seen: last_seen.to_string(),
+        })
+        .collect();
+    OtBlock {
+        engine: "passive".to_string(),
+        capture_mode: "span".to_string(),
+        truncated: false,
+        events,
+        protocols,
+        endpoints,
+    }
+}
 #[cfg(test)]
 mod tests {
     use super::*;

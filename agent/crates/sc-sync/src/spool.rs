@@ -79,6 +79,12 @@ impl Spool {
             );
             INSERT OR IGNORE INTO meta(key, value) VALUES('sequence', 0);",
         )?;
+        // Columna estructurada para contar batches con bloque OT sin recorrer
+        // payloads en cada tick (migración aditiva para bases ya creadas).
+        let _ = conn.execute(
+            "ALTER TABLE batches ADD COLUMN has_ot INTEGER NOT NULL DEFAULT 0",
+            [],
+        );
         Ok(Spool { conn, config: cfg })
     }
 
@@ -93,10 +99,15 @@ impl Spool {
         }
         let hash = sha2::Sha256::digest(json);
         let hash_str = hex::encode(hash);
+        let has_ot: i64 = if json.windows(4).any(|w| w == b"\"ot\"") {
+            1
+        } else {
+            0
+        };
         self.conn.execute(
-            "INSERT INTO batches(window_id, payload, payload_hash, created_at, dead_letter) VALUES(?1, ?2, ?3, ?4, 0)
-             ON CONFLICT(window_id) DO UPDATE SET payload = excluded.payload, payload_hash = excluded.payload_hash, created_at = excluded.created_at",
-            params![window_id, json, hash_str, created_at_s],
+            "INSERT INTO batches(window_id, payload, payload_hash, created_at, dead_letter, has_ot) VALUES(?1, ?2, ?3, ?4, 0, ?5)
+             ON CONFLICT(window_id) DO UPDATE SET payload = excluded.payload, payload_hash = excluded.payload_hash, created_at = excluded.created_at, has_ot = excluded.has_ot",
+            params![window_id, json, hash_str, created_at_s, has_ot],
         )?;
         Ok(())
     }
@@ -225,6 +236,15 @@ impl Spool {
     }
 
     /// Batches pendientes de enviar (excluye dead-letter).
+    /// Cuenta los batches pendientes cuyo payload contiene un bloque OT.
+    pub fn pending_ot_batches(&mut self) -> Result<u64, SpoolError> {
+        let mut stmt = self
+            .conn
+            .prepare("SELECT COUNT(*) FROM batches WHERE dead_letter = 0 AND has_ot = 1")?;
+        let count: i64 = stmt.query_row([], |row| row.get(0))?;
+        Ok(count.max(0) as u64)
+    }
+
     pub fn pending_count(&mut self) -> Result<u64, SpoolError> {
         let mut stmt = self
             .conn

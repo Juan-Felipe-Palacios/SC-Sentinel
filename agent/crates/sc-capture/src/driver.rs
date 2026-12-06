@@ -2,7 +2,7 @@
 
 use crate::channel::{CaptureChannel, CaptureChannelPair};
 use crate::flow::LocalIpSet;
-use crate::parse_packet;
+use crate::parser::PacketParser;
 use pcap_file::pcap::PcapReader;
 use std::fs::File;
 use std::path::Path;
@@ -29,7 +29,11 @@ pub struct CaptureStats {
     pub dropped: u64,
 }
 
-pub fn run_offline(path: &Path, local: LocalIpSet) -> Result<CaptureChannel, CaptureError> {
+pub fn run_offline(
+    path: &Path,
+    local: LocalIpSet,
+    ot_hmac_key: Option<Vec<u8>>,
+) -> Result<CaptureChannel, CaptureError> {
     let pair = CaptureChannelPair::new();
     let rx = pair.channel.rx;
     let drops = pair.channel.drops.clone();
@@ -59,6 +63,7 @@ pub fn run_offline(path: &Path, local: LocalIpSet) -> Result<CaptureChannel, Cap
             }
         };
         let local = Arc::new(local);
+        let mut parser = PacketParser::new(ot_hmac_key);
         loop {
             match reader.next_packet() {
                 Some(Ok(pkt)) => {
@@ -66,11 +71,11 @@ pub fn run_offline(path: &Path, local: LocalIpSet) -> Result<CaptureChannel, Cap
                     let ts = pkt.timestamp.as_secs() as i64 * 1_000_000_000
                         + pkt.timestamp.as_nanos() as i64;
                     let data = &pkt.data;
-                    match parse_packet(&local, data, ts) {
-                        Ok(Some(update)) => {
+                    match parser.parse(&local, data, ts) {
+                        Ok((Some(update), _ot)) => {
                             let _ = producer.try_push(update);
                         }
-                        Ok(None) => {
+                        Ok((None, _)) => {
                             // ARP u otros - ok
                         }
                         Err(_) => {
@@ -107,6 +112,7 @@ mod tests {
         let channel = run_offline(
             Path::new("no-existe-esta-captura.pcap"),
             LocalIpSet::default(),
+            None,
         )
         .expect("run_offline siempre debe crear el canal");
 

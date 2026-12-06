@@ -36,6 +36,7 @@ fn outbound(port: u16) -> FlowUpdate {
         bytes: 64,
         packets: 1,
         direction: Direction::Out,
+        ot: None,
     }
 }
 
@@ -52,6 +53,7 @@ fn inbound(port: u16) -> FlowUpdate {
         bytes: 64,
         packets: 1,
         direction: Direction::In,
+        ot: None,
     }
 }
 

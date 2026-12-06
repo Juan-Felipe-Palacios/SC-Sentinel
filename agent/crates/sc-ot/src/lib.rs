@@ -36,6 +36,23 @@ pub use modbus::classify as parse_modbus;
 pub use peek::{FlowKey, PeekCache, PeekDecision};
 pub use s7::classify as parse_s7comm;
 
+/// Observación OT normalizada, sin payload ni datos de clase C.
+#[derive(Debug, Clone, PartialEq)]
+pub struct OtObservation {
+    /// `host_key` del maestro (inicia la conversación).
+    pub client: String,
+    /// `host_key` del servidor OT.
+    pub server: String,
+    /// Protocolo confirmado o probable.
+    pub protocol: Protocol,
+    /// Puerto del servidor.
+    pub server_port: u16,
+    /// Códigos de función vistos; se recortan a 8.
+    pub fn_codes: Vec<u8>,
+    /// Confianza 0.0–1.0 aportada por la captura.
+    pub confidence: f64,
+}
+
 /// Mínimo de bytes que tiene sentido pedir en un *peek* (diseño, tabla de constantes).
 pub const PEEK_MIN_BYTES: usize = 64;
 

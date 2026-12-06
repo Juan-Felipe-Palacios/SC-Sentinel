@@ -60,6 +60,7 @@ pub fn to_flow_update(flow: &NormalizedFlow) -> FlowUpdate {
         bytes: flow.bytes,
         packets: flow.packets,
         direction: Direction::In,
+        ot: None,
     }
 }
 

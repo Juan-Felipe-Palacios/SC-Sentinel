@@ -17,12 +17,14 @@ pub struct FlowProducer {
 impl FlowProducer {
     /// Envía esperando espacio (merge entre fuentes): aplica backpressure en
     /// lugar de descartar, dejando los drops donde ya se contaban.
+    #[allow(clippy::result_large_err)]
     pub async fn send(&self, u: FlowUpdate) -> Result<(), mpsc::error::SendError<FlowUpdate>> {
         self.tx.send(u).await?;
         self.sent.fetch_add(1, Ordering::Relaxed);
         Ok(())
     }
 
+    #[allow(clippy::result_large_err)]
     pub fn try_push(&self, u: FlowUpdate) -> Result<(), mpsc::error::TrySendError<FlowUpdate>> {
         match self.tx.try_send(u) {
             Ok(()) => {
@@ -137,6 +139,7 @@ mod tests {
                 bytes: 100,
                 packets: 1,
                 direction: Direction::Out,
+                ot: None,
             };
             assert!(pair.producer.try_push(update).is_ok());
         }
@@ -154,6 +157,7 @@ mod tests {
             bytes: 100,
             packets: 1,
             direction: Direction::Out,
+            ot: None,
         };
         assert!(pair.producer.try_push(update).is_err());
         assert_eq!(pair.channel.drops.load(Ordering::Relaxed), 1);
@@ -177,6 +181,7 @@ mod tests {
                 bytes: 100,
                 packets: 1,
                 direction: Direction::Out,
+                ot: None,
             };
             let _ = pair.producer.try_push(update);
         }
@@ -196,6 +201,7 @@ mod tests {
             bytes: 100,
             packets: 1,
             direction: Direction::Out,
+            ot: None,
         };
         assert!(pair.producer.try_push(update).is_ok());
     }
@@ -218,6 +224,7 @@ mod tests {
                 bytes: 100,
                 packets: 1,
                 direction: Direction::Out,
+                ot: None,
             };
             let _ = pair.producer.try_push(update);
         }

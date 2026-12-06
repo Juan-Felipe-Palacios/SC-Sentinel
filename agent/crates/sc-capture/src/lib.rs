@@ -23,4 +23,4 @@ pub use fixtures::generate_loopback_trace;
 pub use flow::{Direction, FlowUpdate, LocalIpSet};
 pub use live::{list_interfaces, local_ips_for_interface, run_live, run_live_with_updates};
 pub use monitor::{start_local_ip_monitor, LocalIpMonitor};
-pub use parser::{parse_packet, ParseError};
+pub use parser::{parse_packet, PacketParser, ParseError, MAX_FLOW_ENTRIES};

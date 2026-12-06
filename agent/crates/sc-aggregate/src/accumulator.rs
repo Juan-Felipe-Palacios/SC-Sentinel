@@ -5,6 +5,7 @@ use sc_capture::{Direction, FlowUpdate};
 use sc_core::AsnStat;
 use sc_core::{CountryStat, HostSignal, HostStats, PortStat, Protocol};
 use sc_geo::{AsnLookup, CountryLookup};
+use sc_ot::OtObservation;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
@@ -71,6 +72,8 @@ pub struct Accumulator {
     /// Caché `ip → clave del host`. Elimina los dos HMAC-SHA256 por flujo: se
     /// paga uno por IP distinta, y sobrevive a la rotación de ventana.
     key_cache: HashMap<u128, u128>,
+    /// Observaciones OT normalizadas capturadas en esta ventana.
+    pub ot_observations: Vec<OtObservation>,
 }
 
 impl Accumulator {
@@ -91,6 +94,7 @@ impl Accumulator {
             countries: HashMap::new(),
             asns: HashMap::new(),
             key_cache: HashMap::new(),
+            ot_observations: Vec::new(),
         }
     }
 
@@ -145,6 +149,14 @@ impl Accumulator {
     }
 
     pub fn add_flow(&mut self, update: &FlowUpdate) {
+        // Flujos sintéticos que solo transportan una observación OT (SPAN/TAP
+        // sin extremo local): no agregan estadísticas de host/puerto.
+        if update.ot.is_some() && update.bytes == 0 && update.packets == 0 {
+            if let Some(obs) = &update.ot {
+                self.ot_observations.push(obs.clone());
+            }
+            return;
+        }
         let flow = &update.flow;
         let bytes = update.bytes;
         let packets = update.packets;
@@ -240,6 +252,10 @@ impl Accumulator {
         pentry
             .connections
             .insert((flow.src_ip, flow.dst_ip, flow.src_port, flow.dst_port));
+
+        if let Some(obs) = &update.ot {
+            self.ot_observations.push(obs.clone());
+        }
 
         // Country stats
         if let Some(cc) = self.country_for(host_ip) {
@@ -429,6 +445,7 @@ mod tests {
             bytes,
             packets: 1,
             direction: Direction::Out,
+            ot: None,
         }
     }
 
@@ -445,6 +462,7 @@ mod tests {
             bytes,
             packets: 1,
             direction: Direction::In,
+            ot: None,
         }
     }
 

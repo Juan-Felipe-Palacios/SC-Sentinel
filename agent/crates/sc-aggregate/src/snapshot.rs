@@ -38,5 +38,6 @@ pub fn build_snapshot(
         window,
         snapshot,
         signals,
+        ot_observations: accumulator.ot_observations.clone(),
     }
 }

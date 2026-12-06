@@ -18,6 +18,7 @@ pub struct AggregatedWindow {
     pub window: Window,
     pub snapshot: WindowSnapshot,
     pub signals: DetectionInput,
+    pub ot_observations: Vec<sc_ot::OtObservation>,
 }
 
 pub trait Clock: Send + Sync {
@@ -331,6 +332,7 @@ mod tests {
             bytes,
             packets: 1,
             direction: Direction::Out,
+            ot: None,
         }
     }
 
