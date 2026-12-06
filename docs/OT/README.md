@@ -15,6 +15,8 @@ nivel de autorización de estos documentos es **N0** (lectura).
    sobre qué hechos medidos y con qué correcciones respecto del diseño.
 2. [`seguimiento.md`](seguimiento.md) — qué falta, qué está bloqueado, quién lo
    tocó y con qué evidencia.
+3. [`g1-neon-export-y-piloto-ot.md`](g1-neon-export-y-piloto-ot.md) - formato mínimo
+   de G1 y checklist de preparación del piloto OT, sin autorización de ejecución.
 
 ## Banco sintético
 
