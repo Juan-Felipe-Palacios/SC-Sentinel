@@ -42,7 +42,8 @@ fn hostname_re() -> &'static Regex {
     })
 }
 
-/// MAC de seis pares hex separados por `:` o `-`.
+/// MAC de seis pares hex separados por `:` o `-`, o formato Cisco con puntos
+/// (`0011.2233.4455`).
 ///
 /// Necesita patrón propio: [`should_redact_ipv6`] exige letras hex para no
 /// confundir una hora (`10:30:00`), así que una MAC compuesta solo por dígitos
@@ -50,9 +51,20 @@ fn hostname_re() -> &'static Regex {
 fn mac_re() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
     RE.get_or_init(|| {
-        Regex::new(r"(?:[0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}|(?:[0-9A-Fa-f]{2}-){5}[0-9A-Fa-f]{2}")
-            .expect("regex de MAC válida")
+        Regex::new(
+            r"(?:[0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}|(?:[0-9A-Fa-f]{2}-){5}[0-9A-Fa-f]{2}|[0-9A-Fa-f]{4}\.[0-9A-Fa-f]{4}\.[0-9A-Fa-f]{4}",
+        )
+        .expect("regex de MAC válida")
     })
+}
+
+/// Identificador de una sola etiqueta (p. ej. `PLC01`) que mezcla mayúsculas y
+/// dígitos. El filtro de mayúscula evita confundir protocolos en minúsculas
+/// (`s7comm`, `iec104`) ni hashes hex. Rust no soporta lookahead, así que el
+/// filtrado se hace en el closure de reemplazo.
+fn single_label_re() -> &'static Regex {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    RE.get_or_init(|| Regex::new(r"\b[A-Z]{2,}[0-9]+\b").expect("regex de etiqueta válida"))
 }
 
 /// IPv6 y MAC comparten forma. Solo se redactan si el match tiene letras
@@ -77,14 +89,19 @@ fn sanitize_class_c_value(value: &str) -> String {
             candidate.to_string()
         }
     });
-    hostname_re()
-        .replace_all(&ipv6_clean, CLASS_C_REDACTED)
+    let hostname_clean = hostname_re().replace_all(&ipv6_clean, CLASS_C_REDACTED);
+    single_label_re()
+        .replace_all(&hostname_clean, CLASS_C_REDACTED)
         .into_owned()
 }
 
 /// `true` si el texto contiene una IP, una MAC o un nombre de host.
 fn contains_class_c(value: &str) -> bool {
-    if ipv4_re().is_match(value) || mac_re().is_match(value) || hostname_re().is_match(value) {
+    if ipv4_re().is_match(value)
+        || mac_re().is_match(value)
+        || hostname_re().is_match(value)
+        || single_label_re().is_match(value)
+    {
         return true;
     }
     ipv6_re()
@@ -177,6 +194,25 @@ mod tests {
     fn redacta_mac_sin_letras_hex() {
         assert!(!sanitize_class_c_value("mac 00:11:22:33:44:55").contains("11:22:33"));
         assert!(!sanitize_class_c_value("mac 00-11-22-33-44-55").contains("11-22-33"));
+    }
+
+    #[test]
+    fn redacta_mac_cisco_y_etiqueta_mayuscula() {
+        assert!(!sanitize_class_c_value("cisco 0011.2233.4455").contains("2233.4455"));
+        assert!(!sanitize_class_c_value("equipo PLC01 en red").contains("PLC01"));
+        assert!(contains_class_c("0011.2233.4455"));
+        assert!(contains_class_c("PLC01"));
+    }
+
+    #[test]
+    fn no_redacta_protocolos_ni_hashes_por_etiqueta() {
+        // Protocolos en minúsculas con dígitos no se confunden con equipos.
+        assert_eq!(sanitize_class_c_value("s7comm iec104"), "s7comm iec104");
+        // Hashes hex en minúsculas no se redactan.
+        assert_eq!(
+            sanitize_class_c_value("hmac-9f86d081884c7d65"),
+            "hmac-9f86d081884c7d65"
+        );
     }
 
     #[test]

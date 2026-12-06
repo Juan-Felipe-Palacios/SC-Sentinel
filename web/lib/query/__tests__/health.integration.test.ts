@@ -16,11 +16,7 @@ import type { QueryDb } from '../db-rows';
 const migrationsFolder = fileURLToPath(new URL('../../db/migrations', import.meta.url));
 
 const DEVICE_ID = 'dev_health';
-const DISCARDS = {
-  recentAt: '2026-11-29T10:00:00Z',
-  olderAt: '2026-11-29T09:00:00Z',
-  expiredAt: '2026-11-01T09:00:00Z',
-};
+let DISCARDS: { recentAt: string; olderAt: string; expiredAt: string };
 
 let client: PGlite | undefined;
 let db: PgliteDatabase;
@@ -58,6 +54,14 @@ beforeAll(async () => {
 }, 30_000);
 
 beforeEach(async () => {
+  // Fechas relativas a `now()` para que el filtro de 7 días no dependa del
+  // día en que se ejecuta la suite (evita la bomba de tiempo).
+  const now = Math.floor(Date.now() / 60_000) * 60_000;
+  DISCARDS = {
+    recentAt: new Date(now - 60 * 60 * 1000).toISOString(),
+    olderAt: new Date(now - 2 * 60 * 60 * 1000).toISOString(),
+    expiredAt: new Date(now - 8 * 24 * 60 * 60 * 1000).toISOString(),
+  };
   await db.execute(sql`TRUNCATE TABLE agent_health, devices CASCADE`);
   await db.execute(sql`INSERT INTO devices (id, token_hash) VALUES (${DEVICE_ID}, 'hash_h')`);
 
@@ -98,7 +102,7 @@ describe('queryHealth · descartes del bloque ot', () => {
 
     expect(health.ot_discarded_windows_7d).toBe(1);
     expect(health.ot_discarded_bytes_7d).toBe(9216);
-    expect(health.ot_last_discard_at).toBe('2026-11-29T10:00:00.000Z');
+    expect(health.ot_last_discard_at).toBe(DISCARDS.recentAt);
   });
 
   it('la fila más reciente sigue mandando para el resto de la salud', async () => {
@@ -242,13 +246,13 @@ describe('queryHealth · anclas del device', () => {
 
   it('con reportes devuelve las dos anclas', async () => {
     await db.execute(sql`
-      UPDATE devices SET last_seen_at = '2026-11-29T10:00:00Z'::timestamptz WHERE id = ${DEVICE_ID}
+      UPDATE devices SET last_seen_at = ${DISCARDS.recentAt}::timestamptz WHERE id = ${DEVICE_ID}
     `);
 
     const health = await queryHealth(DEVICE_ID, queryDb);
 
-    expect(health.recorded_at).toBe('2026-11-29T10:00:00.000Z');
-    expect(health.last_seen_at).toBe('2026-11-29T10:00:00.000Z');
+    expect(health.recorded_at).toBe(DISCARDS.recentAt);
+    expect(health.last_seen_at).toBe(DISCARDS.recentAt);
     expect(health.enrolled_at).not.toBeNull();
   });
 

@@ -56,6 +56,8 @@ const CANARIES = [
   'fe80::1',
   'AA:BB:CC:DD:EE:FF',
   '198.51.100.9',
+  '0011.2233.4455',
+  'PLC01',
 ];
 
 function contaminatedSnapshot() {
@@ -79,7 +81,7 @@ function contaminatedSnapshot() {
         rule_id: 'cloud_heuristic',
         severity: 'high',
         title: 'Posible túnel desde 203.0.113.7',
-        description: 'host plc01.planta.local con MAC 00:11:22:33:44:55',
+        description: 'host plc01.planta.local con MAC 00:11:22:33:44:55, Cisco 0011.2233.4455 y PLC01',
         evidence: { 'peer-198.51.100.9': 'plc01.planta.local' },
       },
     ],

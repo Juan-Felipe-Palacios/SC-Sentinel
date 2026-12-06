@@ -15,7 +15,11 @@ const IPV4_RE = /(?:25[0-5]|2[0-4]\d|1\d{2}|[1-9]?\d)(?:\.(?:25[0-5]|2[0-4]\d|1\
 // confundir marcas de tiempo (`10:30:00`) con direcciones.
 const IPV6_RE = /(?:[0-9a-fA-F]{1,4}:){3,7}[0-9a-fA-F]{0,4}|(?:[0-9a-fA-F]{1,4}:){1,7}:[0-9a-fA-F]{0,4}|::[0-9a-fA-F:]+/g;
 const HOSTNAME_RE = /(?:[A-Za-z0-9_-]+\.)+[A-Za-z]{2,}/g;
-const MAC_RE = /(?:[0-9a-fA-F]{2}[:-]){5}[0-9a-fA-F]{2}/g;
+const MAC_RE = /(?:[0-9a-fA-F]{2}[:-]){5}[0-9a-fA-F]{2}|[0-9a-fA-F]{4}\.[0-9a-fA-F]{4}\.[0-9a-fA-F]{4}/g;
+// Nombre de equipo de una sola etiqueta (p. ej. PLC01): identificador que
+// mezcla mayúsculas y dígitos, sin puntos. Se exige mayúscula para no
+// confundir protocolos en minúsculas (`s7comm`, `iec104`) ni hashes hex.
+const SINGLE_LABEL_HOST_RE = /\b[A-Z]{2,}[0-9]+\b/g;
 
 function redactIpv6(match: string): string {
   return /[a-fA-F]/.test(match) || match.includes('::') ? CLASS_C_REDACTED : match;
@@ -26,15 +30,23 @@ export function sanitizeClassCValue(value: string): string {
     .replace(MAC_RE, CLASS_C_REDACTED)
     .replace(IPV4_RE, CLASS_C_REDACTED)
     .replace(IPV6_RE, redactIpv6)
-    .replace(HOSTNAME_RE, CLASS_C_REDACTED);
+    .replace(HOSTNAME_RE, CLASS_C_REDACTED)
+    .replace(SINGLE_LABEL_HOST_RE, CLASS_C_REDACTED);
 }
 
 export function containsClassC(value: string): boolean {
   MAC_RE.lastIndex = 0;
   IPV4_RE.lastIndex = 0;
-  IPV6_RE.lastIndex = 0;
+    IPV6_RE.lastIndex = 0;
   HOSTNAME_RE.lastIndex = 0;
-  if (MAC_RE.test(value) || IPV4_RE.test(value) || HOSTNAME_RE.test(value)) return true;
+  SINGLE_LABEL_HOST_RE.lastIndex = 0;
+  if (
+    MAC_RE.test(value) ||
+    IPV4_RE.test(value) ||
+    HOSTNAME_RE.test(value) ||
+    SINGLE_LABEL_HOST_RE.test(value)
+  )
+    return true;
   // La comprobación de IPv6 reutiliza el mismo filtro que el reemplazo.
   IPV6_RE.lastIndex = 0;
   return [...value.matchAll(IPV6_RE)].some((m) => redactIpv6(m[0]) === CLASS_C_REDACTED);
