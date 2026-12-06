@@ -16,6 +16,13 @@ nivel de autorización de estos documentos es **N0** (lectura).
 2. [`seguimiento.md`](seguimiento.md) — qué falta, qué está bloqueado, quién lo
    tocó y con qué evidencia.
 
+## Banco sintético
+
+Los informes reproducibles del runner `sc-bench` se guardan en [`benchmarks/`](benchmarks/).
+El informe inicial está disponible en [Markdown](benchmarks/2026-12-06-5203992-12esc.md)
+y [JSON](benchmarks/2026-12-06-5203992-12esc.json). Es evidencia sintética; no mide
+eficacia en tráfico real.
+
 ## Protocolo para cualquier agente
 
 1. Leer `seguimiento.md` y elegir **una** etapa en estado `pendiente` cuyas
