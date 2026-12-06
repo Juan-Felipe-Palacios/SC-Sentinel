@@ -121,6 +121,44 @@ Reglas adicionales:
 - [ ] Registrar por separado hecho/no hecho/no verificado, SHA del candidato, período real, métodos, conteos y limitaciones.
 - [ ] Revisar resultados con el dueño de red antes de decidir baseline, correlación, cambios de sync o ampliación de protocolo.
 
+### 2.6 Formulario de autorización del dueño de red
+
+Completar y firmar una copia **fuera del repositorio**, en ubicación con acceso restringido. No subir la copia firmada, nombres de personas, GUIDs, IPs, allowlist ni detalles internos del segmento al control de versiones.
+
+```text
+Referencia del piloto: ______________________________
+Alias del segmento OT: ______________________________
+Método autorizado: [ ] SPAN  [ ] TAP
+Dirección observada: [ ] entrada  [ ] salida  [ ] ambas
+Activos/zonas dentro del alcance (por alias): __________________________
+Exclusiones explícitas: ________________________________________________
+Fecha/hora de inicio UTC: ___________________________
+Fecha/hora de fin UTC: ______________________________
+Responsable del dueño de red / contacto de escalamiento: _______________
+Responsable de detener el piloto: ______________________________________
+
+Candidato (commit y versión): _________________________________________
+SHA-256 del paquete candidato: _________________________________________
+Interfaz NPF/GUID (solo en la copia restringida): ______________________
+Allowlist revisada: [ ] sí  [ ] no
+Clave HMAC OT disponible por fuente autorizada: [ ] sí  [ ] no
+El formulario no debe contener la clave HMAC ni su valor.
+
+Umbral máximo de FP por día-dispositivo: ______________________________
+Umbral mínimo de recall (si hay positivos independientes): ____________
+SLO p95 de latencia local: ____________________________________________
+SLO p95 de latencia nube: _____________________________________________
+Condiciones de aborto y rollback: _____________________________________
+
+Confirmo que el alcance es solo observación pasiva SPAN/TAP; se prohíben
+escaneo, handshake, consulta activa, respuesta y exportación de PCAP.
+
+Dueño de red (firma y fecha): _________________________________________
+Responsable operativo (firma y fecha): ________________________________
+```
+
+Una casilla vacía, un SHA distinto o un cambio de segmento/ventana invalida esta autorización para iniciar; debe emitirse una copia nueva fuera del repositorio.
+
 ## 3. Bloqueos para declarar hitos cerrados
 
 - **G1** se cierra cuando el export está completo, las fuentes y el período son reproducibles, y las métricas no disponibles quedan explícitas como no medidas.
