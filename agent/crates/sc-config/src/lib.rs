@@ -35,7 +35,7 @@ const DEFAULT_COLLECTOR_PROTOCOL: &str = "auto";
 /// Configuración OT desactivada por defecto: el operador la habilita explícitamente.
 const DEFAULT_OT_ENABLED: bool = false;
 const DEFAULT_OT_HOST_KEY_ENV: &str = "SC_OT_HMAC_KEY";
-const DEFAULT_OT_HOST_KEY_FILE: &str = "./config/ot/.host-key";
+const DEFAULT_OT_HOST_KEY_FILE: &str = "./ot/.host-key";
 const DEFAULT_OT_MAX_ENTRIES: usize = 64;
 const DEFAULT_OT_COOLDOWN_WINDOWS: u64 = 120;
 const COLLECTOR_PROTOCOLS: [&str; 4] = ["auto", "v5", "v9", "ipfix"];
@@ -1503,10 +1503,7 @@ mod tests {
         assert!(!config.ot.enabled);
         assert!(config.ot.allowlist_file.is_none());
         assert_eq!(config.ot.host_key_env, "SC_OT_HMAC_KEY");
-        assert_eq!(
-            config.ot.host_key_file,
-            PathBuf::from("./config/ot/.host-key")
-        );
+        assert_eq!(config.ot.host_key_file, PathBuf::from("./ot/.host-key"));
         assert_eq!(config.ot.max_entries, 64);
         assert_eq!(config.ot.cooldown_windows, 120);
         assert!(config.validate_ot().is_ok());
@@ -1658,20 +1655,106 @@ enabled = true
         std::fs::write(
             &config_path,
             b"[ot]
-allowlist_file = \"config/allowlist.txt\"
-host_key_file = \"config/ot/.host-key\"
+allowlist_file = \"ot/allowlist.txt\"
+host_key_file = \"ot/.host-key\"
 ",
         )
         .expect("escribe config");
         let config = AgentConfig::load(&config_path).expect("config válido");
         assert_eq!(
             config.ot.allowlist_file,
-            Some(dir.path().join("config").join("allowlist.txt"))
+            Some(dir.path().join("ot").join("allowlist.txt"))
         );
         assert_eq!(
             config.ot.host_key_file,
-            dir.path().join("config").join("ot").join(".host-key")
+            dir.path().join("ot").join(".host-key")
         );
+    }
+
+    /// El default del archivo de clave OT se resuelve contra el directorio del
+    /// `config.toml` (base del servicio), no contra el CWD.
+    #[test]
+    fn default_ot_host_key_se_resuelve_contra_el_config() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let mut config = AgentConfig::parse("[ot]\n").expect("config OT válido");
+        config.resolve_paths_relative_to(dir.path());
+        assert_eq!(
+            config.ot.host_key_file,
+            dir.path().join("ot").join(".host-key")
+        );
+    }
+
+    /// Sin `--config` no hay base: la ruta queda relativa al directorio de
+    /// trabajo del proceso, como documenta la CLI.
+    #[test]
+    fn ot_sin_config_conserva_la_ruta_relativa_al_cwd() {
+        let config = AgentConfig::parse("[ot]\n").expect("config OT válido");
+        assert_eq!(config.ot.host_key_file, PathBuf::from("./ot/.host-key"));
+    }
+
+    /// Con el default, la clave se crea en `ot/` bajo el directorio del config
+    /// y se relee igual en el siguiente arranque.
+    #[test]
+    fn ot_host_key_default_se_genera_en_la_subcarpeta_del_config() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let mut config = AgentConfig::parse("[ot]\n").expect("config OT válido");
+        config.resolve_paths_relative_to(dir.path());
+        let path = dir.path().join("ot").join(".host-key");
+
+        let first = config
+            .resolve_ot_hmac_key_from(|_| None)
+            .expect("genera clave");
+        assert!(first.generated);
+        assert_eq!(first.key.len(), HMAC_KEY_LEN);
+        assert_eq!(first.path.as_deref(), Some(path.as_path()));
+        assert_eq!(std::fs::read(&path).expect("lee clave").len(), HMAC_KEY_LEN);
+
+        let second = config
+            .resolve_ot_hmac_key_from(|_| None)
+            .expect("relee clave");
+        assert!(!second.generated);
+        assert_eq!(first.key, second.key);
+    }
+
+    /// No hay fallback silencioso a la ruta heredada (`config/ot/.host-key`):
+    /// una clave vieja allí no se usa ni se copia.
+    #[test]
+    fn ot_no_lee_la_ruta_heredada() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let legacy = dir.path().join("config").join("ot").join(".host-key");
+        std::fs::create_dir_all(legacy.parent().expect("padre")).expect("crea directorio heredado");
+        std::fs::write(&legacy, b"clave-heredada").expect("escribe clave heredada");
+
+        let mut config = AgentConfig::parse("[ot]\n").expect("config OT válido");
+        config.resolve_paths_relative_to(dir.path());
+        let resolved = config
+            .resolve_ot_hmac_key_from(|_| None)
+            .expect("genera clave nueva");
+
+        assert!(resolved.generated, "debe generar en la ruta nueva");
+        assert_ne!(resolved.key, std::fs::read(&legacy).expect("lee heredada"));
+        assert!(dir.path().join("ot").join(".host-key").is_file());
+    }
+
+    #[test]
+    fn ot_host_key_vacia_es_error_claro() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let mut config = AgentConfig::parse("[ot]\n").expect("config OT válido");
+        config.resolve_paths_relative_to(dir.path());
+        let path = dir.path().join("ot").join(".host-key");
+        std::fs::create_dir_all(path.parent().expect("padre")).expect("crea directorio");
+        std::fs::write(&path, b"").expect("archivo vacío");
+
+        let error = config
+            .resolve_ot_hmac_key_from(|_| None)
+            .expect_err("vacía debe fallar");
+        assert!(matches!(
+            error,
+            ConfigError::Invalid {
+                field: "ot.host_key_file",
+                ..
+            }
+        ));
     }
 
     #[test]

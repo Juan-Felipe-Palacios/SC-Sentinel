@@ -25,6 +25,8 @@ agent/spool/
 
 # Host-key efímera generada por el agente al arrancar en el cwd del repo
 config/.host-key
+# Clave HMAC OT (default relativo al directorio del config.toml)
+**/ot/.host-key
 *.sqlite
 *.sqlite-shm
 *.sqlite-wal

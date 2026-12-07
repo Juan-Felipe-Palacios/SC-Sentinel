@@ -91,6 +91,6 @@ template_cache_ttl_secs = 3600
 enabled = false
 # allowlist_file = "./ot/allowlist.txt"
 host_key_env = "SC_OT_HMAC_KEY"
-host_key_file = "./config/ot/.host-key"
+host_key_file = "./ot/.host-key"
 max_entries = 64
 cooldown_windows = 120
