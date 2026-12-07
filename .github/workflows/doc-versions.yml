@@ -1,0 +1,31 @@
+name: Doc Versions CI
+
+on:
+  push:
+    paths:
+      - "agent/Cargo.toml"
+      - "docs/**"
+      - "README.md"
+      - "web/lib/product-facts.ts"
+      - "web/lib/releases.ts"
+      - "scripts/**"
+      - ".github/workflows/doc-versions.yml"
+  pull_request:
+    paths:
+      - "agent/Cargo.toml"
+      - "docs/**"
+      - "README.md"
+      - "web/lib/product-facts.ts"
+      - "web/lib/releases.ts"
+      - "scripts/**"
+      - ".github/workflows/doc-versions.yml"
+
+jobs:
+  check-doc-versions:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Verificar versiones en docs y scripts
+        shell: pwsh
+        run: pwsh ./scripts/check-doc-versions.ps1
