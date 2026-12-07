@@ -1,6 +1,11 @@
 # scripts/build-atlas.ps1 — regenera docs/atlas.html + docs/atlas.pdf
-# Requiere: pandoc en PATH, Chrome en la ruta estándar.
+# Requiere: pandoc en PATH, Chrome en la ruta estándar (salvo -SkipPdf).
 # Uso: pwsh ./scripts/build-atlas.ps1  (desde la raíz del repo)
+#      pwsh ./scripts/build-atlas.ps1 -SkipPdf  (solo HTML, para CI)
+
+param(
+  [switch]$SkipPdf
+)
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
@@ -67,14 +72,18 @@ try {
 }
 finally { Pop-Location }
 
-# 4. Chrome headless → PDF A4 (perfil temporal para no chocar con instancias abiertas).
-$chrome = 'C:\Program Files\Google\Chrome\Application\chrome.exe'
-if (-not (Test-Path $chrome)) { throw "Chrome no encontrado en $chrome" }
-$pdfDest = Join-Path $docs 'atlas.pdf'
-if (Test-Path $pdfDest) { Remove-Item $pdfDest -Force }
-$uri = ([System.Uri]($pdfDest -replace '\.pdf$', '.html')).AbsoluteUri
-& $chrome --headless --disable-gpu --no-pdf-header-footer `
-  --user-data-dir="$env:TEMP\sc-atlas-chrome" `
-  --print-to-pdf="$pdfDest" $uri 2>$null | Out-Null
-if (-not (Test-Path $pdfDest)) { throw 'atlas.pdf no se generó' }
-Write-Host 'atlas.html y atlas.pdf regenerados.'
+if (-not $SkipPdf) {
+  # 4. Chrome headless → PDF A4 (perfil temporal para no chocar con instancias abiertas).
+  $chrome = 'C:\Program Files\Google\Chrome\Application\chrome.exe'
+  if (-not (Test-Path $chrome)) { throw "Chrome no encontrado en $chrome" }
+  $pdfDest = Join-Path $docs 'atlas.pdf'
+  if (Test-Path $pdfDest) { Remove-Item $pdfDest -Force }
+  $uri = ([System.Uri]($pdfDest -replace '\.pdf$', '.html')).AbsoluteUri
+  & $chrome --headless --disable-gpu --no-pdf-header-footer `
+    --user-data-dir="$env:TEMP\sc-atlas-chrome" `
+    --print-to-pdf="$pdfDest" $uri 2>$null | Out-Null
+  if (-not (Test-Path $pdfDest)) { throw 'atlas.pdf no se generó' }
+  Write-Host 'atlas.html y atlas.pdf regenerados.'
+} else {
+  Write-Host 'atlas.html regenerado (PDF omitido).'
+}
