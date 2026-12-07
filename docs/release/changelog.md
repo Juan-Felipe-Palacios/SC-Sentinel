@@ -2,7 +2,7 @@
 
 Formato: Keep a Changelog 1.1 (semantic entries) publicado también en cada GitHub Release.
 
-## [Unreleased]
+## [0.1.13] - 2026-12-07
 
 ### Added
 - (Demo) Demo sintética del contrato OT: flujo Modbus con 4 hosts TEST-NET
@@ -16,6 +16,23 @@ Formato: Keep a Changelog 1.1 (semantic entries) publicado también en cada GitH
   `linux-x64-sensor` en el empaquetador. El sensor Linux **sí** forma parte de
   la release 0.1.11 (`sc-sentinel-agent-v0.1.11-linux-x64-sensor.tar.gz`).
 
+- (Agent) Regla `ot_new_master` de extremo a extremo: allowlist local, captura
+  pasiva y alerta por spool/sync, con estado acotado por flujo y señal en
+  `/status`.
+- (Agent) CLI `--derive-ot-host-key <IPv4>` con `--ot-protocol` y `--ot-port`
+  para derivar la clave HMAC de un maestro OT sin imprimir la clave.
+- (Agent) Sección `[ot]` opt-in (`enabled = false` por defecto) con
+  `allowlist_file`, `host_key_env`, `host_key_file` (default `./ot/.host-key`,
+  relativo al directorio del `config.toml`) y `max_entries`/`cooldown_windows`.
+- (Web) Página `/ot` y `metric=ot_summary`: activos, protocolos, alertas OT
+  abiertas y mapa observado.
+- (Web) Indicadores OT en `agent_health` (`ot_assets_count`, `ot_protocols`,
+  `ot_events_count`) con la migración aditiva `0021`.
+- (Bench) Crate `sc-bench` con 12 escenarios sintéticos (6 reglas ×
+  positivo/negativo) e informe reproducible.
+- (Docs) Formato G1 de export de Neon y checklist del piloto OT pasivo, con
+  formulario de autorización del dueño de red.
+
 ### Security
 - (Agent) El envelope de sync ya no incluye `device.hostname` (clase C) y el
   agente sanea IPv4, IPv6/MAC y nombres de host en `alerts`,
@@ -23,6 +40,18 @@ Formato: Keep a Changelog 1.1 (semantic entries) publicado también en cada GitH
   serializar y de nuevo en cada envío, así que los batches que ya estaban en el
   spool antes del cambio tampoco transmiten clase C. El saneamiento del
   endpoint de ingest queda como defensa adicional, no como la única barrera.
+
+### Fixed
+- (Web) El ingest autentica antes de aplicar el límite de IP: el límite de
+  20/min queda solo para tokens inválidos y el device conserva 60/min con
+  burst 30 (ADR-0011).
+- (Agent) El sync reintenta dentro del mismo ciclo respetando `Retry-After`,
+  con presupuesto de 600 s, en lugar de esperar el próximo tick de 15 min.
+- (DB) Migración `0020`: FK en cascada de `host_stats`/`asn_stats` a
+  `flow_windows`, con índice único de `window_id` y limpieza de huérfanos.
+- (Agent) La clave HMAC OT se persiste en `ot/.host-key` bajo el directorio del
+  `config.toml`; antes `./config/ot/.host-key` duplicaba `config` en la
+  instalación. La ruta queda ignorada por git.
 
 ## [0.1.12] — 2026-11-29
 

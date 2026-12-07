@@ -33,7 +33,7 @@
 .EXAMPLE
   .\scripts\verify-agent.ps1
   .\scripts\verify-agent.ps1 -Service
-  .\scripts\verify-agent.ps1 -ZipPath C:\descargas\sc-sentinel-agent-v0.1.12-windows-x64.zip
+  .\scripts\verify-agent.ps1 -ZipPath C:\descargas\sc-sentinel-agent-v0.1.13-windows-x64.zip
 #>
 [CmdletBinding()]
 param(

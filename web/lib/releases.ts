@@ -20,6 +20,28 @@ export interface ReleaseNote {
 
 export const RELEASES: ReleaseNote[] = [
   {
+    version: "0.1.13",
+    date: "7 dic 2026",
+    title: "OT operativo y drenaje del spool",
+    summary:
+      "Primera versión con observación OT pasiva en el agente instalable, banco sintético reproducible y corrección del techo de drenaje del sync.",
+    highlight:
+      "Regla ot_new_master de extremo a extremo, 12 escenarios sintéticos y sync que respeta Retry-After.",
+    groups: {
+      added: [
+        "Regla ot_new_master de extremo a extremo: allowlist local, captura pasiva y alerta por spool/sync.",
+        "CLI --derive-ot-host-key y sección [ot] opt-in con la clave en ot/.host-key.",
+        "Página /ot con activos, protocolos, alertas abiertas y mapa observado.",
+        "Indicadores OT en agent_health con la migración aditiva 0021.",
+        "Banco sintético sc-bench con 12 escenarios y informe reproducible.",
+      ],
+      fixed: [
+        "El ingest autentica antes del límite de IP: el device conserva 60 req/min con burst 30.",
+        "El sync reintenta dentro del ciclo respetando Retry-After y recupera el atraso del spool.",
+      ],
+    },
+  },
+  {
     version: "0.1.12",
     date: "29 nov 2026",
     title: "Consolidación de la auditoría y versión coherente",

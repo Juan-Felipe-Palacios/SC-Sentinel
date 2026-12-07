@@ -13,7 +13,7 @@
   El instalador resultante se suma a dist/SHA256SUMS-windows-x64.txt, que el
   job de publicacion fusiona en el SHA256SUMS.txt de la release.
 .PARAMETER Version
-  Version sin 'v' (p.ej. 0.1.12).
+  Version sin 'v' (p.ej. 0.1.13).
 .PARAMETER ZipPath
   ZIP de entrada. Por defecto dist/sc-sentinel-agent-v<Version>-windows-x64.zip.
 .PARAMETER OutFile
@@ -21,11 +21,11 @@
 .PARAMETER MakensisPath
   makensis.exe. Por defecto se busca en la instalacion de NSIS y en el PATH.
 .EXAMPLE
-  pwsh ./scripts/build-installer.ps1 -Version 0.1.12
+  pwsh ./scripts/build-installer.ps1 -Version 0.1.13
 #>
 [CmdletBinding()]
 param(
-  [Parameter(Mandatory = $true, HelpMessage = "Version sin 'v' (p.ej. 0.1.12)")]
+  [Parameter(Mandatory = $true, HelpMessage = "Version sin 'v' (p.ej. 0.1.13)")]
   [ValidatePattern('^\d+\.\d+\.\d+$')]
   [string]$Version,
 

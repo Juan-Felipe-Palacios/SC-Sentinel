@@ -441,7 +441,7 @@ export default function MarketingHome() {
           <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-10 pb-4 border-b border-slate-800/80">
             <div>
               <p className="font-mono text-xs uppercase tracking-[0.2em] text-sky-400">
-                Arquitectura Modular · Agente v0.1.12
+                Arquitectura Modular · Agente v0.1.13
               </p>
               <h2 id="ecosistema-proyecto" className="font-display text-2xl sm:text-3xl font-bold text-slate-100 mt-1">
                 Todo el Ecosistema SC-Sentinel en Producción
