@@ -116,7 +116,7 @@ Sección opcional, desactivada por defecto (`enabled = false`), con `#[serde(den
 - `enabled: bool` (default `false`).
 - `allowlist_file: Option<PathBuf>` — ruta al archivo de allowlist (obligatoria si `enabled = true`).
 - `host_key_env: String` (default `SC_OT_HMAC_KEY`) — variable de entorno con la clave HMAC OT.
-- `host_key_file: PathBuf` (default `./config/ot/.host-key`) — archivo donde se persiste la clave generada.
+- `host_key_file: PathBuf` (default `./ot/.host-key`, relativo al directorio del `config.toml`) — archivo donde se persiste la clave generada.
 - `max_entries: usize` (default `64`, tope `MAX_ALLOWLIST_ENTRIES`).
 - `cooldown_windows: u64` (default `120`, `DEFAULT_COOLDOWN_WINDOWS`).
 
@@ -132,7 +132,7 @@ OT habilitado + allowlist inválida → OT deshabilitado, captura y detección I
 
 ### 9.3 Identidad HMAC — derivación específica de OT
 
-La clave HMAC OT se resuelve con la misma precedencia que la clave de `host_mark` (variable de entorno → archivo → generada y persistida), pero con variables y archivos propios (`SC_OT_HMAC_KEY` / `config/ot/.host-key`) para **no reutilizar** la clave de IT. El `host_key` se calcula antes de construir `OtObservation`/`OtEvent`; la allowlist guarda esa misma representación.
+La clave HMAC OT se resuelve con la misma precedencia que la clave de `host_mark` (variable de entorno → archivo → generada y persistida), pero con variables y archivos propios (`SC_OT_HMAC_KEY` / `ot/.host-key`, relativo al directorio del `config.toml`) para **no reutilizar** la clave de IT. El `host_key` se calcula antes de construir `OtObservation`/`OtEvent`; la allowlist guarda esa misma representación.
 
 La documentación actual de `sc-detect` ("misma derivación que `top_hosts`") se corrige en H1: la derivación OT es independiente de la de IT, aunque el algoritmo (HMAC sobre la IP) sea el mismo. El contrato es: `host_key = HMAC(clave OT, IP del maestro)`.
 
@@ -194,5 +194,5 @@ HMAC antes de construir el evento; la verificación se hace desde el origen del 
 - El commit local `0d30064` (`feat(sc-bench): regla ot_new_master/secuencia con escenario positivo y control allowlisted`) añade cobertura sintética al banco: fixtures positivo/control, adaptación del runner, dependencias del crate y una actualización de ADR-0025. No modifica el runtime instalable; queda separado de este ADR y de V0.1.13.
 - `sc-bench` entrega observaciones sintéticas al detector. Este caso prueba la regla y la allowlist, pero no valida disección de paquetes, captura pasiva, privacidad del pipeline real, spool ni sync.
 - El propietario reportó `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings` y `cargo test --workspace` en verde, además de 12 escenarios y 6 reglas medidas. Es evidencia sintética; estos gates no se reejecutaron al actualizar este ADR.
-- Estado comprobado al redactar: `HEAD=0d30064`, `origin/main=b8c1b93`; el commit está local y aún no publicado. Este ADR sigue como borrador sin commit. `design_draft.md` permanece fuera de este cambio.
+- Estado comprobado al actualizar este ADR (2026-12-07): entró en `6574236` y su estado es Aceptado (H0). El trabajo de V0.1.13 sigue en la rama local, por delante de `origin/main`, sin publicar. `design_draft.md` permanece fuera de este cambio. La ruta por defecto de la clave se corrigió a `./ot/.host-key`, relativa al directorio del `config.toml`; con ella, `fmt`, `clippy` y `cargo test --workspace` quedaron en verde.
 - No se revirtió `0d30064`: su alcance es coherente con mantener `sc-bench` como herramienta separada y no se encontró un motivo concreto para deshacerlo en esta revisión documental.
