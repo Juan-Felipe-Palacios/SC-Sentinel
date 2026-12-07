@@ -35,6 +35,15 @@ mod service;
 const DRAIN_TIMEOUT: Duration = Duration::from_secs(5);
 /// Vueltas máximas del drenaje final de sync (un batch de 10 por vuelta).
 const DRAIN_ATTEMPTS: usize = 5;
+/// Presupuesto de drenaje continuo por ciclo de sync. Con el límite de device
+/// de 60 req/min permite recuperar ~600 ventanas por ciclo sin bloquear el
+/// loop indefinidamente cuando el backend sigue pidiendo backoff.
+const SYNC_DRAIN_BUDGET: Duration = Duration::from_secs(600);
+
+/// `true` si aún cabe un backoff dentro del presupuesto del ciclo.
+fn queda_presupuesto(transcurrido: Duration, backoff: Duration, presupuesto: Duration) -> bool {
+    transcurrido + backoff < presupuesto
+}
 /// Intervalo entre sincronizaciones. Por defecto 15 min (900 s) para permitir
 /// que el compute de Neon se suspenda entre syncs (scale-to-zero a los 5 min).
 /// Sobrescribible con SC_SYNC_INTERVAL_SECS (mínimo 60 s).
@@ -1193,8 +1202,19 @@ async fn start_collector(
     }
 }
 
-/// Loop de sync: envía un batch por tick y respeta el backoff del `Syncer`.
-/// Al recibir el apagado drena una última vez (acotado) y termina.
+/// Resultado de una pasada de sync.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum SyncOutcome {
+    /// No quedan batches pendientes.
+    Drained,
+    /// 429 o error transitorio: reintentar tras el backoff.
+    Retry,
+    /// 401/403: el device debe re-enrolarse.
+    Enrollment,
+}
+
+/// Loop de sync: drena el spool en ciclos acotados y respeta el backoff del
+/// `Syncer`. Al recibir el apagado drena una última vez (acotado) y termina.
 async fn sync_loop(
     spool: Arc<Mutex<Spool>>,
     client: IngestClient,
@@ -1205,21 +1225,44 @@ async fn sync_loop(
     let mut syncer = Syncer::new();
     let mut interval = tokio::time::interval(sync_interval());
 
-    loop {
+    'sync: loop {
         let delay = tokio::select! {
             _ = interval.tick() => {
                 if syncer.enrollment_required() {
                     tracing::warn!("sync: el device necesita enrolarse; batches retenidos en el spool");
                     ENROLLMENT_RETRY
-                } else if sync_pass(&spool, &client, &mut syncer, &device_id, &status).await {
-                    syncer.delay()
                 } else {
-                    continue;
+                    // Un 429 no espera al próximo tick: se reintenta dentro del
+                    // mismo ciclo hasta vaciar el spool o agotar el presupuesto.
+                    let inicio = tokio::time::Instant::now();
+                    loop {
+                        match sync_pass(&spool, &client, &mut syncer, &device_id, &status).await {
+                            SyncOutcome::Drained => break Duration::ZERO,
+                            SyncOutcome::Enrollment => break syncer.delay(),
+                            SyncOutcome::Retry => {
+                                let backoff = syncer.delay();
+                                if !queda_presupuesto(
+                                    inicio.elapsed(),
+                                    backoff,
+                                    SYNC_DRAIN_BUDGET,
+                                ) {
+                                    break backoff;
+                                }
+                                tokio::select! {
+                                    _ = tokio::time::sleep(backoff) => {}
+                                    _ = shutdown.changed() => break 'sync,
+                                }
+                            }
+                        }
+                    }
                 }
             }
             _ = shutdown.changed() => break,
         };
 
+        if delay.is_zero() {
+            continue;
+        }
         tokio::select! {
             _ = tokio::time::sleep(delay) => {}
             _ = shutdown.changed() => break,
@@ -1233,14 +1276,15 @@ async fn sync_loop(
     drain_spool(&spool, &client, &mut syncer, &device_id, &status).await;
 }
 
-/// Envía hasta 10 batches del spool. Devuelve `true` si hay que reintentar con backoff.
+/// Envía hasta 10 batches del spool por vuelta hasta vaciarlo o recibir una
+/// respuesta que obligue a parar (429, error transitorio o re-enrolamiento).
 async fn sync_pass(
     spool: &Arc<Mutex<Spool>>,
     client: &IngestClient,
     syncer: &mut Syncer,
     device_id: &str,
     status: &StatusShared,
-) -> bool {
+) -> SyncOutcome {
     loop {
         let batches = {
             let mut s = spool.lock().await;
@@ -1248,7 +1292,7 @@ async fn sync_pass(
         };
 
         if batches.is_empty() {
-            return false;
+            return SyncOutcome::Drained;
         }
 
         for batch in batches {
@@ -1289,7 +1333,7 @@ async fn sync_pass(
                         window_id = %batch.window_id,
                         "sync: 401/403, re-enrolar el device"
                     );
-                    return true;
+                    return SyncOutcome::Enrollment;
                 }
                 Ok(Applied::Retained) => {
                     tracing::warn!(
@@ -1297,7 +1341,7 @@ async fn sync_pass(
                         ?decision,
                         "sync: batch retenido para reintento"
                     );
-                    return true;
+                    return SyncOutcome::Retry;
                 }
                 Err(error) => {
                     tracing::error!(
@@ -1305,7 +1349,7 @@ async fn sync_pass(
                         %error,
                         "sync: no se pudo aplicar la decisión al spool"
                     );
-                    return true;
+                    return SyncOutcome::Retry;
                 }
             }
         }
@@ -1328,8 +1372,9 @@ async fn drain_spool(
         if pending == 0 {
             break;
         }
-        if sync_pass(spool, client, syncer, device_id, status).await {
-            // El backend pidió backoff: no tiene sentido bloquear el apagado.
+        if sync_pass(spool, client, syncer, device_id, status).await != SyncOutcome::Drained {
+            // El backend pidió backoff o el device debe re-enrolarse: no tiene
+            // sentido bloquear el apagado.
             break;
         }
     }
@@ -1763,5 +1808,30 @@ mod tests {
 
         collector.shutdown().await;
         forward.abort();
+    }
+
+    /// El presupuesto corta el ciclo antes de que un backoff lo exceda.
+    #[test]
+    fn el_presupuesto_de_drenaje_corta_antes_de_excederse() {
+        assert!(queda_presupuesto(
+            Duration::ZERO,
+            Duration::from_secs(3),
+            SYNC_DRAIN_BUDGET
+        ));
+        assert!(queda_presupuesto(
+            Duration::from_secs(590),
+            Duration::from_secs(9),
+            SYNC_DRAIN_BUDGET
+        ));
+        assert!(!queda_presupuesto(
+            Duration::from_secs(590),
+            Duration::from_secs(10),
+            SYNC_DRAIN_BUDGET
+        ));
+        assert!(!queda_presupuesto(
+            SYNC_DRAIN_BUDGET,
+            Duration::from_secs(1),
+            SYNC_DRAIN_BUDGET
+        ));
     }
 }
