@@ -20,7 +20,7 @@ export interface ReleaseNote {
 
 export const RELEASES: ReleaseNote[] = [
   {
-    version: "0.1.13",
+    version: "0.1.14",
     date: "7 dic 2026",
     title: "OT operativo y drenaje del spool",
     summary:
@@ -36,6 +36,7 @@ export const RELEASES: ReleaseNote[] = [
         "Banco sintético sc-bench con 12 escenarios y informe reproducible.",
       ],
       fixed: [
+        "Esta versión sustituye a 0.1.13, cuyo tag no llegó a publicar artefactos: el build con captura live y el chequeo de licencias quedan corregidos.",
         "El ingest autentica antes del límite de IP: el device conserva 60 req/min con burst 30.",
         "El sync reintenta dentro del ciclo respetando Retry-After y recupera el atraso del spool.",
       ],

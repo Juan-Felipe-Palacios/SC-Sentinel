@@ -2,7 +2,23 @@
 
 Formato: Keep a Changelog 1.1 (semantic entries) publicado también en cada GitHub Release.
 
+## [0.1.14] - 2026-12-07
+
+Sustituye a `v0.1.13`. Ese tag se creó sobre un commit que no compilaba con la
+feature `live` y su workflow de release no publicó ningún asset; el tag queda
+como está y los artefactos se publican con esta versión.
+
+### Fixed
+- (Agent) `run_live` pasa la clave HMAC OT a `run_live_with_updates`; el agente
+  vuelve a compilar con captura live en Windows y Linux.
+- (CI) `deny.toml` aclara la licencia propietaria de `sc-bench`, que bloqueaba
+  `cargo deny check licenses` en Rust CI.
+- (Deps) `serde_json` actualizado por RUSTSEC-2026-0649 y RUSTSEC-2026-0650.
+
 ## [0.1.13] - 2026-12-07
+
+Tag creado sin artefactos publicados (ver 0.1.14). Se conserva como registro
+de los cambios de alcance OT.
 
 ### Added
 - (Demo) Demo sintética del contrato OT: flujo Modbus con 4 hosts TEST-NET
