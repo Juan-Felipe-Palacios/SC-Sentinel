@@ -15,6 +15,13 @@
   Este script valida esas condiciones en `.opencode/skills` (skills de proyecto)
   y en `.agents/skills` (skills de compatibilidad).
 
+  Los skills son configuracion local del agente: `.opencode/`, `.agents/`,
+  `opencode.jsonc` y `skills-lock.json` estan en `.gitignore`, asi que un
+  checkout limpio no los contiene. Por eso este gate valida lo que exista en
+  el checkout y no exige que las fuentes esten presentes: si no hay ninguna,
+  informa que no hay nada que validar (exit 0) en lugar de fallar. Un fuente
+  presente y vacia o con un skill mal formado sigue siendo un fallo.
+
   Uso: pwsh ./scripts/check-skills.ps1
 .EXAMPLE
   pwsh ./scripts/check-skills.ps1
@@ -32,34 +39,25 @@ $repo = (Resolve-Path $RepoRoot).Path
 # (.agents/skills, .claude/skills). La precedencia de OpenCode es
 # .agents/skills < .opencode/skills, de modo que un ID duplicado en las dos
 # rutas lo resuelve el de .opencode.
-$sources = @(
-  @{ Path = '.opencode/skills'; Required = $true },
-  @{ Path = '.agents/skills'; Required = $false }
-)
+$sources = @('.opencode/skills', '.agents/skills')
 
 $problems = @()
 $warnings = @()
 $total = 0
+$present = 0
 
-foreach ($source in $sources) {
-  $root = Join-Path $repo $source.Path
-  $label = $source.Path
+foreach ($label in $sources) {
+  $root = Join-Path $repo $label
 
   if (-not (Test-Path $root)) {
-    if ($source.Required) {
-      $problems += "$label no existe: OpenCode no puede descubrir ningun skill de proyecto"
-    }
-    else {
-      Write-Host "-- $label no existe (opcional, se omite)"
-    }
+    Write-Host "-- $label no existe (los skills son locales; se omite)"
     continue
   }
 
+  $present++
   $dirs = @(Get-ChildItem -Path $root -Directory | Sort-Object Name)
   if ($dirs.Count -eq 0) {
-    if ($source.Required) {
-      $problems += "$label existe pero esta vacio: no hay ningun skill que descubrir"
-    }
+    $problems += "$label existe pero esta vacio: no hay ningun skill que descubrir"
     continue
   }
 
@@ -144,6 +142,11 @@ if ($problems) {
   Write-Host ''
   Write-Host 'Corrige los skills indicados: mientras haya fallos, OpenCode no los anunciara al modelo.' -ForegroundColor Yellow
   exit 1
+}
+
+if ($present -eq 0) {
+  Write-Host 'OK: no hay skills en el checkout (configuracion local fuera de git); nada que validar.' -ForegroundColor Green
+  exit 0
 }
 
 Write-Host "OK: $total skill(s) con SKILL.md, frontmatter valido, ID kebab-case y description." -ForegroundColor Green
