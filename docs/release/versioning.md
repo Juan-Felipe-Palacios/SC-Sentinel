@@ -45,5 +45,17 @@ El paso 4 lo ejecuta `.github/workflows/release.yml`: se dispara con el push del
 `scripts/package-release.ps1` y publica `sc-sentinel-agent-vX.Y.Z-windows-x64.zip`,
 `sc-sentinel-agent-vX.Y.Z-linux-x64.tar.gz` y `SHA256SUMS.txt` en la release.
 
-Si la release ya existe (por ejemplo, creada a mano antes de que corriera el CI), el
-workflow sube los artefactos con `--clobber`: no duplica, los reemplaza.
+**Los assets publicados no se reemplazan** (`AGENTS.md` §7.5). Si la release del tag ya
+existe, el workflow falla con «La release vX.Y.Z ya existe; no se reemplazan assets» y
+no usa `--clobber`: un binario publicado y su hash no cambian de significado.
+
+## Release rota: versión nueva, no tag movido
+
+Un tag publicado no se mueve. Si el tag no llegó a publicar artefactos (build en rojo,
+licencias, etc.) o si un asset publicado está mal, el arreglo se publica con la versión
+siguiente y la anterior queda como registro histórico: el tag intacto, una entrada en
+`docs/release/changelog.md` explicando qué la sustituye y una nota pública en
+`web/lib/releases.ts`. Así el orden de versiones no tiene huecos ni reescrituras.
+
+Precedente: `v0.1.13` se creó sobre un commit que no compilaba con la feature `live` y
+no publicó assets; se dejó el tag y se publicó `v0.1.14` con la corrección y la nota.
