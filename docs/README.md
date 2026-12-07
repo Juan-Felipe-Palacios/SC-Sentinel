@@ -37,7 +37,7 @@
 | `release/` | versioning, changelog, signing, deployment | spec §15, §20 |
 | `security/` | Auditorías de seguridad: hallazgos priorizados, parches y plan de ejecución | — |
 | `ai-evals-metrics.md` | Definición de métricas de AI Evals (coste, latencia, tasa de éxito) | Ruta B v2 |
-| `atlas.pdf` | Atlas de documentación completo en A4 vectorial (91 docs + 12 diagramas SVG) | visual docs |
+| `atlas.pdf` | Atlas de documentación completo en A4 vectorial (166 documentos de `docs/`) | visual docs |
 | `diagrams/exports/*.dxf` | 12 diagramas en formato CAD (DXF) vectorial | visual docs |
 
 ## Rutas de la aplicación

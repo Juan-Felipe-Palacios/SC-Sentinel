@@ -70,7 +70,7 @@ sequenceDiagram
 - `installer/` — fuente NSIS del instalador Windows (`sc-sentinel.nsi`).
 - `.github/workflows/` — CI: `rust`, `web`, `contracts`, `release`, `installer-windows`, `ai-cron`.
 - `doc/` — notas sueltas de mejora; no confundir con `docs/`.
-- `docs/atlas.pdf` — atlas de documentación completo en A4 vectorial (306 páginas: 91 docs + 12 diagramas SVG embebidos). Generado con Chrome headless print-to-pdf.
+- `docs/atlas.pdf` — atlas de documentación completo en A4 vectorial (554 páginas: 166 documentos de `docs/`). Generado con Chrome headless print-to-pdf.
 - `docs/diagrams/exports/` — 12 diagramas en formato vectorial: `.svg` (fuente), `.dxf` (CAD, uno por diagrama) y `.png` (3 diagramas clave). Conversión SVG→DXF vía `scripts/svg2dxf.py` (ezdxf).
 
 ## Skeleton del proyecto
