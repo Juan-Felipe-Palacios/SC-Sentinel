@@ -39,6 +39,11 @@ expression = "LicenseRef-Proprietary"
 license-files = [{ path = "../../../LICENSE", hash = 0xc4fea1fa }]
 
 [[licenses.clarify]]
+crate = "sc-bench"
+expression = "LicenseRef-Proprietary"
+license-files = [{ path = "../../../LICENSE", hash = 0xc4fea1fa }]
+
+[[licenses.clarify]]
 crate = "sc-capture"
 expression = "LicenseRef-Proprietary"
 license-files = [{ path = "../../../LICENSE", hash = 0xc4fea1fa }]
