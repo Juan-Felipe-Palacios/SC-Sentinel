@@ -15,7 +15,13 @@ use std::sync::Arc;
 #[cfg(feature = "live")]
 pub fn run_live(iface: &str, local: LocalIpSet) -> Result<CaptureChannel, CaptureError> {
     let (_tx, updates) = std::sync::mpsc::channel();
-    run_live_with_updates(iface, local, updates, Arc::new(AtomicBool::new(false)))
+    run_live_with_updates(
+        iface,
+        local,
+        updates,
+        Arc::new(AtomicBool::new(false)),
+        None,
+    )
 }
 
 /// Captura en vivo que consume actualizaciones de IPs locales sin bloquear.
