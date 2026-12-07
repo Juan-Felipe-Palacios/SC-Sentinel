@@ -54,20 +54,19 @@ async function hasRecentHeuristicAlert(deviceId: string): Promise<boolean> {
 }
 
 export async function POST(request: NextRequest) {
-  // 1. IP rate limit check (anti-abuse for non-authenticated callers)
-  const ip = clientIp(request);
-  const ipLimit = checkRateLimit(`ip_${ip}`, 20, 20);
-  if (!ipLimit.allowed) {
-    return NextResponse.json(
-      { error: 'rate_limited', message: 'Too many requests from this IP' },
-      { status: 429, headers: { 'Retry-After': String(ipLimit.retryAfterSeconds ?? 60) } }
-    );
-  }
-
-  // 2. Authentication check
+  // 1. Authentication check. El límite de IP protege solo a los llamadores sin
+  //    token válido: aplicarlo antes de autenticar dejaba al device en 20
+  //    req/min, por debajo de los 60 req/min de ADR-0011.
   const authHeader = request.headers.get('authorization');
   const auth = await authenticateDeviceToken(authHeader);
   if (!auth.valid) {
+    const ipLimit = checkRateLimit(`ip_${clientIp(request)}`, 20, 20);
+    if (!ipLimit.allowed) {
+      return NextResponse.json(
+        { error: 'rate_limited', message: 'Too many requests from this IP' },
+        { status: 429, headers: { 'Retry-After': String(ipLimit.retryAfterSeconds ?? 60) } }
+      );
+    }
     if (auth.error === 'forbidden') {
       return NextResponse.json(
         { error: 'forbidden', message: 'Device is inactive or token revoked' },
@@ -82,7 +81,7 @@ export async function POST(request: NextRequest) {
 
   const authenticatedDeviceId = auth.deviceId!;
 
-  // 3. Device Rate Limit (ADR-0011: 60 req/min, burst 30 for spool drain)
+  // 2. Device Rate Limit (ADR-0011: 60 req/min, burst 30 for spool drain)
   const deviceLimit = checkRateLimit(`dev_${authenticatedDeviceId}`, 60, 30);
   if (!deviceLimit.allowed) {
     return NextResponse.json(
@@ -91,7 +90,7 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  // 4. Read, decompress and size-gate the payload before parsing it.
+  // 3. Read, decompress and size-gate the payload before parsing it.
   const parsedBody = await readIngestBody(request);
   if (!parsedBody.ok) {
     return NextResponse.json(
@@ -101,7 +100,7 @@ export async function POST(request: NextRequest) {
   }
   const rawBody = parsedBody.body;
 
-  // 5. Parse JSON
+  // 4. Parse JSON
   let json: unknown;
   try {
     json = JSON.parse(rawBody.toString('utf-8'));
@@ -112,7 +111,7 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  // 6. Validate with Zod (exact schema matching docs/contracts/)
+  // 5. Validate with Zod (exact schema matching docs/contracts/)
   const parsed = IngestEnvelopeSchema.safeParse(json);
   if (!parsed.success) {
     const firstIssue = parsed.error.issues[0];
@@ -191,10 +190,10 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  // 7. Calculate payload hash for ledger audit
+  // 6. Calculate payload hash for ledger audit
   const payloadHash = createHash('sha256').update(rawBody).digest('hex');
 
-  // 8. Persistencia transaccional (ADR-0008 + ADR-0015).
+  // 7. Persistencia transaccional (ADR-0008 + ADR-0015).
   // Batch, ventana, host_stats, alerts, agent_health y devices viajan en una
   // única transacción no interactiva: o se guardan todas o ninguna. Los ids
   // son deterministas, así que el reintento del agente repara lo que falte en
