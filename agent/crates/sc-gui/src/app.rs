@@ -569,6 +569,18 @@ impl GuiApp {
                             "no cargado"
                         },
                     );
+                    row(ui, "Países observados", {
+                        let countries = snapshot
+                            .windows
+                            .last()
+                            .map(|w| w.top_countries.clone())
+                            .unwrap_or_default();
+                        if countries.is_empty() {
+                            "—".to_string()
+                        } else {
+                            countries.join(", ")
+                        }
+                    });
                     row(
                         ui,
                         "Último error",

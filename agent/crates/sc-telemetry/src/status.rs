@@ -44,6 +44,10 @@ pub struct WindowStatus {
     pub packets_seen: u64,
     pub packets_dropped: u64,
     pub parse_errors: u64,
+    /// Códigos de país (ISO 3166-1 alpha-2) observados en esta ventana,
+    /// ordenados por volumen. Vacío si no hay GeoIP o no hubo tráfico.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub top_countries: Vec<String>,
 }
 
 /// Fallos al publicar el endpoint.
@@ -538,6 +542,7 @@ mod tests {
                 packets_seen: index as u64,
                 packets_dropped: 0,
                 parse_errors: 0,
+                top_countries: Vec::new(),
             });
         }
 

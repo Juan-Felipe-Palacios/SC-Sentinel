@@ -918,6 +918,11 @@ pub(crate) async fn run_agent(args: Args) -> i32 {
                 packets_seen: snapshot.health.packets_seen,
                 packets_dropped: snapshot.health.packets_dropped,
                 parse_errors: snapshot.health.parse_errors,
+                top_countries: snapshot
+                    .top_countries
+                    .iter()
+                    .map(|c| c.country.clone())
+                    .collect(),
             });
             // Las ventanas sin tráfico y sin alertas no se persisten: spolearlas
             // despertaba el cómputo de Neon cada intervalo sin aportar datos.

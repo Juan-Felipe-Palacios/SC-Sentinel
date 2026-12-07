@@ -101,6 +101,8 @@ pub struct WindowStatus {
     pub packets_dropped: u64,
     #[serde(default)]
     pub parse_errors: u64,
+    #[serde(default)]
+    pub top_countries: Vec<String>,
 }
 
 impl StatusSnapshot {
