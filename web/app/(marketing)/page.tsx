@@ -114,25 +114,25 @@ const METRICS_STRIP = [
 const NEWS_STRIP = [
   {
     icon: ShieldCheck,
-    badge: "0.1.14",
+    badge: "0.1.15",
     title: "Observación OT pasiva",
     body: "Regla ot_new_master de extremo a extremo: allowlist local, captura pasiva y alerta por spool/sync, sin tocar PLCs ni RTUs.",
   },
   {
     icon: Activity,
-    badge: "0.1.14",
+    badge: "0.1.15",
     title: "Banco sintético",
     body: "sc-bench con 12 escenarios reproducibles para validar detección OT/IT con métricas de precisión y falsos positivos.",
   },
   {
     icon: Database,
-    badge: "0.1.14",
+    badge: "0.1.15",
     title: "Drenaje del spool",
     body: "El sync reintenta dentro del ciclo respetando Retry-After y recupera el atraso del spool sin perder ventanas.",
   },
   {
     icon: LayoutDashboard,
-    badge: "0.1.14",
+    badge: "0.1.15",
     title: "Página /ot",
     body: "Vista con activos, protocolos, alertas abiertas y mapa observado, más indicadores OT en agent_health.",
   },
@@ -441,7 +441,7 @@ export default function MarketingHome() {
           <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-10 pb-4 border-b border-slate-800/80">
             <div>
               <p className="font-mono text-xs uppercase tracking-[0.2em] text-sky-400">
-                Arquitectura Modular · Agente v0.1.14
+                Arquitectura Modular · Agente v0.1.15
               </p>
               <h2 id="ecosistema-proyecto" className="font-display text-2xl sm:text-3xl font-bold text-slate-100 mt-1">
                 Todo el Ecosistema SC-Sentinel en Producción

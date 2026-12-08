@@ -2,7 +2,7 @@
 
 Formato: Keep a Changelog 1.1 (semantic entries) publicado también en cada GitHub Release.
 
-## [0.1.14] - 2026-12-07
+## [0.1.15] - 2026-12-07
 
 Sustituye a `v0.1.13`. Ese tag se creó sobre un commit que no compilaba con la
 feature `live` y su workflow de release no publicó ningún asset; el tag queda
@@ -17,7 +17,7 @@ como está y los artefactos se publican con esta versión.
 
 ## [0.1.13] - 2026-12-07
 
-Tag creado sin artefactos publicados (ver 0.1.14). Se conserva como registro
+Tag creado sin artefactos publicados (ver 0.1.15). Se conserva como registro
 de los cambios de alcance OT.
 
 ### Added

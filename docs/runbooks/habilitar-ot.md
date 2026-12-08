@@ -11,7 +11,7 @@ dueño de la red OT.
 
 ## 1. Requisitos previos
 
-- Agente con la funcionalidad OT (V0.1.14 o posterior).
+- Agente con la funcionalidad OT (V0.1.15 o posterior).
 - Config del servicio en `C:\ProgramData\SC-Sentinel\config\config.toml`.
 - Sesión elevada para editar el config y reiniciar el servicio
   `SC-Sentinel-Agent`.

@@ -58,4 +58,4 @@ siguiente y la anterior queda como registro histórico: el tag intacto, una entr
 `web/lib/releases.ts`. Así el orden de versiones no tiene huecos ni reescrituras.
 
 Precedente: `v0.1.13` se creó sobre un commit que no compilaba con la feature `live` y
-no publicó assets; se dejó el tag y se publicó `v0.1.14` con la corrección y la nota.
+no publicó assets; se dejó el tag y se publicó `v0.1.15` con la corrección y la nota.

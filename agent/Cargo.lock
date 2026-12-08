@@ -3880,7 +3880,7 @@ dependencies = [
 
 [[package]]
 name = "sc-agent"
-version = "0.1.14"
+version = "0.1.15"
 dependencies = [
  "chrono",
  "clap",
@@ -3906,7 +3906,7 @@ dependencies = [
 
 [[package]]
 name = "sc-aggregate"
-version = "0.1.14"
+version = "0.1.15"
 dependencies = [
  "chrono",
  "hex",
@@ -3925,7 +3925,7 @@ dependencies = [
 
 [[package]]
 name = "sc-bench"
-version = "0.1.14"
+version = "0.1.15"
 dependencies = [
  "chrono",
  "sc-core",
@@ -3937,7 +3937,7 @@ dependencies = [
 
 [[package]]
 name = "sc-capture"
-version = "0.1.14"
+version = "0.1.15"
 dependencies = [
  "assert_matches",
  "chrono",
@@ -3961,7 +3961,7 @@ dependencies = [
 
 [[package]]
 name = "sc-collector"
-version = "0.1.14"
+version = "0.1.15"
 dependencies = [
  "proptest",
  "sc-capture",
@@ -3973,7 +3973,7 @@ dependencies = [
 
 [[package]]
 name = "sc-config"
-version = "0.1.14"
+version = "0.1.15"
 dependencies = [
  "serde",
  "tempfile",
@@ -3984,7 +3984,7 @@ dependencies = [
 
 [[package]]
 name = "sc-core"
-version = "0.1.14"
+version = "0.1.15"
 dependencies = [
  "chrono",
  "serde",
@@ -3994,7 +3994,7 @@ dependencies = [
 
 [[package]]
 name = "sc-detect"
-version = "0.1.14"
+version = "0.1.15"
 dependencies = [
  "chrono",
  "sc-core",
@@ -4004,7 +4004,7 @@ dependencies = [
 
 [[package]]
 name = "sc-geo"
-version = "0.1.14"
+version = "0.1.15"
 dependencies = [
  "hex",
  "maxminddb",
@@ -4017,7 +4017,7 @@ dependencies = [
 
 [[package]]
 name = "sc-gui"
-version = "0.1.14"
+version = "0.1.15"
 dependencies = [
  "arboard",
  "chrono",
@@ -4035,14 +4035,14 @@ dependencies = [
 
 [[package]]
 name = "sc-ot"
-version = "0.1.14"
+version = "0.1.15"
 dependencies = [
  "proptest",
 ]
 
 [[package]]
 name = "sc-sync"
-version = "0.1.14"
+version = "0.1.15"
 dependencies = [
  "backoff",
  "chrono",
@@ -4067,7 +4067,7 @@ dependencies = [
 
 [[package]]
 name = "sc-telemetry"
-version = "0.1.14"
+version = "0.1.15"
 dependencies = [
  "chrono",
  "http-body-util",

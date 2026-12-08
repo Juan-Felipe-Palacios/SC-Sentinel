@@ -20,7 +20,7 @@ export interface ReleaseNote {
 
 export const RELEASES: ReleaseNote[] = [
   {
-    version: "0.1.14",
+    version: "0.1.15",
     date: "7 dic 2026",
     title: "OT operativo y drenaje del spool",
     summary:
