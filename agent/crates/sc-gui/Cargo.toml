@@ -14,7 +14,7 @@ name = "sc-gui"
 path = "src/main.rs"
 
 [dependencies]
-eframe = { version = "0.27", default-features = false, features = ["glow", "default_fonts"] }
+eframe = { version = "0.27", default-features = false, features = ["glow", "default_fonts", "accesskit"] }
 egui = "0.27"
 # Bandeja del sistema Windows (menú Mostrar/Enrolar/Salir e icono con overlays).
 tray-icon = "0.15"
@@ -43,6 +43,8 @@ windows-sys = { version = "0.59", features = [
     "Win32_System_Registry",
     "Win32_UI_Shell",
     "Win32_UI_WindowsAndMessaging",
+    # Forzar inicialización de UIA antes del primer WM_GETOBJECT (accesskit).
+    "Win32_UI_Accessibility",
 ] }
 
 # VERSIONINFO del .exe (A1 de 0.1.10). Solo se instala en Windows: en Linux el

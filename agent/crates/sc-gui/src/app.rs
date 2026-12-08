@@ -12,7 +12,8 @@ use crate::actions::{
 use crate::enroll::{self, EnrollRequest};
 use crate::scm;
 use crate::spool_history::{
-    default_spool_path, read_window_summaries, PacketHistory, WindowSummary, MAX_POINTS,
+    default_spool_path, read_window_summaries, spool_permission_denied, PacketHistory,
+    WindowSummary, MAX_POINTS,
 };
 use crate::status_client::{fetch as fetch_status, status_url, Poller, StatusSnapshot};
 use crate::theme;
@@ -43,6 +44,8 @@ pub struct GuiApp {
     level: HealthLevel,
     /// `ToastEnabled` de Windows: `None` si la clave no existe (Windows 11).
     toast_enabled: Option<bool>,
+    /// El spool existe pero no es legible por ACL (P1.2): se muestra aviso.
+    spool_unreadable: bool,
     /// Respaldo en memoria cuando el spool no es legible.
     history: PacketHistory,
     /// Resúmenes por ventana leídos del spool (vacío = usar `history`).
@@ -62,6 +65,10 @@ pub struct GuiApp {
 impl GuiApp {
     pub fn new(cc: &eframe::CreationContext<'_>, balloon_test: Option<(String, String)>) -> Self {
         theme::apply(&cc.egui_ctx);
+        // Expone el árbol de accesibilidad (UIA) desde el primer frame, no solo
+        // cuando un cliente lo solicita: necesario para que Inspect.exe/UIA vean
+        // los controles (P2 #6).
+        cc.egui_ctx.enable_accesskit();
         let tray = match Tray::new("SC-Sentinel") {
             Ok(tray) => Some(tray),
             Err(error) => {
@@ -82,6 +89,7 @@ impl GuiApp {
             last_scm_query: Some(Instant::now()),
             level: HealthLevel::Error,
             toast_enabled: tray_balloon::windows_notifications_enabled(),
+            spool_unreadable: spool_permission_denied(&default_spool_path()),
             history: PacketHistory::default(),
             spool_windows: read_window_summaries(&default_spool_path(), MAX_POINTS),
             last_spool_read: Some(Instant::now()),
@@ -244,6 +252,7 @@ impl GuiApp {
             self.spool_windows = read_window_summaries(&default_spool_path(), MAX_POINTS);
             self.last_spool_read = Some(Instant::now());
         }
+        self.spool_unreadable = spool_permission_denied(&default_spool_path());
 
         let sync_age = self
             .snapshot
@@ -611,6 +620,17 @@ impl GuiApp {
     fn stats_panel(&self, ui: &mut egui::Ui) {
         ui.add_space(theme::GAP);
         theme::page_title(ui, "Stats");
+        if self.spool_unreadable {
+            theme::banner(
+                ui,
+                "Historial no legible",
+                "El spool del agente existe pero este usuario no tiene permiso de lectura: \
+                 se usa el ring-buffer de /status. Concede lectura o expón el historial \
+                 por la API (decisión del propietario).",
+                theme::ORANGE,
+            );
+            ui.add_space(theme::GAP);
+        }
         let Some(snapshot) = self.snapshot.as_ref() else {
             ui.label(RichText::new("Sin datos del agente.").color(theme::MUTED));
             return;
@@ -880,7 +900,7 @@ impl GuiApp {
              Se guardan en el servicio con un solo UAC.",
             theme::CYAN,
         );
-        ui.add_space(theme::GAP);
+        ui.add_space(theme::GAP_SMALL);
 
         let device_error = enroll::validate_device_id(&self.enroll_device).err();
         let token_error = enroll::validate_token(&self.enroll_token).err();
@@ -900,7 +920,7 @@ impl GuiApp {
             );
         });
 
-        ui.add_space(theme::GAP);
+        ui.add_space(theme::GAP_SMALL);
         theme::card(ui, "2 · Ingresar Id y token", |ui| {
             ui.label(
                 RichText::new("Device id")
@@ -984,7 +1004,7 @@ impl GuiApp {
             }
         });
 
-        ui.add_space(theme::GAP);
+        ui.add_space(theme::GAP_SMALL);
         theme::card(ui, "3 · Aplicar", |ui| {
             ui.label(
                 RichText::new(
@@ -1381,6 +1401,16 @@ impl eframe::App for GuiApp {
                     // ~1 núcleo (medido 2026-12-08). Minimizar mantiene el loop
                     // en espera (0,07 %).
                     ctx.send_viewport_cmd(ViewportCommand::Minimized(true));
+                    // Globo la primera vez que se minimiza (P2 #9): avisa que la
+                    // GUI sigue viva en la bandeja. Best-effort y persistente.
+                    if should_show_minimize_hint(minimize_hint_already_shown()) {
+                        mark_minimize_hint_shown();
+                        tray_balloon::info(
+                            "SC-Sentinel sigue en la bandeja",
+                            "La ventana se ocultó; el icono sigue en la bandeja. \
+                             Doble clic en el icono para volver a abrirla.",
+                        );
+                    }
                 }
                 CloseAction::Quit => self.exit_process(),
             }
@@ -1427,11 +1457,37 @@ fn spool_read_due(spool_due: bool, snapshot_windows: Option<usize>) -> bool {
     spool_due && !matches!(snapshot_windows, Some(n) if n >= 2)
 }
 
+/// Ruta del marcador persistente «ya se avisó al minimizar» (P2 #9).
+fn minimize_hint_marker_path() -> std::path::PathBuf {
+    let base = std::env::var_os("LOCALAPPDATA")
+        .or_else(|| std::env::var_os("APPDATA"))
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(std::env::temp_dir);
+    base.join("SC-Sentinel").join("minimize-hint-shown")
+}
+
+fn minimize_hint_already_shown() -> bool {
+    minimize_hint_marker_path().exists()
+}
+
+fn mark_minimize_hint_shown() {
+    let path = minimize_hint_marker_path();
+    if let Some(parent) = path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    let _ = std::fs::write(path, b"1");
+}
+
+/// Puro: decide si corresponde mostrar el globo la primera vez que se minimiza.
+fn should_show_minimize_hint(already_shown: bool) -> bool {
+    !already_shown
+}
+
 #[cfg(test)]
 mod tests {
     use super::{
-        balloon_fallback_for, capture_text, header_uptime_label, human_uptime, spool_read_due,
-        tooltip_for,
+        balloon_fallback_for, capture_text, header_uptime_label, human_uptime,
+        should_show_minimize_hint, spool_read_due, tooltip_for,
     };
     use crate::actions::Overlay;
     use crate::status_client::StatusSnapshot;
@@ -1523,6 +1579,12 @@ mod tests {
         let (title, body) = balloon_fallback_for(Some(false), false, None).unwrap();
         assert!(title.contains("Avisos de Windows"));
         assert!(body.contains("cabecera"));
+    }
+
+    #[test]
+    fn el_globo_de_minimizar_solo_se_muestra_la_primera_vez() {
+        assert!(should_show_minimize_hint(false));
+        assert!(!should_show_minimize_hint(true));
     }
 
     fn capture_snapshot(status: &str) -> StatusSnapshot {

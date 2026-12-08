@@ -36,6 +36,21 @@ pub fn default_spool_path() -> PathBuf {
     }
 }
 
+/// `true` si el spool existe pero no se puede leer por permisos (ACL).
+///
+/// Distingue el caso «no hay datos» (fichero ausente) del caso «hay datos pero
+/// el usuario no puede leerlos», para que la GUI muestre un aviso en vez de
+/// silencio (P1.2).
+pub fn spool_permission_denied(path: &Path) -> bool {
+    if !path.exists() {
+        return false;
+    }
+    match std::fs::File::open(path) {
+        Ok(_) => false,
+        Err(error) => error.kind() == std::io::ErrorKind::PermissionDenied,
+    }
+}
+
 /// Últimas `limit` ventanas con sus contadores, en orden cronológico.
 ///
 /// Devuelve vacío si el fichero no existe, está bloqueado o no se puede leer:

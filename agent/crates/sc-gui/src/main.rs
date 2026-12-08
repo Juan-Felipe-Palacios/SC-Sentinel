@@ -84,6 +84,19 @@ fn main() -> eframe::Result<()> {
         }
     };
 
+    // Forzar la inicialización de UI Automation antes de crear la ventana:
+    // evita la carrera que dejaba el árbol de accesskit invisible (P2 #6).
+    #[cfg(windows)]
+    unsafe {
+        use windows_sys::Win32::UI::Accessibility::{
+            AutomationIdentifierType_Property, ControlType_Property_GUID, UiaLookupId,
+        };
+        UiaLookupId(
+            AutomationIdentifierType_Property,
+            &ControlType_Property_GUID,
+        );
+    }
+
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_inner_size([760.0, 540.0])
