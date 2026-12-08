@@ -152,7 +152,9 @@ pub enum Overlay {
 pub const POLL_STALE: Duration = Duration::from_secs(10);
 
 /// Antigüedad de `last_sync_at` que pasa el estado a ámbar en modo servicio.
-pub const SYNC_STALE_SECS: i64 = 5 * 60;
+/// Alineado con el intervalo de sync por defecto del agente (15 min): se usa
+/// 2× para absorber un ciclo retrasado por backoff sin falsa advertencia.
+pub const SYNC_STALE_SECS: i64 = 30 * 60;
 
 /// Semáforo del panel y de la bandeja (F3).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
