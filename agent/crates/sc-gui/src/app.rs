@@ -14,7 +14,7 @@ use crate::scm;
 use crate::spool_history::{
     default_spool_path, read_window_summaries, PacketHistory, WindowSummary, MAX_POINTS,
 };
-use crate::status_client::{status_url, Poller, StatusSnapshot};
+use crate::status_client::{fetch as fetch_status, status_url, Poller, StatusSnapshot};
 use crate::theme;
 use crate::tray::Tray;
 use crate::tray_balloon;
@@ -303,7 +303,7 @@ impl GuiApp {
         self.last_overlay = Some(overlay);
     }
 
-    fn header(&self, ui: &mut egui::Ui) {
+    fn header(&mut self, ui: &mut egui::Ui) {
         ui.add_space(theme::GAP_SMALL);
         ui.horizontal(|ui| {
             ui.vertical(|ui| {
@@ -340,6 +340,18 @@ impl GuiApp {
                             .size(theme::SMALL_SIZE),
                     )
                     .on_hover_text("Desde el arranque del proceso");
+                }
+                ui.add_space(theme::GAP_SMALL);
+                if ui.button("Refrescar").clicked() {
+                    if let Some(result) = fetch_status(&status_url()) {
+                        self.last_poll_ok = Some(Instant::now());
+                        self.snapshot = Some(result);
+                    } else {
+                        self.snapshot = None;
+                    }
+                    self.spool_windows =
+                        read_window_summaries(&default_spool_path(), MAX_POINTS);
+                    self.last_spool_read = Some(Instant::now());
                 }
             });
         });
