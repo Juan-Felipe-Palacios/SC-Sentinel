@@ -13,15 +13,21 @@ El workspace fija `rust-version = "1.75"`. `eframe` 0.27 (stack aprobado) exige
 heredarlo. No se sube el MSRV del agente: `sc-gui` es un binario de escritorio
 que se compila en el mismo pipeline de release, no una dependencia del daemon.
 
-### 2. La [×] oculta, "Salir" cierra
+### 2. La [×] minimiza, "Salir" cierra
 
 `eframe` permite interceptar el cierre del viewport. La política vive en
 `actions::close_action(quitting)` (función pura, probada):
 
-- `quitting == false` → `ViewportCommand::CancelClose` + `Visible(false)`: la
-  ventana desaparece y el icono sigue en la bandeja.
+- `quitting == false` → `ViewportCommand::CancelClose` + `Minimized(true)`, con
+  `with_taskbar(false)`: la ventana se minimiza sin botón en la barra de tareas
+  y el icono sigue en la bandeja. (2026-12-08: `Visible(false)` hacía girar el
+  loop de `winit` a ~1 núcleo; minimizar lo deja en 0,05 %.)
 - `quitting == true` (solo desde el menú **Salir**) → se deja cerrar y el
   proceso termina con el `Drop` del `TrayIcon`, que retira el icono.
+
+`ViewportBuilder::with_taskbar(false)` llega a `winit` y se aplica con
+`ITaskbarList::DeleteTab`; el exstyle sigue mostrando `WS_EX_APPWINDOW`, que es
+lo esperado y **no** indica que el botón siga en la barra.
 
 Sin esa distinción, cerrar la ventana dejaba el icono huérfano en la bandeja de
 Windows hasta reiniciar el explorador.

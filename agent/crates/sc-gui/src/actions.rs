@@ -99,11 +99,11 @@ impl SettingsSection {
 
 /// Qué hacer cuando el usuario cierra la ventana con la [×].
 ///
-/// Cerrar nunca termina el proceso: la ventana se oculta a la bandeja y solo
-/// "Salir" del menú sale de verdad (spec §19).
+/// Cerrar nunca termina el proceso: la ventana se minimiza a la bandeja (sin
+/// botón en la barra de tareas) y solo "Salir" del menú sale de verdad (spec §19).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CloseAction {
-    HideToTray,
+    MinimizeToTray,
     Quit,
 }
 
@@ -111,7 +111,7 @@ pub fn close_action(quitting: bool) -> CloseAction {
     if quitting {
         CloseAction::Quit
     } else {
-        CloseAction::HideToTray
+        CloseAction::MinimizeToTray
     }
 }
 
@@ -346,7 +346,7 @@ mod tests {
 
     #[test]
     fn cerrar_la_ventana_oculta_a_la_bandeja_salvo_al_salir() {
-        assert_eq!(close_action(false), CloseAction::HideToTray);
+        assert_eq!(close_action(false), CloseAction::MinimizeToTray);
         assert_eq!(close_action(true), CloseAction::Quit);
     }
 

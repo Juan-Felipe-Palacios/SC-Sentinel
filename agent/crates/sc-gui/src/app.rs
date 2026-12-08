@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Strategic Connex. Todos los derechos reservados.
 
-//! Ventana principal. La [×] oculta a la bandeja, el doble clic restaura y solo
+//! Ventana principal. La [×] minimiza a la bandeja, el doble clic restaura y solo
 //! "Salir" termina el proceso. Desde F3 el estado es real: se sondea `/status`
 //! en un hilo y se consulta el SCM de Windows para saber si el servicio vive.
 
@@ -1365,7 +1365,7 @@ impl eframe::App for GuiApp {
         // ya marcado por otro camino.
         if ctx.input(|input| input.viewport().close_requested()) {
             match close_action(self.quitting) {
-                CloseAction::HideToTray => {
+                CloseAction::MinimizeToTray => {
                     ctx.send_viewport_cmd(ViewportCommand::CancelClose);
                     // Ocultar con `Visible(false)` hacía girar el loop de winit a
                     // ~1 núcleo (medido 2026-12-08). Minimizar mantiene el loop

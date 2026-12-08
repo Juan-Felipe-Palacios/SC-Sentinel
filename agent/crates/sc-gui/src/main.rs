@@ -72,7 +72,11 @@ fn main() -> eframe::Result<()> {
         viewport: egui::ViewportBuilder::default()
             .with_inner_size([760.0, 540.0])
             .with_min_inner_size([600.0, 440.0])
-            .with_title("SC-Sentinel"),
+            .with_title("SC-Sentinel")
+            // Sin botón en la barra de tareas: el acceso es la bandeja.
+            // egui-winit lo aplica con ITaskbarList::DeleteTab (el exstyle
+            // sigue con WS_EX_APPWINDOW y eso es esperado).
+            .with_taskbar(false),
         ..Default::default()
     };
 
