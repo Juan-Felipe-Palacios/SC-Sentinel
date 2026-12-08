@@ -341,7 +341,9 @@ impl GuiApp {
                             .color(theme::MUTED)
                             .size(theme::SMALL_SIZE),
                     )
-                    .on_hover_text("Desde el arranque del proceso");
+                    .on_hover_text(
+                        "Tiempo desde el arranque del proceso del agente, no del servicio",
+                    );
                 }
                 ui.add_space(theme::GAP_SMALL);
                 if ui.button("Refrescar").clicked() {
@@ -1158,9 +1160,9 @@ fn capture_color(snapshot: &StatusSnapshot) -> egui::Color32 {
 
 fn capture_text(snapshot: &StatusSnapshot, now: chrono::DateTime<Utc>) -> String {
     match snapshot.capture_status.as_str() {
-        "disabled" => "Captura: deshabilitada (modo colector)".to_string(),
+        "disabled" => "deshabilitada (modo colector)".to_string(),
         "degraded" => {
-            let mut text = "Captura: degradada — sin IPv4 local utilizable (vacío/APIPA). El monitor reintenta cada 5 s."
+            let mut text = "degradada — sin IPv4 local utilizable (vacío/APIPA). El monitor reintenta cada 5 s."
                 .to_string();
             if let Some(age) = local_ips_refresh_age(snapshot, now) {
                 text.push_str(&format!(" Último refresco hace {age}."));
@@ -1168,7 +1170,7 @@ fn capture_text(snapshot: &StatusSnapshot, now: chrono::DateTime<Utc>) -> String
             text
         }
         "ok" => {
-            let mut text = "Captura: ok".to_string();
+            let mut text = "ok".to_string();
             if let Some(count) = snapshot.local_ips_ipv4 {
                 text.push_str(&format!(" · IPv4 locales: {count}"));
             }
@@ -1177,8 +1179,8 @@ fn capture_text(snapshot: &StatusSnapshot, now: chrono::DateTime<Utc>) -> String
             }
             text
         }
-        "" => "Captura: —".to_string(),
-        other => format!("Captura: {other}"),
+        "" => "—".to_string(),
+        other => other.to_string(),
     }
 }
 
@@ -1292,7 +1294,7 @@ fn window_time(summary: &WindowSummary) -> String {
 /// Duración legible para el uptime: «1 h 22 m», «12 min», «45 s».
 /// Texto corto del uptime para la cabecera; `None` si el agente no lo envía.
 fn header_uptime_label(seconds: Option<u64>) -> Option<String> {
-    seconds.map(|secs| format!("uptime {}", human_uptime(secs)))
+    seconds.map(|secs| format!("uptime del agente {}", human_uptime(secs)))
 }
 
 /// Hora local de una ventana publicada por `/status` (RFC 3339).
@@ -1333,11 +1335,15 @@ fn human_bytes(bytes: u64) -> String {
     }
 }
 
+/// Texto del tooltip del icono. Es la única vía de información cuando la
+/// ventana está minimizada, así que dice qué hacer, no solo el estado.
 fn tooltip_for(overlay: Overlay) -> &'static str {
     match overlay {
-        Overlay::None => "SC-Sentinel · operativo",
-        Overlay::Warn => "SC-Sentinel · requiere atención",
-        Overlay::Error => "SC-Sentinel · sin conexión con el agente",
+        Overlay::None => "SC-Sentinel · operativo — doble clic para abrir la ventana",
+        Overlay::Warn => "SC-Sentinel · requiere atención — doble clic para abrir la ventana",
+        Overlay::Error => {
+            "SC-Sentinel · sin conexión con el agente — doble clic para abrir la ventana"
+        }
     }
 }
 
@@ -1425,7 +1431,9 @@ fn spool_read_due(spool_due: bool, snapshot_windows: Option<usize>) -> bool {
 mod tests {
     use super::{
         balloon_fallback_for, capture_text, header_uptime_label, human_uptime, spool_read_due,
+        tooltip_for,
     };
+    use crate::actions::Overlay;
     use crate::status_client::StatusSnapshot;
     use chrono::Utc;
 
@@ -1461,12 +1469,24 @@ mod tests {
         assert_eq!(header_uptime_label(None), None);
         assert_eq!(
             header_uptime_label(Some(4920)),
-            Some("uptime 1 h 22 m".to_string())
+            Some("uptime del agente 1 h 22 m".to_string())
         );
         assert_eq!(
             header_uptime_label(Some(45)),
-            Some("uptime 45 s".to_string())
+            Some("uptime del agente 45 s".to_string())
         );
+    }
+
+    #[test]
+    fn el_tooltip_dice_que_hacer_y_cabe_en_la_bandeja() {
+        for overlay in [Overlay::None, Overlay::Warn, Overlay::Error] {
+            let text = tooltip_for(overlay);
+            assert!(text.contains("doble clic"), "tooltip sin acción: {text}");
+            assert!(
+                text.chars().count() <= 128,
+                "tooltip demasiado largo para la bandeja: {text}"
+            );
+        }
     }
 
     #[test]
@@ -1524,7 +1544,7 @@ mod tests {
     #[test]
     fn captura_ok_muestra_ipv4_y_antiguedad_del_refresco() {
         let text = capture_text(&capture_snapshot("ok"), now());
-        assert_eq!(text, "Captura: ok · IPv4 locales: 1 · refresco hace 5 s");
+        assert_eq!(text, "ok · IPv4 locales: 1 · refresco hace 5 s");
     }
 
     #[test]
@@ -1538,12 +1558,12 @@ mod tests {
     fn captura_deshabilitada_y_agente_antiguo_no_inventan_datos() {
         assert_eq!(
             capture_text(&capture_snapshot("disabled"), now()),
-            "Captura: deshabilitada (modo colector)"
+            "deshabilitada (modo colector)"
         );
         let old = StatusSnapshot {
             capture_status: "ok".to_string(),
             ..Default::default()
         };
-        assert_eq!(capture_text(&old, now()), "Captura: ok");
+        assert_eq!(capture_text(&old, now()), "ok");
     }
 }
