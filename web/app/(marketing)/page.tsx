@@ -113,28 +113,28 @@ const METRICS_STRIP = [
 
 const NEWS_STRIP = [
   {
-    icon: Globe2,
-    badge: "0.1.7",
-    title: "Avisos de terceros",
-    body: "El ZIP incorpora THIRD_PARTY_NOTICES.md y las licencias MIT/Apache-2.0 de Sniffnet v1.5.1, con la atribución completa.",
+    icon: ShieldCheck,
+    badge: "0.1.14",
+    title: "Observación OT pasiva",
+    body: "Regla ot_new_master de extremo a extremo: allowlist local, captura pasiva y alerta por spool/sync, sin tocar PLCs ni RTUs.",
   },
   {
-    icon: Server,
-    badge: "M5",
-    title: "Servicio Windows",
-    body: "Auto-start, recovery 5/10/30 s, stop con drenaje, log a archivo e instalador idempotente con verificación SHA256.",
+    icon: Activity,
+    badge: "0.1.14",
+    title: "Banco sintético",
+    body: "sc-bench con 12 escenarios reproducibles para validar detección OT/IT con métricas de precisión y falsos positivos.",
+  },
+  {
+    icon: Database,
+    badge: "0.1.14",
+    title: "Drenaje del spool",
+    body: "El sync reintenta dentro del ciclo respetando Retry-After y recupera el atraso del spool sin perder ventanas.",
   },
   {
     icon: LayoutDashboard,
-    badge: "Opcional",
-    title: "GUI de escritorio",
-    body: "sc-gui consume /status por loopback y ofrece Estado, Stats, Enrolar y Ajustes desde la bandeja del sistema.",
-  },
-  {
-    icon: Network,
-    badge: "M4",
-    title: "Colector NetFlow/IPFIX",
-    body: "NetFlow v5/v9 e IPFIX de routers y switches, normalizados a las mismas ventanas que la captura local.",
+    badge: "0.1.14",
+    title: "Página /ot",
+    body: "Vista con activos, protocolos, alertas abiertas y mapa observado, más indicadores OT en agent_health.",
   },
 ];
 
