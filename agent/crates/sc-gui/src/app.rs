@@ -349,8 +349,7 @@ impl GuiApp {
                     } else {
                         self.snapshot = None;
                     }
-                    self.spool_windows =
-                        read_window_summaries(&default_spool_path(), MAX_POINTS);
+                    self.spool_windows = read_window_summaries(&default_spool_path(), MAX_POINTS);
                     self.last_spool_read = Some(Instant::now());
                 }
             });
