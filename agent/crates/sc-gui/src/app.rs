@@ -48,8 +48,6 @@ pub struct GuiApp {
     /// Resúmenes por ventana leídos del spool (vacío = usar `history`).
     spool_windows: Vec<WindowSummary>,
     last_spool_read: Option<Instant>,
-    /// Si la ventana está visible (no oculta en la bandeja).
-    window_visible: bool,
     // Wizard de enrolamiento (F4).
     enroll_device: String,
     enroll_token: String,
@@ -87,7 +85,6 @@ impl GuiApp {
             history: PacketHistory::default(),
             spool_windows: read_window_summaries(&default_spool_path(), MAX_POINTS),
             last_spool_read: Some(Instant::now()),
-            window_visible: true,
             enroll_device: String::new(),
             enroll_token: String::new(),
             enroll_token_saved: false,
@@ -264,8 +261,9 @@ impl GuiApp {
 
     fn show_window(&mut self, ctx: &egui::Context) {
         ctx.send_viewport_cmd(ViewportCommand::Visible(true));
+        ctx.send_viewport_cmd(ViewportCommand::Minimized(false));
         ctx.send_viewport_cmd(ViewportCommand::Focus);
-        self.window_visible = true;
+        ctx.request_repaint();
     }
 
     /// "Salir" termina el proceso de verdad (spec §19).
@@ -1341,7 +1339,6 @@ fn tooltip_for(overlay: Overlay) -> &'static str {
 
 impl eframe::App for GuiApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
-        // frame_gap_ms: cadencia de frames efectivamente pintados.
         self.refresh();
 
         // Se sondea primero y se actúa después: el préstamo mutable de la
@@ -1370,8 +1367,10 @@ impl eframe::App for GuiApp {
             match close_action(self.quitting) {
                 CloseAction::HideToTray => {
                     ctx.send_viewport_cmd(ViewportCommand::CancelClose);
-                    ctx.send_viewport_cmd(ViewportCommand::Visible(false));
-                    self.window_visible = false;
+                    // Ocultar con `Visible(false)` hacía girar el loop de winit a
+                    // ~1 núcleo (medido 2026-12-08). Minimizar mantiene el loop
+                    // en espera (0,07 %).
+                    ctx.send_viewport_cmd(ViewportCommand::Minimized(true));
                 }
                 CloseAction::Quit => self.exit_process(),
             }
