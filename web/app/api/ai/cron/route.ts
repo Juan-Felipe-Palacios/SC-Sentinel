@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Strategic Connex. Todos los derechos reservados.
 // POST /api/ai/cron — análisis por lotes externo (§5.4): x-cron-secret (Plan B) o Bearer.
 // GET devuelve 404 (Vercel Cron no debe golpear esta ruta).
-// NO agregar a vercel.json (D1): corre vía cron externo (cron-job.org) cada ~15 min.
+// NO agregar a vercel.json (D1): corre vía cron externo (cron-job.org) cada ~30 min.
 
 import { NextRequest, NextResponse } from 'next/server';
 import { safeEqual } from '@/lib/auth/secrets';
