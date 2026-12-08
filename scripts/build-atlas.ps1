@@ -64,7 +64,7 @@ try {
   if ($LASTEXITCODE -ne 0) { throw "pandoc salió con código $LASTEXITCODE" }
 
   # 3. Forzar A4 en impresión (Chrome headless usa @page para el tamaño).
-  $html = Get-Content atlas.html -Raw
+  $html = Get-Content atlas.html -Raw -Encoding UTF8
   if ($html -notmatch '@page') {
     $html = $html.Replace('@media print', "@page { size: A4; margin: 16mm 14mm; }`n@media print")
     Set-Content atlas.html -Value $html -Encoding UTF8 -NoNewline
