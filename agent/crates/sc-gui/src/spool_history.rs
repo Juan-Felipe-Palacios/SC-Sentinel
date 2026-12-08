@@ -42,11 +42,14 @@ pub fn default_spool_path() -> PathBuf {
 /// el usuario no puede leerlos», para que la GUI muestre un aviso en vez de
 /// silencio (P1.2).
 pub fn spool_permission_denied(path: &Path) -> bool {
-    if !path.exists() {
-        return false;
-    }
-    match std::fs::File::open(path) {
-        Ok(_) => false,
+    // El directorio padre puede ser ilegible: `exists()` devolvería false y
+    // ocultaríamos el problema. Por eso se consulta `metadata` primero, que
+    // distingue «no existe» (NotFound) de «sin permiso» (PermissionDenied).
+    match std::fs::metadata(path) {
+        Ok(_) => match std::fs::File::open(path) {
+            Ok(_) => false,
+            Err(error) => error.kind() == std::io::ErrorKind::PermissionDenied,
+        },
         Err(error) => error.kind() == std::io::ErrorKind::PermissionDenied,
     }
 }

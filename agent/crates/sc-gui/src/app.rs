@@ -891,7 +891,7 @@ const ENROLL_DONE: &str = "Enrolamiento aplicado: servicio Running y sync confir
 
 impl GuiApp {
     fn enroll_panel(&mut self, ui: &mut egui::Ui) {
-        ui.add_space(theme::GAP);
+        ui.add_space(2.0);
         theme::page_title(ui, "Enrolar");
         theme::banner(
             ui,
@@ -900,7 +900,7 @@ impl GuiApp {
              Se guardan en el servicio con un solo UAC.",
             theme::CYAN,
         );
-        ui.add_space(theme::GAP_SMALL);
+        ui.add_space(2.0);
 
         let device_error = enroll::validate_device_id(&self.enroll_device).err();
         let token_error = enroll::validate_token(&self.enroll_token).err();
@@ -920,7 +920,7 @@ impl GuiApp {
             );
         });
 
-        ui.add_space(theme::GAP_SMALL);
+        ui.add_space(2.0);
         theme::card(ui, "2 · Ingresar Id y token", |ui| {
             ui.label(
                 RichText::new("Device id")
@@ -944,7 +944,7 @@ impl GuiApp {
                 }
             }
 
-            ui.add_space(theme::GAP_SMALL);
+            ui.add_space(2.0);
             ui.label(
                 RichText::new("Token de ingest")
                     .color(theme::MUTED)
@@ -1004,7 +1004,7 @@ impl GuiApp {
             }
         });
 
-        ui.add_space(theme::GAP_SMALL);
+        ui.add_space(2.0);
         theme::card(ui, "3 · Aplicar", |ui| {
             ui.label(
                 RichText::new(
@@ -1014,7 +1014,7 @@ impl GuiApp {
                 .color(theme::MUTED)
                 .size(theme::LABEL_SIZE),
             );
-            ui.add_space(theme::GAP_SMALL);
+            ui.add_space(2.0);
             if ui
                 .add_enabled(ready, egui::Button::new("Aplicar (pide UAC)"))
                 .clicked()
@@ -1031,7 +1031,7 @@ impl GuiApp {
                 );
             }
             if let Some(message) = self.enroll_message.as_deref() {
-                ui.add_space(theme::GAP_SMALL);
+                ui.add_space(2.0);
                 ui.label(
                     RichText::new(message)
                         .color(if message == ENROLL_DONE {

@@ -53,8 +53,8 @@ pub const TAB_BAR_PADDING: f32 = 10.0;
 
 pub const CARD_RADIUS: f32 = 10.0;
 pub const CARD_STROKE: f32 = 1.0;
-pub const CARD_PADDING: f32 = 14.0;
-pub const CARD_TITLE_GAP: f32 = 8.0;
+pub const CARD_PADDING: f32 = 10.0;
+pub const CARD_TITLE_GAP: f32 = 5.0;
 
 pub const CHIP_RADIUS: f32 = 10.0;
 pub const CHIP_PADDING_X: f32 = 10.0;
