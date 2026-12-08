@@ -90,7 +90,7 @@ export async function POST(request: NextRequest) {
     }
 
     const started = Date.now();
-    // Modo cron: dedup por intervalo (15 min) + salida temprana si no hay
+    // Modo cron: dedup por intervalo (30 min) + salida temprana si no hay
     // datos nuevos desde el último insight (Estrategias A y B).
     const result = await runAiPipeline(deviceId, undefined, 'es', {
       minIntervalMs: AI_CRON_MIN_INTERVAL_MS,

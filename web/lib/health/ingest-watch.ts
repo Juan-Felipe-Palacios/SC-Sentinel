@@ -225,7 +225,7 @@ function buildPayload(
   };
 }
 
-/** Un intento por chequeo: el cron de 15 min ya es el reintento siguiente. */
+/** Un intento por chequeo: el cron de 30 min ya es el reintento siguiente. */
 async function postWebhook(
   url: string,
   payload: Record<string, unknown>,

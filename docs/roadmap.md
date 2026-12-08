@@ -67,8 +67,8 @@ por lotes: varias ventanas por request, manteniendo la idempotencia por
 | Despliegue del agente | `scripts/deploy-agent-service.ps1:44` (`SyncTimeoutSec = 60`) | Alinear a 45 s o documentar por qué 60. |
 | Espera de sync | `scripts/deploy-agent-service.ps1` (`Wait-SyncAfter`) | Desde 2026-11-30 (ADR-0024) acepta `sync_confirmed` o señal de enrolamiento posterior al arranque; antes solo `sync_confirmed`. |
 | Drenaje en parada | `scripts/deploy-agent-service.ps1` (`Wait-SpoolFlushed`, abort 16) | Desde 2026-11-30 (ADR-0024) acepta `spool_flushed pending=<n>` de esta parada con `n >= 0`; el sello sigue siendo obligatorio. |
-| Cron de IA | `.github/workflows/ai-cron.yml:11-12` (`*/15 * * * *`) | Reemplazar por disparo al terminar un lote + limpieza diaria. |
-| Intervalo mínimo IA | `web/lib/ai/analyze.ts:51` (`AI_CRON_MIN_INTERVAL_MS = 15 min`) | Parametrizar o eliminar en favor del disparo por lote. |
+| Cron de IA | `.github/workflows/ai-cron.yml:11-12` (`*/30 * * * *`) | Reemplazar por disparo al terminar un lote + limpieza diaria. |
+| Intervalo mínimo IA | `web/lib/ai/analyze.ts:51` (`AI_CRON_MIN_INTERVAL_MS = 30 min`) | Parametrizar o eliminar en favor del disparo por lote. |
 | Desarrollo local | `docs/runbooks/local-development.md:208-210, 247, 250` | Actualizar expectativas de `sync_confirmed` y tiempos. |
 
 ### 2.3 Diseño propuesto
@@ -260,7 +260,7 @@ Decisión pendiente del propietario (P8).
 | Escenario | Activaciones/día | Minutos activos/día | CU-h/día (0.25 CU) | CU-h/mes (0.25 CU) |
 |---|---|---|---|---|
 | Solo sync (30 min) | 48 | 240 (4 h) | 1.0 | 30 |
-| Sync + cron 15 min (sin alinear) | 48 + 96 | 720 (12 h) | 3.0 | 90 |
+| Sync + cron 30 min (sin alinear) | 48 + 96 | 720 (12 h) | 3.0 | 90 |
 | Sync y análisis en la misma activación | 48 | 240 (4 h) | 1.0 | 30 |
 | Panel abierto 2 h/día | +1 (solapado) | +120 (2 h) | +0.5 | +15 |
 
@@ -339,7 +339,7 @@ Una tarea se considera terminada cuando:
 |---|---|---|---|
 | P1 | Default de `flush_on_critical_alert` | on / off | Activado (D5). |
 | P2 | Intervalo exacto por defecto | 10 / 30 / 60 min | 30 min (D1). |
-| P3 | Disparo del análisis | Por lote / cron 15 min | Por lote con dedup. |
+| P3 | Disparo del análisis | Por lote / cron 30 min | Por lote con dedup. |
 | P4 | Tamaño máximo por lote (v2) | 10 / 25 / 50 ventanas | 10 (compatible con el spool actual). |
 | P5 | Umbral de “dato viejo” | 1× / 2× intervalo | 2× intervalo. |
 | P6 | Endpoint manual | `--sync-now` / loopback HTTP | Ambos, loopback solo en desarrollo. |

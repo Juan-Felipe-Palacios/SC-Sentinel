@@ -87,7 +87,7 @@ PC (pcap) → sc-capture →(mpsc)→ sc-aggregate
                               ▲
         Dashboard SWR 5s ← GET /api/query
                               │
-        /ai/cron (cada 5 min) → hechos último ~5–15 min de ventanas
+        /ai/cron (cada 5 min) → hechos último ~5–30 min de ventanas
                               → OpenRouter :free (cadena de fallback)
                               → tabla ai_insights → panel "Análisis IA"
 ```

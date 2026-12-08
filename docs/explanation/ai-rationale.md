@@ -7,7 +7,7 @@ El motor determinista `sc-detect` es la fuente de verdad: genera `Alert` y `risk
 ## Motivos
 
 - **Explicabilidad:** reglas con umbrales absolutos, reproducibles por ventana.
-- **Coste:** IA por lotes cada 15 min, no por paquete.
+- **Coste:** IA por lotes cada 30 min, no por paquete.
 - **Seguridad:** evita prompt injection como fuente de decisiones (M6).
 - **Disponibilidad:** si la IA falla, el dashboard sigue mostrando alertas y scores.
 

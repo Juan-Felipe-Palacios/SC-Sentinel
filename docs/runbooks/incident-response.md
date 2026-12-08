@@ -29,7 +29,7 @@ Escenarios predefinidos con playbook. Regla transversal del spec §8.1: **nunca 
 1. Confirmar con `/api/ai/analyze` (bajo demanda) si devuelve `status:"degraded"`.
 2. Revisar los logs de Vercel con los eventos de IA (tabla 4.1 de `deployment.md`): `ai_chain_failed` (modelo + status por intento), `ai_provider_fallback` (motivo del cambio de proveedor) y `ai_ratelimit` (headers `x-ratelimit-*` para anticipar un 429).
 3. Verificar la cadena de fallback completa: Gemini (`gemini-3.6-flash`/`3.5-flash`) → OpenRouter (`:free`) → Groq (`gpt-oss-120b`/`20b`); probar los keys individualmente (solo server-side).
-4. Si es límite de cuota del free tier: esperar ventana; el sistema permanece 100% determinista (no es out-of-service). El cron de IA reintenta cada 15 min con dedup por `facts_hash` y un cooldown por proveedor (1–5 min) respeta `Retry-After`.
+4. Si es límite de cuota del free tier: esperar ventana; el sistema permanece 100% determinista (no es out-of-service). El cron de IA reintenta cada 30 min con dedup por `facts_hash` y un cooldown por proveedor (1–5 min) respeta `Retry-After`.
 
 ## 5. Violación de privacidad (IP real/hostname en la nube)
 

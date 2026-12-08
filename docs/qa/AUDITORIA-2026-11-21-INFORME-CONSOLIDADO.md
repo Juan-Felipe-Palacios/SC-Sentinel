@@ -148,7 +148,7 @@ Tres números distintos, todos correctos según qué se cuente: **715** hosts ú
 
 ## 7. IA: cron, proveedores y chatbot
 
-**Cron:** `.github/workflows/ai-cron.yml` cada 15 min contra `POST /api/ai/cron` con `CRON_SECRET`. Histórico: 26/50 success, 24 failure; últimos 12 en success.
+**Cron:** `.github/workflows/ai-cron.yml` cada 30 min contra `POST /api/ai/cron` con `CRON_SECRET`. Histórico: 26/50 success, 24 failure; últimos 12 en success.
 
 **Proveedores:** `resolveProvider()` (`web/lib/ai/providers.ts:42-47`) ordena `AI_PROVIDER` → `GROQ_API_KEY` → `GEMINI_API_KEY` → OpenRouter. Sin `AI_PROVIDER`, **Groq gana siempre**.
 

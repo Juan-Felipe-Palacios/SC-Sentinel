@@ -14,7 +14,7 @@
 ## IA
 
 - Dedup por `facts_hash`: mismos hechos no se re-analizan.
-- Gate de 15 min + datos nuevos en `/api/ai/cron`.
+- Gate de 30 min + datos nuevos en `/api/ai/cron`.
 
 ## Consistencia eventual
 

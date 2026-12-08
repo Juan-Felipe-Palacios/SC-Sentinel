@@ -19,7 +19,7 @@
 | Dashboard | Next.js 15 (SSR/SWR) | overview, hosts, conexiones, alertas, settings, admin |
 | /api/ingest | Route handler Node | auth por token SHA-256, descompresión, validación zod, upsert Neon |
 | /api/query | Route handler Node | métricas agregadas por device y rango |
-| /api/ai/cron | Route handler Node | gate 15 min + dedup facts_hash, cadena multi-proveedor |
+| /api/ai/cron | Route handler Node | gate 30 min + dedup facts_hash, cadena multi-proveedor |
 | Neon Postgres | Postgres serverless | flow_windows, alerts, agent_health, ai_insights, devices, settings |
 | IA providers | Gemini → OpenRouter → Groq | interpretación por lotes (nunca fuente de verdad) |
 

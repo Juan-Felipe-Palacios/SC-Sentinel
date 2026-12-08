@@ -6,7 +6,7 @@
 **Estado:** Aprobado por el propietario (Spec completo v2.2 — consolidación IA free-tier)
 **Propiedad:** Strategic Connex — software PROPIETARIO
 
-> v2.2 (2026-11-08) = consolidación IA free-tier: cron de IA a 15 min vía GitHub Actions, cadena multi-proveedor Gemini → OpenRouter → Groq, modelos Gemini 3.6/3.5 Flash, presupuesto diario `AI_DAILY_CALL_BUDGET`, cooldown 429 + backoff 5xx 1 s/2 s, logging estructurado y respuesta máxima a 4.000 tokens. Ver Apéndice C.
+> v2.2 (2026-11-08) = consolidación IA free-tier: cron de IA a 30 min vía GitHub Actions, cadena multi-proveedor Gemini → OpenRouter → Groq, modelos Gemini 3.6/3.5 Flash, presupuesto diario `AI_DAILY_CALL_BUDGET`, cooldown 429 + backoff 5xx 1 s/2 s, logging estructurado y respuesta máxima a 4.000 tokens. Ver Apéndice C.
 > v2.1 = v2.0 normalizado: se restauró la estructura Markdown (headers, tablas, code fences), se eliminó un bloque duplicado, se resolvieron 6 contradicciones internas y se definieron contratos faltantes (enrollment, AI analyze, duplicados idempotentes, rate-limit de drenaje, plan B de cron). Ver Apéndice C.
 
 ---
@@ -82,7 +82,7 @@ Strategic Connex Anomaly Shield (SC-Sentinel) es un sistema de monitoreo y detec
 | Licencia | Propietaria Strategic Connex; código fuente 100 % propio desde 2026-11-14 (ADR-0019, antes derivado con headers MIT/Apache-2.0 según ADR-0006) |
 | Identidad visual | Design tokens extraídos de strategicconnex.com.ar |
 | DB | Neon Postgres free |
-| IA | Modelos free de Gemini, OpenRouter (`:free`) y Groq con cadena de fallback multi-proveedor; batch ≤1 llamada/15 min |
+| IA | Modelos free de Gemini, OpenRouter (`:free`) y Groq con cadena de fallback multi-proveedor; batch ≤1 llamada/30 min |
 | Paleta realtime | SWR polling 5 s (no websockets) |
 | Idempotencia | `UNIQUE(device_id, window_id)`; duplicado → 200 `{status:"duplicate"}`, nunca error ni doble métrica |
 | Compresión | **gzip con soporte obligatorio; zstd opcional recomendado (deshabilitado por defecto en v1)** — descompresión SIEMPRE explícita en el route (ADR-0009) |
@@ -319,7 +319,7 @@ Content-Encoding: gzip | zstd        (opcional; el servidor descomprime en el ro
 
 - Dispara el mismo pipeline que el cron de IA (§11.3) para el lote más reciente aún no analizado.
 - Respeta el gate: si pasó un análisis < 5 min, devuelve el insight cacheado con `200 {cached:true}` — nunca re-analiza los mismos hechos (dedup por `facts_hash`).
-- Ese gate de 5 min protege solo contra pedidos on-demand repetidos; el cron de 15 min (§11.3) tiene su propio early-return por ventanas nuevas y no depende de esta ventana.
+- Ese gate de 5 min protege solo contra pedidos on-demand repetidos; el cron de 30 min (§11.3) tiene su propio early-return por ventanas nuevas y no depende de esta ventana.
 - Si la cadena de fallback agotó modelos: `200 {status:"degraded"}` (no error).
 
 ### 5.4 Endpoints de cron y secretos
@@ -329,7 +329,7 @@ POST /api/ai/cron        Header: x-cron-secret: <CRON_SECRET>
 POST /api/cron/cleanup   Header: x-cron-secret: <CRON_SECRET>
 ```
 
-- Invocados por cron externo: GitHub Actions (`.github/workflows/ai-cron.yml`) dispara `POST /api/ai/cron` cada 15 min con header `x-cron-secret` (Vercel Cron solo cubre `/api/cron/cleanup`: el plan Hobby no garantiza intervalos cortos). `CRON_SECRET` vive solo en env de servidor Vercel.
+- Invocados por cron externo: GitHub Actions (`.github/workflows/ai-cron.yml`) dispara `POST /api/ai/cron` cada 30 min con header `x-cron-secret` (Vercel Cron solo cubre `/api/cron/cleanup`: el plan Hobby no garantiza intervalos cortos). `CRON_SECRET` vive solo en env de servidor Vercel.
 - `/api/cron/cleanup` corre diario 03:00 UTC (retención §12).
 
 ---
@@ -462,7 +462,7 @@ flowchart LR
         Ingest -->|zod validate<br/>token auth| Neon[(Neon Postgres)]
         Query[/api/query/] --> Neon
         Dashboard[Dashboard<br/>SWR 5s] --> Query
-        AICron[/api/ai/cron<br/>cada 15 min] --> Neon
+        AICron[/api/ai/cron<br/>cada 30 min] --> Neon
         AICron -->|hechos agregados| Providers[Cadena IA<br/>Gemini → OpenRouter → Groq]
     end
 
@@ -472,7 +472,7 @@ flowchart LR
 **Reglas:**
 
 - El snapshot contiene SOLO señales agregadas (top hosts/puertos/países, picos, alertas); nunca raw packets ni flujos individuales.
-- Máximo 1 llamada IA por lote de ~15 min; si hay una en curso se cancela la siguiente (sin colas).
+- Máximo 1 llamada IA por lote de ~30 min; si hay una en curso se cancela la siguiente (sin colas).
 - Si la IA no está disponible permanentemente, el sistema funciona 100% determinista (`ai_status=degraded`).
 
 ---
@@ -654,7 +654,7 @@ La IA solo recibe hechos agregados y normalizados:
 
 ### 11.3 Política de ejecución
 
-- Cron cada 15 min (§5.4) con early-return si no hay ventanas nuevas desde el último análisis, o bajo demanda desde dashboard (`/api/ai/analyze`, §5.3).
+- Cron cada 30 min (§5.4) con early-return si no hay ventanas nuevas desde el último análisis, o bajo demanda desde dashboard (`/api/ai/analyze`, §5.3).
 - Timeout: 30 segundos (Gemini: 15 s por intento para que un modelo colgado no se coma el budget de la función).
 - Cadena de fallback multi-proveedor: Gemini (`gemini-3.6-flash` → `gemini-3.5-flash`) → OpenRouter (`:free`) → Groq (`gpt-oss-120b` → `gpt-oss-20b`), saltando los proveedores en cooldown por 429.
 - Backoff exponencial 1 s / 2 s ante 5xx/503; el 429 activa cooldown por proveedor respetando `Retry-After`.
@@ -1308,7 +1308,7 @@ Neon Postgres · Vercel · Google Gemini · OpenRouter · Groq · MaxMind GeoIP 
 
 **v2.2 (2026-11-08) — consolidación IA free-tier:**
 
-- Cron de IA de 5 min → **15 min** vía GitHub Actions (`.github/workflows/ai-cron.yml`), con early-return cuando no hay ventanas nuevas desde el último análisis (§5.4, §11.3).
+- Cron de IA de 5 min → **30 min** vía GitHub Actions (`.github/workflows/ai-cron.yml`), con early-return cuando no hay ventanas nuevas desde el último análisis (§5.4, §11.3).
 - Cadena multi-proveedor (§11.3): Gemini (`3.6-flash` → `3.5-flash`, timeout 15 s) → OpenRouter (`:free`) → Groq (`gpt-oss-120b` → `20b`), con cooldown por proveedor ante 429 (respeta `Retry-After`) y backoff exponencial 1 s / 2 s ante 5xx/503.
 - Presupuesto diario opcional `AI_DAILY_CALL_BUDGET`; dedup por `facts_hash` (5 min) en `/api/ai/analyze`.
 - Respuesta máxima de análisis 1.000 → **4.000 tokens** (el tope viejo truncaba el JSON y Groq respondía 400 `json_validate_failed`).

@@ -37,7 +37,7 @@
 
 1. **Ingest:** agente → `/api/ingest` (auth device token) → Neon (transacción).
 2. **Query:** dashboard → `/api/query` → métricas agregadas.
-3. **IA:** `/api/ai/cron` (cada 15 min) → análisis por lotes sobre datos persistidos.
+3. **IA:** `/api/ai/cron` (cada 30 min) → análisis por lotes sobre datos persistidos.
 4. **Trust Pages:** `/p/[token]` → vista compartida con token en URL.
 
 ## 5. Comandos de desarrollo

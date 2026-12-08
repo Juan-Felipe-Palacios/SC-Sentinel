@@ -13,7 +13,7 @@ Fuente de verdad del contenido: `docs/superpowers/specs/SC-Sentinel-Spec-Complet
 | `ingest-sequence.mmd` | Alta — antes de M1 | Secuencia completa POST /api/ingest: auth → descompresión → zod → ON CONFLICT → 200 processed/duplicate |
 | `sync-state-machine.mmd` | Alta — antes de M1 | Estados de sc-sync: Idle/Sending/Backoff/NeedsEnrollment/DeadLetter/SpoolFull |
 | `database-erd.mmd` | Alta — antes de M1 | ERD de las 7 tablas (§6) |
-| `ai-cron-sequence.mmd` | Media — antes de M3 | Gate 15 min + datos nuevos, dedup facts_hash, cadena multi-proveedor, backoff 5xx, degraded |
+| `ai-cron-sequence.mmd` | Media — antes de M3 | Gate 30 min + datos nuevos, dedup facts_hash, cadena multi-proveedor, backoff 5xx, degraded |
 | `alert-lifecycle.mmd` | Media — antes de M3 | Estados de alerta: open → acknowledged → resolved + retención 30 d |
 | `c4-containers.mmd` | Alta — visual docs | C4 Level 2: contenedores (sc-agent, Vercel, Neon, IA) |
 | `ingest-data-flow.mmd` | Alta — visual docs | DFD nivel 1 del pipeline de ingest con latencias y ⚠️ heurística cloud |

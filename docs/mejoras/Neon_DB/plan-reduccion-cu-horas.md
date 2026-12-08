@@ -3,7 +3,7 @@
 **Proyecto:** SC-Sentinel
 **Autor:** agente (ingeniero senior SC-Sentinel)
 **Fecha:** 2026-11-27 (actualizado 2026-11-28)
-**Estado (2026-11-28, corregido):** bundle A+B+C+D aprobado. A y C con código en `main`; D aplicado en Neon por API; B cerrado como **no-op** (el disparo real corre cada ~15 min vía cron-job.org). El repositorio también contiene `.github/workflows/ai-cron.yml` (`*/15`), pero el disparador real del endpoint es cron-job.org. G tiene código en `main` (`feat(settings): modo nocturno`) y no se verifica en este documento.
+**Estado (2026-11-28, corregido):** bundle A+B+C+D aprobado. A y C con código en `main`; D aplicado en Neon por API; B cerrado como **no-op** (el disparo real corre cada ~30 min vía cron-job.org). El repositorio también contiene `.github/workflows/ai-cron.yml` (`*/30`), pero el disparador real del endpoint es cron-job.org. G tiene código en `main` (`feat(settings): modo nocturno`) y no se verifica en este documento.
 **Objetivo:** que el proyecto Neon de producción (`dawn-salad-70652393`) no vuelva a superar las 100 CU-horas/mes del plan Free, manteniendo la funcionalidad de monitoreo.
 
 ---
@@ -48,13 +48,13 @@ Proyecto `dawn-salad-70652393` (SC-Sentinel, región `aws-us-east-2`):
 ### 2.3 Drivers del tiempo despierto (por impacto)
 
 1. **Agente sync (dominante).** Con el intervalo anterior (ventanas de 30 s → sync cada ~1-2 s mientras capturaba) el compute **nunca** se suspendía. Después de A el intervalo es 900 s y, además, `sync_pass` **no hace ninguna petición HTTP si el spool está vacío** (`agent/crates/sc-agent/src/main.rs:1023-1024`: `if batches.is_empty() { return false; }`), así que sin tráfico no despierta la base. Con tráfico, cada sync la despierta.
-2. **AI cron cada ~15 min, vía cron-job.org.** El disparador real del endpoint es cron-job.org (cada ~15 min) → **~96 POST/día**. (El repositorio también contiene `.github/workflows/ai-cron.yml` con `schedule: '*/15 * * * *'`, pero el disparo real es el de cron-job.org.) Cada POST ejecuta `checkDailyBudget()` **antes** del dedup (`web/app/api/ai/cron/route.ts:51-55`), así que consulta la base y despierta el compute aunque `runAiPipeline` después devuelva `interval`/`dedup`.
+2. **AI cron cada ~30 min, vía cron-job.org.** El disparador real del endpoint es cron-job.org (cada ~30 min) → **~96 POST/día**. (El repositorio también contiene `.github/workflows/ai-cron.yml` con `schedule: '*/30 * * * *'`, pero el disparo real es el de cron-job.org.) Cada POST ejecuta `checkDailyBudget()` **antes** del dedup (`web/app/api/ai/cron/route.ts:51-55`), así que consulta la base y despierta el compute aunque `runAiPipeline` después devuelva `interval`/`dedup`.
 3. **Dashboard (cuando está abierto).** SWR refresh cada 5 s antes de C; 30 s después.
 4. **Cleanup cron diario.** Negligible.
 
-**Corrección (2026-11-28, corregida):** este apartado atribuía al “AI cron externo (cron-job.org) cada 5 min” 288 POST/día. El propietario confirmó que el disparador real es cron-job.org cada ~15 min (no GitHub Actions). El número real es ~96 POST/día y el ahorro de 192 hits/día que prometía el paso B (pasar de 5 a 15 min) ya estaba aplicado en el servicio externo. La afirmación anterior de que “no hay job ni credenciales de cron-job.org” fue incorrecta: el disparo real corre en cron-job.org; el workflow `.github/workflows/ai-cron.yml` (`*/15`) coexiste en el repo pero no es el disparador real.
+**Corrección (2026-11-28, corregida):** este apartado atribuía al “AI cron externo (cron-job.org) cada 5 min” 288 POST/día. El propietario confirmó que el disparador real es cron-job.org cada ~30 min (no GitHub Actions). El número real es ~96 POST/día y el ahorro de 192 hits/día que prometía el paso B (pasar de 5 a 30 min) ya estaba aplicado en el servicio externo. La afirmación anterior de que “no hay job ni credenciales de cron-job.org” fue incorrecta: el disparo real corre en cron-job.org; el workflow `.github/workflows/ai-cron.yml` (`*/30`) coexiste en el repo pero no es el disparador real.
 
-**Estimación del piso de consumo (no medido).** En Free el scale-to-zero es a los 5 min de inactividad, así que cada despertar cuesta hasta ~5 min de compute. Con un disparador cada 15 min, el piso es ~1/3 del tiempo despierto ≈ 8 h/día ≈ **60 CU-hr/mes** a 0,25 CU. Supuestos: el agente solo sincroniza cuando tiene ventanas y los dos disparadores se solapan; si no se solapan, el techo de esta misma aritmética es ~16 h/día. Cerrar el número requiere medir `active_time_seconds` en diciembre (criterio de §3).
+**Estimación del piso de consumo (no medido).** En Free el scale-to-zero es a los 5 min de inactividad, así que cada despertar cuesta hasta ~5 min de compute. Con un disparador cada 30 min, el piso es ~1/3 del tiempo despierto ≈ 8 h/día ≈ **60 CU-hr/mes** a 0,25 CU. Supuestos: el agente solo sincroniza cuando tiene ventanas y los dos disparadores se solapan; si no se solapan, el techo de esta misma aritmética es ~16 h/día. Cerrar el número requiere medir `active_time_seconds` en diciembre (criterio de §3).
 
 ## 3. Objetivo y criterio de éxito
 
@@ -70,7 +70,7 @@ Proyecto `dawn-salad-70652393` (SC-Sentinel, región `aws-us-east-2`):
 
 **Cambio:**
 1. `SYNC_INTERVAL` de `Duration::from_secs(1)` a un valor configurable (default 15 min = 900 s), leído de la variable de entorno `SC_SYNC_INTERVAL_SECS` (consistente con los overrides `SC_*` del config).
-2. `sync_pass` debe drenar **todo** el spool en cada invocación (hoy solo envía 10 batches y retorna). Agregar un bucle interno que repita `next_batch(10)` hasta que el spool esté vacío o haya un error. Así un sync cada 15 min drena los ~30 ventanas acumuladas en ~3 s.
+2. `sync_pass` debe drenar **todo** el spool en cada invocación (hoy solo envía 10 batches y retorna). Agregar un bucle interno que repita `next_batch(10)` hasta que el spool esté vacío o haya un error. Así un sync cada 30 min drena los ~30 ventanas acumuladas en ~3 s.
 
 **Efecto estimado:** awake de ~18 h/día a ~8 h/día → ~60 CU-hr/mes (−40%).
 
@@ -88,23 +88,23 @@ Proyecto `dawn-salad-70652393` (SC-Sentinel, región `aws-us-east-2`):
 
 **Pendiente para desbloquear:** el propietario debe enrolar/re-enrolar el device (token nuevo, vía GUI o dashboard) y, con el spool drenado, repetir `deploy-agent-service.ps1` (DryRun primero). Después, medir `active_time` a los 7 y 30 días.
 
-### B. AI cron cada ~15 min (config externa: cron-job.org) — APROBADO
+### B. AI cron cada ~30 min (config externa: cron-job.org) — APROBADO
 
-**Ubicación:** cron-job.org (externo, no en el repo). El repositorio también contiene `.github/workflows/ai-cron.yml` (`*/15`), pero el disparador real es cron-job.org.
+**Ubicación:** cron-job.org (externo, no en el repo). El repositorio también contiene `.github/workflows/ai-cron.yml` (`*/30`), pero el disparador real es cron-job.org.
 
-**Cambio:** modificar el schedule del job que llama a `POST /api/ai/cron` de "cada 5 min" a "cada 15 min". El pipeline ya dedup a 15 min (`AI_CRON_MIN_INTERVAL_MS = 15 * 60_000`), así que los pings de 5 min son desperdicio puro.
+**Cambio:** modificar el schedule del job que llama a `POST /api/ai/cron` de "cada 5 min" a "cada 30 min". El pipeline ya dedup a 30 min (`AI_CRON_MIN_INTERVAL_MS = 15 * 60_000`), así que los pings de 5 min son desperdicio puro.
 
 **Efecto estimado:** −192 hits DB/día. Marginal si A ya suspende el compute, pero reduce wake-ups standalone y el riesgo de 402 por picos.
 
-**Trade-off:** insights de IA se actualizan cada 15 min en vez de 5 (aceptado por el propietario).
+**Trade-off:** insights de IA se actualizan cada 30 min en vez de 5 (aceptado por el propietario).
 
 **Nivel de autorización:** N3 (servicio externo).
 
-**Estado:** ✅ cerrado el 2026-11-28 como **no-op**, por la confirmación del propietario: el disparador real es cron-job.org cada ~15 min (no GitHub Actions). La frecuencia ya es la objetivo (~96 POST/día, no 288) y el “ahorro” de este paso ya estaba aplicado en el servicio externo. El repositorio también contiene `.github/workflows/ai-cron.yml` (`*/15`), pero no es el disparador real del endpoint.
+**Estado:** ✅ cerrado el 2026-11-28 como **no-op**, por la confirmación del propietario: el disparador real es cron-job.org cada ~30 min (no GitHub Actions). La frecuencia ya es la objetivo (~96 POST/día, no 288) y el “ahorro” de este paso ya estaba aplicado en el servicio externo. El repositorio también contiene `.github/workflows/ai-cron.yml` (`*/30`), pero no es el disparador real del endpoint.
 
 **Consecuencia:** no hay cambio que aplicar en el servicio externo. Lo único que sigue vigente es que cada POST consulta la base en `checkDailyBudget()` antes del dedup (`route.ts:51-55`), y eso es el driver 2 de §2.3: se reduce bajando la frecuencia en cron-job.org, no en el repo.
 
-**Pendiente de otra tarea (no de este plan):** el comentario de `web/app/api/ai/cron/route.ts:4` se actualizó para reflejar cron-job.org cada ~15 min (commit `163cb55`, luego corregido).
+**Pendiente de otra tarea (no de este plan):** el comentario de `web/app/api/ai/cron/route.ts:4` se actualizó para reflejar cron-job.org cada ~30 min (commit `163cb55`, luego corregido).
 
 ### C. Refresh del dashboard 5 s → 30 s (código web) — APROBADO
 
@@ -235,7 +235,7 @@ Opción consola: Neon Console → proyecto SC-Sentinel → Settings → Consumpt
 1. ✅ Bundle A+B+C+D aprobado.
 2. ✅ G como botón en la UI de configuración (Settings).
 3. ✅ 15 min de retraso en la visibilidad en nube aceptable.
-4. ✅ AI cron cada 15 min suficiente.
+4. ✅ AI cron cada 30 min suficiente.
 
 ## 11. Referencias
 

@@ -1,8 +1,8 @@
 sequenceDiagram
     autonumber
-    participant CR as GitHub Actions<br/>cada 15 min (ai-cron.yml)
+    participant CR as GitHub Actions<br/>cada 30 min (ai-cron.yml)
     participant AC as /api/ai/cron
-    participant GATE as gate 15 min + datos nuevos + no colas
+    participant GATE as gate 30 min + datos nuevos + no colas
     participant DB as Neon Postgres
     participant AI as Cadena IA<br/>Gemini → OpenRouter → Groq
     participant AI2 as /api/ai/analyze<br/>(bajo demanda, cookie admin)

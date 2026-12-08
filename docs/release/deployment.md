@@ -9,7 +9,7 @@ GitHub (main) ──► Vercel (sc-sentinel.vercel.app)
                      ├─ app/(marketing)  público SSG
                      ├─ app/(dashboard)  middleware + cookie admin
                      ├─ api/ingest query ai/cron cron/cleanup
-                     └─ crons: ai cada 15 min (GitHub Actions) · cleanup diario 03:00 UTC
+                     └─ crons: ai cada 30 min (GitHub Actions) · cleanup diario 03:00 UTC
                             ├──► Neon Postgres (branch main free)
                             └──► Cadena IA: Gemini → OpenRouter (:free) → Groq
 ```
@@ -54,7 +54,7 @@ GitHub (main) ──► Vercel (sc-sentinel.vercel.app)
 
 ## 4. Crons
 
-- `/api/ai/cron` cada **15 min** → **NO** va en `vercel.json` (el plan Hobby no garantiza crons cortos y los previews no disparan crons). Se ejecuta con **GitHub Actions** (`.github/workflows/ai-cron.yml`, `schedule: '*/15 * * * *'` + `workflow_dispatch`) vía `POST` + header `x-cron-secret: <CRON_SECRET>`.
+- `/api/ai/cron` cada **30 min** → **NO** va en `vercel.json` (el plan Hobby no garantiza crons cortos y los previews no disparan crons). Se ejecuta con **GitHub Actions** (`.github/workflows/ai-cron.yml`, `schedule: '*/30 * * * *'` + `workflow_dispatch`) vía `POST` + header `x-cron-secret: <CRON_SECRET>`.
 - `/api/cron/cleanup` diario 03:00 UTC vía Vercel Cron (+ secret en producción).
 - El cron de IA hace **early-return** si no hay ventanas nuevas desde el último análisis (sin llamada a la API) y respeta el dedup por `facts_hash` (5 min) y el presupuesto diario `AI_DAILY_CALL_BUDGET`.
 - El workflow distingue el estado operativo del fallo: un `503` con `code=db_quota` (cuota de CU-horas de Neon agotada) se reporta como *warning* y no marca el job en rojo; cualquier otra respuesta no 2xx sí falla. El cuerpo del 503 lleva `code` (código clasificado) además de `error_name`, para no depender del mensaje del driver.

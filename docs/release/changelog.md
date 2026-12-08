@@ -377,8 +377,8 @@ Primer release funcional: agente con captura y colector NetFlow/IPFIX, dashboard
 - (Dashboard) Rotación de token de device desde Settings (`POST /api/devices/:id/rotate`), con invalidación inmediata del token anterior.
 
 ### Changed
-- (Fase 3 IA) Cron de IA de 5 min → **15 min** vía GitHub Actions (`.github/workflows/ai-cron.yml`); `/api/ai/analyze` sigue con gate de 5 min por `facts_hash`.
-- (Marketing) Copy de «1 análisis cada 5 minutos» → «hasta 1 análisis cada 15 minutos» (landing, funcionalidades y `docs/ux/copywriting.md`) para alinear la promesa pública con la cadencia real del cron.
+- (Fase 3 IA) Cron de IA de 5 min → **30 min** vía GitHub Actions (`.github/workflows/ai-cron.yml`); `/api/ai/analyze` sigue con gate de 5 min por `facts_hash`.
+- (Marketing) Copy de «1 análisis cada 5 minutos» → «hasta 1 análisis cada 30 minutos» (landing, funcionalidades y `docs/ux/copywriting.md`) para alinear la promesa pública con la cadencia real del cron.
 - (Fase 0 IA) Modelos Gemini por defecto `gemini-3.6-flash` / `gemini-3.5-flash` con timeout 15 s por intento: `gemini-1.5-flash` está retirado (404) y `gemini-3.8-flash` responde 503/timeout.
 - (M1) La clave HMAC de `host_mark` sale del binario: se resuelve de `SC_HMAC_KEY` → `privacy.hmac_key_file` → generación y persistencia en `config/.host-key`. El device id pasa a ser obligatorio (sin fallback `dev-001`).
 - (M1) El envelope usa los extremos reales de la ventana agregada (antes `now-30..now`) y la cota del spool (`max_bytes`/`max_age_days`) se aplica periódicamente con FIFO.

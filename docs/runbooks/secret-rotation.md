@@ -142,7 +142,7 @@ hasta el paso 7; el rollback de Vercel sigue siendo viable durante la verificaci
   ```
   El cleanup diario se valida en los logs de Vercel o con una llamada manual; no
   ejecutarlo fuera de ventana.
-- Si GitHub Actions conserva el valor viejo, el cron de IA fallará cada 15 min hasta
+- Si GitHub Actions conserva el valor viejo, el cron de IA fallará cada 30 min hasta
   que se actualice el secret.
 
 ### 3.4 Neon / `DATABASE_URL`
