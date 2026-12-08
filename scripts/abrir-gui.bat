@@ -30,5 +30,13 @@ if not defined GUI (
   exit /b 1
 )
 
+REM Si este .bat se lanza desde una consola elevada, el hijo heredaria el token
+REM elevado. Se detecta y se de-eleva con explorer (contexto de usuario).
+whoami /groups 2>nul | findstr /i "S-1-16-12288" >nul
+if %errorlevel%==0 if "%~1"=="" (
+  explorer "%GUI%"
+  exit /b 0
+)
+
 start "" "%GUI%" %*
 exit /b 0
