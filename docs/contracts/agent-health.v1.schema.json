@@ -69,6 +69,11 @@
       "minimum": 0,
       "description": "Cantidad de eventos OT del bloque `ot` de esta ventana."
     },
+    "blacklist_entries": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Cantidad de entradas de la blacklist activa del agente (IT)."
+    },
     "last_error": {
       "type": ["string", "null"],
       "maxLength": 500,

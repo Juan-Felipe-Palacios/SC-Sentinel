@@ -141,8 +141,8 @@ Reglas de v1:
 
 - `blacklist_hit`: un peer remoto (saliente o entrante) está en la blacklist
   local. Requiere
-  `detection.blacklist_file` (una IP exacta por línea, IPv4 o IPv6; `#`
-  comenta). Sin archivo, la regla no se evalúa.
+  `detection.blacklist_file` (una IP exacta o rango CIDR por línea, IPv4 o
+  IPv6; `#` comenta). Sin archivo, la regla no se evalúa.
 - `port_scan`: el extremo local toca al menos 20 puertos remotos distintos con
   pocos intentos por puerto en la ventana.
 - `inbound_port_scan`: un peer remoto toca al menos 20 puertos locales distintos

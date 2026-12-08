@@ -190,6 +190,10 @@ pub struct AgentHealth {
     pub ot_protocols: Option<Vec<String>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ot_events_count: Option<u64>,
+    // Cantidad de entradas de la blacklist activa del agente (IT). Opcional:
+    // se omite cuando el agente no reporta (compatibilidad con agentes anteriores).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub blacklist_entries: Option<u64>,
     pub last_error: Option<String>, // nullable en el contrato; sin datos sensibles (spec 9.3)
 }
 
@@ -326,6 +330,7 @@ mod tests {
             ot_assets_count: None,
             ot_protocols: None,
             ot_events_count: None,
+            blacklist_entries: None,
             last_error: None,
         }
     }

@@ -215,6 +215,7 @@ export const AgentHealthSchema = z.object({
   ot_assets_count: CounterSchema.optional(),
   ot_protocols: z.array(z.string().min(1).max(32)).max(8).optional(),
   ot_events_count: CounterSchema.optional(),
+  blacklist_entries: CounterSchema.optional(),
   last_error: z.string().max(500).nullable().optional(),
 });
 

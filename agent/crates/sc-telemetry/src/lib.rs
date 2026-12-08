@@ -19,6 +19,7 @@ pub struct HealthRegistry {
     pub ot_pending_batches: AtomicU64,
     pub data_loss_bytes: AtomicU64,
     pub data_loss_windows: AtomicU64,
+    pub blacklist_entries: AtomicU64,
     pub needs_enrollment: AtomicBool,
     /// true cuando el colector NetFlow/IPFIX corrió: gobierna si el snapshot
     /// publica las métricas `collector_*` (si no, quedan `None` y se omiten).
@@ -59,6 +60,7 @@ impl Default for HealthRegistry {
             ot_pending_batches: AtomicU64::new(0),
             data_loss_bytes: AtomicU64::new(0),
             data_loss_windows: AtomicU64::new(0),
+            blacklist_entries: AtomicU64::new(0),
             needs_enrollment: AtomicBool::new(false),
             collector_enabled: AtomicBool::new(false),
             collector_packets_received: AtomicU64::new(0),
@@ -115,6 +117,7 @@ impl HealthRegistry {
             ot_assets_count: None,
             ot_protocols: None,
             ot_events_count: None,
+            blacklist_entries: Some(self.blacklist_entries.load(Ordering::Relaxed)),
             last_error: self.last_error.lock().unwrap().clone(),
         }
     }

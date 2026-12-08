@@ -254,6 +254,7 @@ impl Scenario {
             enabled: detector.enabled,
             max_alerts: detector.max_alerts,
             blacklist,
+            allowlist: Blacklist::default(),
             port_scan_min_ports: detector.port_scan_min_ports,
             port_scan_min_connections: detector.port_scan_min_connections,
             port_scan_max_connections_per_port: detector.port_scan_max_connections_per_port,

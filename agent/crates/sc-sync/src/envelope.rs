@@ -112,6 +112,7 @@ mod tests {
             ot_assets_count: None,
             ot_protocols: None,
             ot_events_count: None,
+            blacklist_entries: None,
             last_error: None,
         }
     }

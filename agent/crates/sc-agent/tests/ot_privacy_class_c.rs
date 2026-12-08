@@ -135,6 +135,7 @@ fn health() -> AgentHealth {
         ot_assets_count: Some(2),
         ot_protocols: Some(vec!["modbus".to_string()]),
         ot_events_count: Some(1),
+        blacklist_entries: None,
         last_error: Some(format!("fallo al leer {MASTER_IP}")),
     }
 }

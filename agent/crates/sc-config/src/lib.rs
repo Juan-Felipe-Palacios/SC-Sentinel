@@ -150,6 +150,7 @@ pub struct LogSection {
 pub struct DetectionSection {
     pub enabled: bool,
     pub blacklist_file: Option<PathBuf>,
+    pub allowlist_file: Option<PathBuf>,
     pub port_scan_min_ports: u32,
     pub port_scan_min_connections: u64,
     pub port_scan_max_connections_per_port: u64,
@@ -200,6 +201,7 @@ impl Default for DetectionSection {
         Self {
             enabled: true,
             blacklist_file: None,
+            allowlist_file: None,
             port_scan_min_ports: 20,
             port_scan_min_connections: 20,
             port_scan_max_connections_per_port: 3,
@@ -334,6 +336,9 @@ impl AgentConfig {
         absolutize(&mut self.spool.path, base);
         absolutize(&mut self.privacy.hmac_key_file, base);
         if let Some(path) = &mut self.detection.blacklist_file {
+            absolutize(path, base);
+        }
+        if let Some(path) = &mut self.detection.allowlist_file {
             absolutize(path, base);
         }
         if let Some(path) = &mut self.ot.allowlist_file {

@@ -21,6 +21,9 @@ pub mod blacklist;
 pub mod ot;
 
 pub use blacklist::{Blacklist, BlacklistError};
+/// Lista de IPs confiables (misma semántica de matching que `Blacklist`):
+/// un host cuya IP figure aquí no genera alertas deterministas.
+pub type IpAllowlist = Blacklist;
 pub use ot::{
     build_ot_block, protocol_from_name, Allowlist, AllowlistEntry, AllowlistError, OtConfig,
     OtDetector, OtObservation,
@@ -40,6 +43,7 @@ pub struct DetectorConfig {
     pub enabled: bool,
     pub max_alerts: usize,
     pub blacklist: Blacklist,
+    pub allowlist: IpAllowlist,
     pub port_scan_min_ports: u32,
     pub port_scan_min_connections: u64,
     pub port_scan_max_connections_per_port: u64,
@@ -62,6 +66,7 @@ impl Default for DetectorConfig {
             enabled: true,
             max_alerts: 50,
             blacklist: Blacklist::default(),
+            allowlist: IpAllowlist::default(),
             port_scan_min_ports: 20,
             port_scan_min_connections: 20,
             port_scan_max_connections_per_port: 3,
@@ -99,6 +104,19 @@ pub fn detect(window: &Window, input: &DetectionInput, config: &DetectorConfig) 
     let mut risk_scores = BTreeMap::new();
 
     for host in &input.hosts {
+        // Un host en la allowlist no genera alertas deterministas.
+        if let Some(ip) = host.ip_display.as_deref() {
+            if ip.parse::<std::net::IpAddr>().ok().map(|a| {
+                let u = match a {
+                    std::net::IpAddr::V4(v) => u32::from(v) as u128,
+                    std::net::IpAddr::V6(v) => u128::from_be_bytes(v.octets()),
+                };
+                config.allowlist.lookup(u).is_some()
+            }) == Some(true)
+            {
+                continue;
+            }
+        }
         detect_blacklist(window, host, config, &mut alerts, &mut risk_scores);
         detect_port_scan(window, host, config, &mut alerts, &mut risk_scores);
         detect_inbound_port_scan(window, host, config, &mut alerts, &mut risk_scores);
@@ -531,6 +549,7 @@ mod tests {
             ot_assets_count: None,
             ot_protocols: None,
             ot_events_count: None,
+            blacklist_entries: None,
             last_error: None,
         }
     }

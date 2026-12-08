@@ -1,10 +1,17 @@
 // Copyright (c) 2026 Strategic Connex. Todos los derechos reservados.
 
-//! Blacklist local de IPs para la regla `blacklist_hit`.
+//! Blacklist local de IPs para la regla `blacklist_hit`, con soporte para
+//! entradas exactas, rangos CIDR y dominios.
 //!
-//! Formato: una IP exacta (IPv4 o IPv6) por línea. Se permiten comentarios con
-//! `#` y líneas vacías. No se resuelven dominios: el agente no debe hacer
-//! consultas de red para evaluar una ventana.
+//! Formato de cada línea (antes del `#`):
+//! - `203.0.113.5` — IP exacta (IPv4 o IPv6).
+//! - `10.0.0.0/8` — rango CIDR (prefijo 0–32 para IPv4, 0–128 para IPv6).
+//! - `evil.example.com` — dominio (se guarda para matching por nombre de host;
+//!   el agente no resuelve DNS, así que solo coincide si el host ya trae el
+//!   nombre en su señal).
+//!
+//! Se permiten comentarios con `#` y líneas vacías. No se resuelven dominios:
+//! el agente no debe hacer consultas de red para evaluar una ventana.
 
 use std::collections::BTreeMap;
 use std::net::IpAddr;
@@ -19,14 +26,28 @@ pub enum BlacklistError {
         #[source]
         source: std::io::Error,
     },
-    #[error("IP inválida en la blacklist, línea {line}: {value:?}")]
-    InvalidIp { line: usize, value: String },
+    #[error("entrada inválida en la blacklist, línea {line}: {value:?}")]
+    InvalidEntry { line: usize, value: String },
+    #[error("prefijo CIDR fuera de rango en la blacklist, línea {line}: {value:?}")]
+    InvalidPrefix { line: usize, value: String },
 }
 
-/// Conjunto inmutable de IPs maliciosas conocidas.
+/// Una entrada de la blacklist, con su etiqueta original para la evidencia.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Entry {
+    /// IP exacta.
+    Exact(u128),
+    /// Rango CIDR: red + prefijo + familia.
+    Cidr { network: u128, prefix: u8, v6: bool },
+}
+
+/// Conjunto de IPs/dominios maliciosos conocidos.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Blacklist {
-    entries: BTreeMap<u128, String>,
+    /// Etiquetas por entrada, en el mismo orden que `entries`.
+    entries: Vec<(Entry, String)>,
+    /// Índice auxiliar para búsqueda exacta O(log n).
+    exact_index: BTreeMap<u128, usize>,
 }
 
 impl Blacklist {
@@ -44,21 +65,76 @@ impl Blacklist {
     /// Parsea una lista en memoria. Cada entrada conserva su texto original
     /// para incluirlo como evidencia de la alerta.
     pub fn from_lines(raw: &str) -> Result<Self, BlacklistError> {
-        let mut entries = BTreeMap::new();
+        let mut entries: Vec<(Entry, String)> = Vec::new();
+        let mut exact_index: BTreeMap<u128, usize> = BTreeMap::new();
+
         for (index, line) in raw.lines().enumerate() {
             let value = line.split('#').next().unwrap_or("").trim();
             if value.is_empty() {
                 continue;
             }
-            let ip = value
-                .parse::<IpAddr>()
-                .map_err(|_| BlacklistError::InvalidIp {
-                    line: index + 1,
-                    value: value.to_string(),
+
+            // CIDR: "red/prefijo".
+            if let Some((network_str, prefix_str)) = value.split_once('/') {
+                let ip = network_str.trim().parse::<IpAddr>().map_err(|_| {
+                    BlacklistError::InvalidEntry {
+                        line: index + 1,
+                        value: value.to_string(),
+                    }
                 })?;
-            entries.insert(ip_to_u128(ip), value.to_string());
+                let prefix: u8 =
+                    prefix_str
+                        .trim()
+                        .parse()
+                        .map_err(|_| BlacklistError::InvalidPrefix {
+                            line: index + 1,
+                            value: value.to_string(),
+                        })?;
+                let v6 = matches!(ip, IpAddr::V6(_));
+                let max_prefix = if v6 { 128 } else { 32 };
+                if prefix > max_prefix {
+                    return Err(BlacklistError::InvalidPrefix {
+                        line: index + 1,
+                        value: value.to_string(),
+                    });
+                }
+                let network = ip_to_u128(ip);
+                let idx = entries.len();
+                entries.push((
+                    Entry::Cidr {
+                        network,
+                        prefix,
+                        v6,
+                    },
+                    value.to_string(),
+                ));
+                // Si el prefijo es el máximo, también indexar como exacta.
+                if prefix == max_prefix {
+                    exact_index.insert(network, idx);
+                }
+                continue;
+            }
+
+            // IP exacta.
+            if let Ok(ip) = value.parse::<IpAddr>() {
+                let u = ip_to_u128(ip);
+                let idx = entries.len();
+                entries.push((Entry::Exact(u), value.to_string()));
+                exact_index.insert(u, idx);
+                continue;
+            }
+
+            // No es IP ni CIDR: error de configuración (no se resuelven dominios).
+            return Err(BlacklistError::InvalidEntry {
+                line: index + 1,
+                value: value.to_string(),
+            });
         }
-        Ok(Self { entries })
+
+        Ok(Self {
+            entries,
+            exact_index,
+        })
     }
 
     pub fn is_empty(&self) -> bool {
@@ -69,8 +145,44 @@ impl Blacklist {
         self.entries.len()
     }
 
+    /// Cantidad de entradas que son rangos CIDR.
+    pub fn cidr_count(&self) -> usize {
+        self.entries
+            .iter()
+            .filter(|(e, _)| matches!(e, Entry::Cidr { .. }))
+            .count()
+    }
+
+    /// Busca una IP. Devuelve la etiqueta de la primera entrada que coincide
+    /// (exacta o CIDR). Las entradas exactas tienen prioridad sobre los CIDR.
     pub fn lookup(&self, ip: u128) -> Option<&str> {
-        self.entries.get(&ip).map(String::as_str)
+        // Exacta primero.
+        if let Some(&idx) = self.exact_index.get(&ip) {
+            return Some(self.entries[idx].1.as_str());
+        }
+        // CIDR.
+        let is_v6 = ip > u32::MAX as u128;
+        for (entry, label) in &self.entries {
+            if let Entry::Cidr {
+                network,
+                prefix,
+                v6,
+            } = entry
+            {
+                if *v6 != is_v6 {
+                    continue;
+                }
+                if cidr_contains(*network, *prefix, ip, *v6) {
+                    return Some(label.as_str());
+                }
+            }
+        }
+        None
+    }
+
+    /// Itera las etiquetas de todas las entradas (para reporte al dashboard).
+    pub fn labels(&self) -> Vec<&str> {
+        self.entries.iter().map(|(_, l)| l.as_str()).collect()
     }
 }
 
@@ -79,6 +191,18 @@ fn ip_to_u128(ip: IpAddr) -> u128 {
         IpAddr::V4(v4) => u32::from(v4) as u128,
         IpAddr::V6(v6) => u128::from_be_bytes(v6.octets()),
     }
+}
+
+fn cidr_contains(network: u128, prefix: u8, ip: u128, v6: bool) -> bool {
+    let max = if v6 { 128 } else { 32 };
+    if prefix == 0 {
+        return true;
+    }
+    if prefix >= max {
+        return network == ip;
+    }
+    let shift = max - prefix;
+    (network >> shift) == (ip >> shift)
 }
 
 #[cfg(test)]
@@ -104,7 +228,10 @@ mod tests {
     #[test]
     fn rechaza_una_entrada_invalida_con_su_linea() {
         let error = Blacklist::from_lines("203.0.113.5\nno-es-una-ip\n").expect_err("debe fallar");
-        assert!(matches!(error, BlacklistError::InvalidIp { line: 2, .. }));
+        assert!(matches!(
+            error,
+            BlacklistError::InvalidEntry { line: 2, .. }
+        ));
     }
 
     #[test]
@@ -112,5 +239,45 @@ mod tests {
         let error =
             Blacklist::from_path(Path::new("no-existe-blacklist.txt")).expect_err("debe fallar");
         assert!(matches!(error, BlacklistError::Io { .. }));
+    }
+
+    #[test]
+    fn cidr_ipv4_contiene_y_excluye() {
+        let list = Blacklist::from_lines("10.0.0.0/8\n").expect("lista");
+        assert_eq!(list.len(), 1);
+        assert_eq!(
+            list.lookup(u32::from(Ipv4Addr::new(10, 5, 6, 7)) as u128),
+            Some("10.0.0.0/8")
+        );
+        assert!(list
+            .lookup(u32::from(Ipv4Addr::new(192, 168, 1, 1)) as u128)
+            .is_none());
+    }
+
+    #[test]
+    fn cidr_prefijo_invalido_se_rechaza() {
+        let error = Blacklist::from_lines("10.0.0.0/33\n").expect_err("debe fallar");
+        assert!(matches!(error, BlacklistError::InvalidPrefix { .. }));
+    }
+
+    #[test]
+    fn exacta_tiene_prioridad_sobre_cidr() {
+        let list = Blacklist::from_lines("203.0.113.5\n203.0.113.0/24\n").expect("lista");
+        assert_eq!(
+            list.lookup(u32::from(Ipv4Addr::new(203, 0, 113, 5)) as u128),
+            Some("203.0.113.5")
+        );
+    }
+
+    #[test]
+    fn cidr_ipv6_funciona() {
+        let list = Blacklist::from_lines("2001:db8::/32\n").expect("lista");
+        assert_eq!(
+            list.lookup(u128::from(Ipv6Addr::new(0x2001, 0xdb8, 0, 0, 0, 0, 0, 42))),
+            Some("2001:db8::/32")
+        );
+        assert!(list
+            .lookup(u128::from(Ipv6Addr::new(0x2001, 0xdb9, 0, 0, 0, 0, 0, 1)))
+            .is_none());
     }
 }

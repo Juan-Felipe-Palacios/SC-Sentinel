@@ -466,11 +466,25 @@ pub(crate) async fn run_agent(args: Args) -> i32 {
         },
         None => Blacklist::default(),
     };
+    health
+        .blacklist_entries
+        .store(blacklist.len() as u64, std::sync::atomic::Ordering::Relaxed);
+    let allowlist = match &config.detection.allowlist_file {
+        Some(path) => match Blacklist::from_path(path) {
+            Ok(list) => list,
+            Err(error) => {
+                eprintln!("sc-sentinel-agent: allowlist inválida: {error}");
+                return 2;
+            }
+        },
+        None => Blacklist::default(),
+    };
     let detection = &config.detection;
     let detector_config = DetectorConfig {
         enabled: detection.enabled,
         max_alerts: agg_cfg.max_alerts,
         blacklist,
+        allowlist,
         port_scan_min_ports: detection.port_scan_min_ports,
         port_scan_min_connections: detection.port_scan_min_connections,
         port_scan_max_connections_per_port: detection.port_scan_max_connections_per_port,
