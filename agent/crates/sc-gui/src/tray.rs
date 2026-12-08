@@ -84,6 +84,14 @@ impl Tray {
     pub fn set_tooltip(&self, text: &str) {
         let _ = self.tray.set_tooltip(Some(text));
     }
+
+    /// Quita el icono antes de terminar el proceso (hallazgo #10).
+    ///
+    /// `std::process::exit` no ejecuta destructores: sin este paso el icono
+    /// puede quedar visible hasta que Explorer refresque la bandeja.
+    pub fn shutdown(self) {
+        let _ = self.tray.set_visible(false);
+    }
 }
 
 /// Genera el icono RGBA (32×32): disco cian con un punto de estado.

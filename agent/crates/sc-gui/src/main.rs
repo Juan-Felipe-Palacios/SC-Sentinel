@@ -12,6 +12,8 @@
 mod actions;
 mod app;
 mod enroll;
+#[cfg(windows)]
+mod instance;
 mod scm;
 mod spool_history;
 mod status_client;
@@ -67,6 +69,20 @@ fn main() -> eframe::Result<()> {
         }
         return Ok(());
     }
+
+    // Una sola GUI por sesión: el segundo lanzamiento avisa y sale.
+    #[cfg(windows)]
+    let _instance = match instance::acquire() {
+        instance::Instance::Acquired(guard) => guard,
+        instance::Instance::AlreadyRunning => {
+            instance::report_already_running();
+            return Ok(());
+        }
+        instance::Instance::Failed(code) => {
+            instance::report_startup_failure(code);
+            return Ok(());
+        }
+    };
 
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()

@@ -273,8 +273,12 @@ impl GuiApp {
     /// proceso giraba CPU hasta matarlo a mano (4 instancias wedged). El cierre
     /// explícito sale del proceso con `exit(0)`; la instrumentación de Stage 0
     /// se retiró el 2026-11-20, así que ya no hay hilo escritor que drenar.
+    /// El icono se quita antes: `exit` no ejecuta destructores (hallazgo #10).
     fn exit_process(&mut self) {
         self.quitting = true;
+        if let Some(tray) = self.tray.take() {
+            tray.shutdown();
+        }
         std::process::exit(0);
     }
 
