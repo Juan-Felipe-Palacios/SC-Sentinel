@@ -155,7 +155,7 @@ pub struct DetectionSection {
     /// `blacklist_file` y se refresca al arrancar el agente.
     pub blacklist_url: Option<String>,
     /// Horas entre refrescos automáticos de la blacklist descargada (0 = solo
-    /// al arrancar). Reservado para el refresco en segundo plano.
+    /// al arrancar; >= 2 si se activa).
     pub blacklist_refresh_hours: u64,
     pub allowlist_file: Option<PathBuf>,
     pub port_scan_min_ports: u32,

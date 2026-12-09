@@ -516,13 +516,6 @@ pub(crate) async fn run_agent(args: Args) -> i32 {
             .blacklist_file
             .clone()
             .unwrap_or_else(|| PathBuf::from("./blacklist.cache.txt"));
-        // Resolver relativa contra el directorio del config si es relativa.
-        let cache_path = if cache_path.is_relative() {
-            // best-effort: keep as-is; main config already resolved paths earlier
-            cache_path
-        } else {
-            cache_path
-        };
         match fetch_blacklist_text(url).await {
             Ok(text) => {
                 let (list, discarded) = Blacklist::from_lines_lenient(&text);
