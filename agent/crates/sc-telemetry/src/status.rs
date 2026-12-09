@@ -141,6 +141,9 @@ pub struct AgentStatus {
     /// Batches del spool que contienen OT.
     #[serde(default)]
     pub ot_pending_batches: usize,
+    /// Origen de la blacklist aplicada: `url`, `cache`, `file`, `error` o `none`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub blacklist_status: Option<String>,
     /// Estado del conjunto de IPs locales que usa el parser.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub local_ips_usable: Option<bool>,
@@ -185,6 +188,7 @@ pub struct StatusShared {
     ot_enabled: AtomicBool,
     ot_configuration_error: Mutex<Option<String>>,
     ot_events_last_window: AtomicU64,
+    blacklist_status: Mutex<Option<String>>,
 }
 
 impl StatusShared {
@@ -199,6 +203,7 @@ impl StatusShared {
             ot_enabled: AtomicBool::new(config.ot_enabled),
             ot_configuration_error: Mutex::new(config.ot_configuration_error.clone()),
             ot_events_last_window: AtomicU64::new(0),
+            blacklist_status: Mutex::new(None),
         })
     }
 
@@ -256,6 +261,11 @@ impl StatusShared {
                     .single()
                     .map(|when| when.to_rfc3339_opts(SecondsFormat::Millis, true))
             }),
+            blacklist_status: self
+                .blacklist_status
+                .lock()
+                .ok()
+                .and_then(|guard| guard.clone()),
         }
     }
 
@@ -284,6 +294,13 @@ impl StatusShared {
     pub fn set_ot_configuration_error(&self, error: Option<String>) {
         if let Ok(mut slot) = self.ot_configuration_error.lock() {
             *slot = error;
+        }
+    }
+
+    /// Publica en `/status` el origen de la blacklist aplicada.
+    pub fn set_blacklist_status(&self, status: Option<String>) {
+        if let Ok(mut slot) = self.blacklist_status.lock() {
+            *slot = status;
         }
     }
 

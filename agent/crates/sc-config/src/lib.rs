@@ -150,6 +150,13 @@ pub struct LogSection {
 pub struct DetectionSection {
     pub enabled: bool,
     pub blacklist_file: Option<PathBuf>,
+    /// URL de la que se descarga la blacklist (p. ej. el `inbound.txt` de
+    /// bitwire-it/ipblocklist). Si está definida, tiene prioridad sobre
+    /// `blacklist_file` y se refresca al arrancar el agente.
+    pub blacklist_url: Option<String>,
+    /// Horas entre refrescos automáticos de la blacklist descargada (0 = solo
+    /// al arrancar). Reservado para el refresco en segundo plano.
+    pub blacklist_refresh_hours: u64,
     pub allowlist_file: Option<PathBuf>,
     pub port_scan_min_ports: u32,
     pub port_scan_min_connections: u64,
@@ -201,6 +208,8 @@ impl Default for DetectionSection {
         Self {
             enabled: true,
             blacklist_file: None,
+            blacklist_url: None,
+            blacklist_refresh_hours: 0,
             allowlist_file: None,
             port_scan_min_ports: 20,
             port_scan_min_connections: 20,
@@ -405,6 +414,17 @@ impl AgentConfig {
         }
         if let Some(path) = lookup("SC_OT_ALLOWLIST_FILE") {
             self.ot.allowlist_file = Some(PathBuf::from(path));
+        }
+        if let Some(url) = lookup("SC_BLACKLIST_URL") {
+            self.detection.blacklist_url = Some(url);
+        }
+        if let Some(raw) = lookup("SC_BLACKLIST_REFRESH_HOURS") {
+            self.detection.blacklist_refresh_hours =
+                raw.parse::<u64>().map_err(|_| ConfigError::Invalid {
+                    field: "SC_BLACKLIST_REFRESH_HOURS",
+                    value: raw,
+                    expected: "entero en horas",
+                })?;
         }
         self.validate()?;
         Ok(self)

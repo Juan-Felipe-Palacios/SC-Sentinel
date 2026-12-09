@@ -3884,6 +3884,7 @@ version = "0.1.15"
 dependencies = [
  "chrono",
  "clap",
+ "reqwest",
  "sc-aggregate",
  "sc-capture",
  "sc-collector",

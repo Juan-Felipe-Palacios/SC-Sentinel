@@ -44,6 +44,10 @@ enabled = true
 # Una IP exacta (IPv4 o IPv6) por línea; `#` inicia un comentario.
 # Si se configura y el archivo no existe, el agente no arranca.
 # blacklist_file = "./blacklist.txt"
+# Descarga la blacklist desde una URL (tiene prioridad sobre blacklist_file).
+# Ejemplo: inbound.txt del repositorio bitwire-it/ipblocklist.
+# blacklist_url = "https://raw.githubusercontent.com/bitwire-it/ipblocklist/main/inbound.txt"
+# blacklist_refresh_hours = 0  # 0 = solo al arrancar; >0 refresco periódico (futuro)
 
 # Escaneo saliente: el extremo local toca muchos puertos remotos distintos.
 port_scan_min_ports = 20

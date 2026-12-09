@@ -185,6 +185,56 @@ fn derive_ot_host_key(args: &Args, ip: Ipv4Addr) -> i32 {
     }
 }
 
+/// Descarga el texto de una blacklist desde una URL (sin imprimir secretos).
+async fn fetch_blacklist_text(url: &str) -> Result<String, String> {
+    let client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(60))
+        .build()
+        .map_err(|e| e.to_string())?;
+    let resp = client.get(url).send().await.map_err(|e| e.to_string())?;
+    if !resp.status().is_success() {
+        return Err(format!("HTTP {}", resp.status()));
+    }
+    resp.text().await.map_err(|e| e.to_string())
+}
+
+/// Escribe el cache de forma atómica y solo si la lista tiene entradas válidas.
+/// Una descarga corrupta no debe contaminar el cache offline del próximo arranque.
+fn write_blacklist_cache_atomically(cache_path: &std::path::Path, text: &str, list: &Blacklist) {
+    if list.is_empty() {
+        return;
+    }
+    let tmp = PathBuf::from(format!("{}.tmp", cache_path.display()));
+    if std::fs::write(&tmp, text).is_ok() && std::fs::rename(&tmp, cache_path).is_err() {
+        let _ = std::fs::remove_file(&tmp);
+    }
+}
+
+#[cfg(test)]
+mod blacklist_cache_tests {
+    use super::*;
+
+    #[test]
+    fn cache_atomico_solo_con_entradas_validas() {
+        let dir = std::env::temp_dir().join(format!("sc-bl-{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        let cache = dir.join("blacklist.cache.txt");
+        std::fs::write(&cache, "198.51.100.1\n").unwrap();
+
+        let (list, discarded) = Blacklist::from_lines_lenient("203.0.113.5\nno-es-una-ip\n");
+        assert_eq!(list.len(), 1);
+        assert_eq!(discarded, 1);
+        write_blacklist_cache_atomically(&cache, "203.0.113.5\n", &list);
+        assert_eq!(std::fs::read_to_string(&cache).unwrap(), "203.0.113.5\n");
+
+        // Una lista vacía no sobreescribe el cache previo.
+        write_blacklist_cache_atomically(&cache, "", &Blacklist::default());
+        assert_eq!(std::fs::read_to_string(&cache).unwrap(), "203.0.113.5\n");
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
 /// Punto de entrada sync: en Windows decide primero si lo lanzó el SCM
 /// (run as service) o si es una corrida CLI interactiva. Sin `#[tokio::main]`
 /// porque `service_main` necesita un runtime construido ad-hoc por hilo.
@@ -456,15 +506,67 @@ pub(crate) async fn run_agent(args: Args) -> i32 {
     // Motor determinista: evalúa cada ventana cerrada antes de persistirla en
     // el spool. La blacklist es opcional; si está configurada y no se puede
     // leer, el agente no arranca (mejor fallar que detectar a ciegas).
-    let blacklist = match &config.detection.blacklist_file {
-        Some(path) => match Blacklist::from_path(path) {
-            Ok(list) => list,
-            Err(error) => {
-                eprintln!("sc-sentinel-agent: blacklist inválida: {error}");
-                return 2;
+    // Blacklist: si se configura `blacklist_url`, se descarga desde ahí (p. ej.
+    // el inbound.txt de bitwire-it/ipblocklist) y se cachea en `blacklist_file`
+    // (o en un archivo por defecto) para uso offline. Sin URL, se usa el archivo
+    // local como antes.
+    let (blacklist, blacklist_status) = if let Some(url) = &config.detection.blacklist_url {
+        let cache_path = config
+            .detection
+            .blacklist_file
+            .clone()
+            .unwrap_or_else(|| PathBuf::from("./blacklist.cache.txt"));
+        // Resolver relativa contra el directorio del config si es relativa.
+        let cache_path = if cache_path.is_relative() {
+            // best-effort: keep as-is; main config already resolved paths earlier
+            cache_path
+        } else {
+            cache_path
+        };
+        match fetch_blacklist_text(url).await {
+            Ok(text) => {
+                let (list, discarded) = Blacklist::from_lines_lenient(&text);
+                if list.is_empty() {
+                    eprintln!("sc-sentinel-agent: blacklist descargada sin entradas válidas ({discarded} líneas descartadas); se intenta el cache local");
+                    match Blacklist::from_path(&cache_path) {
+                        Ok(list) => (list, "cache".to_string()),
+                        Err(_) => {
+                            eprintln!("sc-sentinel-agent: sin cache local de blacklist; se arranca sin blacklist");
+                            (Blacklist::default(), "error".to_string())
+                        }
+                    }
+                } else {
+                    if discarded > 0 {
+                        health.note_error(format!("blacklist: {discarded} líneas descartadas"));
+                        eprintln!("sc-sentinel-agent: blacklist descargada con {discarded} líneas descartadas");
+                    }
+                    // Escritura atómica y solo con al menos una entrada válida.
+                    write_blacklist_cache_atomically(&cache_path, &text, &list);
+                    (list, "url".to_string())
+                }
             }
-        },
-        None => Blacklist::default(),
+            Err(error) => {
+                eprintln!("sc-sentinel-agent: no se pudo descargar la blacklist ({error}); se intenta el cache local");
+                match Blacklist::from_path(&cache_path) {
+                    Ok(list) => (list, "cache".to_string()),
+                    Err(_) => {
+                        eprintln!("sc-sentinel-agent: sin cache local de blacklist; se arranca sin blacklist");
+                        (Blacklist::default(), "error".to_string())
+                    }
+                }
+            }
+        }
+    } else {
+        match &config.detection.blacklist_file {
+            Some(path) => match Blacklist::from_path(path) {
+                Ok(list) => (list, "file".to_string()),
+                Err(error) => {
+                    eprintln!("sc-sentinel-agent: blacklist inválida: {error}");
+                    return 2;
+                }
+            },
+            None => (Blacklist::default(), "none".to_string()),
+        }
     };
     health
         .blacklist_entries
@@ -855,6 +957,7 @@ pub(crate) async fn run_agent(args: Args) -> i32 {
             ot_configuration_error: ot_configuration_error.clone(),
         },
     );
+    status_shared.set_blacklist_status(Some(blacklist_status));
     let client = match IngestClient::new(endpoint, api_key) {
         Ok(client) => client,
         Err(error) => {

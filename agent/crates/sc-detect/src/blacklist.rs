@@ -65,8 +65,20 @@ impl Blacklist {
     /// Parsea una lista en memoria. Cada entrada conserva su texto original
     /// para incluirlo como evidencia de la alerta.
     pub fn from_lines(raw: &str) -> Result<Self, BlacklistError> {
+        Self::parse(raw, true).map(|(list, _)| list)
+    }
+
+    /// Como `from_lines`, pero descarta las líneas inválidas en vez de abortar.
+    /// Devuelve la lista y cuántas líneas se descartaron.
+    pub fn from_lines_lenient(raw: &str) -> (Self, usize) {
+        // `strict = false` nunca devuelve error.
+        Self::parse(raw, false).unwrap_or_default()
+    }
+
+    fn parse(raw: &str, strict: bool) -> Result<(Self, usize), BlacklistError> {
         let mut entries: Vec<(Entry, String)> = Vec::new();
         let mut exact_index: BTreeMap<u128, usize> = BTreeMap::new();
+        let mut discarded = 0usize;
 
         for (index, line) in raw.lines().enumerate() {
             let value = line.split('#').next().unwrap_or("").trim();
@@ -76,27 +88,37 @@ impl Blacklist {
 
             // CIDR: "red/prefijo".
             if let Some((network_str, prefix_str)) = value.split_once('/') {
-                let ip = network_str.trim().parse::<IpAddr>().map_err(|_| {
-                    BlacklistError::InvalidEntry {
-                        line: index + 1,
-                        value: value.to_string(),
-                    }
-                })?;
-                let prefix: u8 =
-                    prefix_str
-                        .trim()
-                        .parse()
-                        .map_err(|_| BlacklistError::InvalidPrefix {
+                let Ok(ip) = network_str.trim().parse::<IpAddr>() else {
+                    if strict {
+                        return Err(BlacklistError::InvalidEntry {
                             line: index + 1,
                             value: value.to_string(),
-                        })?;
+                        });
+                    }
+                    discarded += 1;
+                    continue;
+                };
+                let Ok(prefix) = prefix_str.trim().parse::<u8>() else {
+                    if strict {
+                        return Err(BlacklistError::InvalidPrefix {
+                            line: index + 1,
+                            value: value.to_string(),
+                        });
+                    }
+                    discarded += 1;
+                    continue;
+                };
                 let v6 = matches!(ip, IpAddr::V6(_));
                 let max_prefix = if v6 { 128 } else { 32 };
                 if prefix > max_prefix {
-                    return Err(BlacklistError::InvalidPrefix {
-                        line: index + 1,
-                        value: value.to_string(),
-                    });
+                    if strict {
+                        return Err(BlacklistError::InvalidPrefix {
+                            line: index + 1,
+                            value: value.to_string(),
+                        });
+                    }
+                    discarded += 1;
+                    continue;
                 }
                 let network = ip_to_u128(ip);
                 let idx = entries.len();
@@ -125,16 +147,22 @@ impl Blacklist {
             }
 
             // No es IP ni CIDR: error de configuración (no se resuelven dominios).
-            return Err(BlacklistError::InvalidEntry {
-                line: index + 1,
-                value: value.to_string(),
-            });
+            if strict {
+                return Err(BlacklistError::InvalidEntry {
+                    line: index + 1,
+                    value: value.to_string(),
+                });
+            }
+            discarded += 1;
         }
 
-        Ok(Self {
-            entries,
-            exact_index,
-        })
+        Ok((
+            Self {
+                entries,
+                exact_index,
+            },
+            discarded,
+        ))
     }
 
     pub fn is_empty(&self) -> bool {
@@ -232,6 +260,14 @@ mod tests {
             error,
             BlacklistError::InvalidEntry { line: 2, .. }
         ));
+    }
+
+    #[test]
+    fn from_lines_lenient_descarta_invalidas_y_las_cuenta() {
+        let (list, discarded) =
+            Blacklist::from_lines_lenient("203.0.113.5\nno-es-una-ip\n10.0.0.0/33\n");
+        assert_eq!(list.len(), 1);
+        assert_eq!(discarded, 2);
     }
 
     #[test]
