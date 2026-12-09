@@ -15,6 +15,7 @@ Las adaptaciones y modificaciones de Strategic Connex son propiedad de Strategic
 | Componente | Uso | Licencia / condición |
 |---|---|---|
 | MaxMind GeoLite2 (Country / ASN, .mmdb) | geolocalización de hosts (sc-geo) | GeoLite EULA (12-feb-2026): incorpora obligaciones de CC BY-SA 4.0, pero **no es** CC BY-SA 4.0 — ver `maxmind-notice.md` |
+| bitwire-it/ipblocklist (`inbound.txt`, `outbound.txt`, `stats/*`) | fuente de la blacklist que el agente descarga y usa en el nodo; **no se persiste ni se redistribuye desde la nube** (ADR-0027, opción A+B) | Datos **CC BY-NC-SA 4.0**; código **MIT**. `repo@74bb786657706f49229990cbe55f5fb684519542` (2026-12-09). NC prohíbe el uso comercial sin acuerdo; SA aplica a obras derivadas; sujeto además a las licencias de ~40 proveedores upstream |
 
 ## 2b. Fuentes web (se sirven al navegador)
 
