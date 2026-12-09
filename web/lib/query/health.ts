@@ -29,6 +29,7 @@ export interface HealthMetric {
   ot_assets_count: number | null;
   ot_protocols: string[] | null;
   ot_events_count: number | null;
+  blacklist_entries: number | null;
   last_error: string | null;
   recorded_at: string | null;
   /** Último ingest aceptado (`devices.last_seen_at`); sobrevive a la retención. */
@@ -59,6 +60,7 @@ interface HealthRow {
   ot_assets_count: number | string | null;
   ot_protocols: unknown;
   ot_events_count: number | string | null;
+  blacklist_entries: number | string | null;
   last_error: string | null;
   recorded_at: Date | string | null;
 }
@@ -107,6 +109,7 @@ function emptyHealth(deviceId: string | null, anchors: DeviceAnchors = NO_ANCHOR
     ot_assets_count: null,
     ot_protocols: null,
     ot_events_count: null,
+    blacklist_entries: null,
     last_error: null,
     recorded_at: null,
     ...anchors,
@@ -152,6 +155,7 @@ export async function queryHealth(
                ot_assets_count,
                ot_protocols,
                ot_events_count,
+               blacklist_entries,
                last_error,
                recorded_at
         FROM agent_health
@@ -209,6 +213,7 @@ export async function queryHealth(
         )
       : null,
     ot_events_count: bigintOrNull(row.ot_events_count),
+    blacklist_entries: bigintOrNull(row.blacklist_entries),
     last_error: row.last_error,
     recorded_at: isoOrNull(row.recorded_at),
     ...anchors,

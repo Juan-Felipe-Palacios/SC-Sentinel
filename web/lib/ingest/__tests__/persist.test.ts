@@ -47,6 +47,7 @@ function baseInput(overrides: Partial<PersistInput> = {}): PersistInput {
       otAssetsCount: null,
       otProtocols: null,
       otEventsCount: null,
+      blacklistEntries: null,
     },
     promoteToActive: false,
     ...overrides,
@@ -67,6 +68,7 @@ describe('buildPersistStatements', () => {
     // agent_health siempre se escribe: era el insert que fallaba y dejaba la
     // ventana huérfana con un 500 en cada intento.
     expect(captured[2].text).toContain('INSERT INTO agent_health');
+    expect(captured[2].text).toContain('blacklist_entries');
     expect(captured[3].text).toContain('UPDATE devices SET last_seen_at = now()');
     expect(captured[3].text).not.toContain('status');
   });

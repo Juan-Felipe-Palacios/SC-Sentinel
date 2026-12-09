@@ -140,7 +140,7 @@ export function AgentHealthCard({ health }: { health: HealthMetric | undefined }
         </p>
       </header>
 
-      <dl className="grid grid-cols-2 gap-2 px-5 py-4 sm:grid-cols-3 xl:grid-cols-6">
+      <dl className="grid grid-cols-2 gap-2 px-5 py-4 sm:grid-cols-3 xl:grid-cols-7">
         <Tile label="Paquetes capturados" value={hasReport ? formatNum(seen) : '—'} />
         <Tile
           label="Descartados"
@@ -163,6 +163,11 @@ export function AgentHealthCard({ health }: { health: HealthMetric | undefined }
           label="Spool"
           value={health?.spool_bytes != null ? formatBytes(health.spool_bytes) : '—'}
           hint="resiliencia"
+        />
+        <Tile
+          label="Entradas blacklist"
+          value={health?.blacklist_entries != null ? formatNum(health.blacklist_entries) : '—'}
+          hint="IT"
         />
       </dl>
 

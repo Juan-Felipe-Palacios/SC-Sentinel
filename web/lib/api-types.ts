@@ -315,6 +315,7 @@ export interface HealthMetric {
   ot_assets_count: number | null;
   ot_protocols: string[] | null;
   ot_events_count: number | null;
+  blacklist_entries: number | null;
   last_error: string | null;
   recorded_at: string | null;
   /** Último ingest aceptado (`devices.last_seen_at`); sobrevive a la retención. */

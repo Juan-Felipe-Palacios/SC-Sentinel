@@ -48,6 +48,7 @@ function health(
     ot_assets_count: null,
     ot_protocols: null,
     ot_events_count: null,
+    blacklist_entries: null,
     ingest_cadence_ms: cadenceMs,
   };
 }

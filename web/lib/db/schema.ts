@@ -164,6 +164,8 @@ export const agentHealth = pgTable('agent_health', {
   otAssetsCount: bigint('ot_assets_count', { mode: 'number' }),
   otProtocols: jsonb('ot_protocols'),
   otEventsCount: bigint('ot_events_count', { mode: 'number' }),
+  // Fase 1 (blacklist-bitwire): conteo de entradas de la blacklist aplicada en el nodo.
+  blacklistEntries: bigint('blacklist_entries', { mode: 'number' }),
   // F1.5: descarte del bloque `ot` de esta ventana (único por snapshot).
   otBlockDiscarded: boolean('ot_block_discarded').default(false).notNull(),
   otBlockBytes: integer('ot_block_bytes'),

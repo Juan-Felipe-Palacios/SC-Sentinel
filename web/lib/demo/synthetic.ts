@@ -587,6 +587,7 @@ export function syntheticHealth(now: Date = new Date()): HealthMetric {
     ot_assets_count: 4,
     ot_protocols: ['modbus', 's7comm'],
     ot_events_count: 2,
+    blacklist_entries: 1_234_567,
     // La demo no simula pérdida de bloques `ot`: no se inventa un descarte.
     ot_discarded_windows_7d: 0,
     ot_discarded_bytes_7d: 0,

@@ -358,6 +358,7 @@ describe('queryHealth', () => {
       ot_assets_count: null,
       ot_protocols: null,
       ot_events_count: null,
+      blacklist_entries: null,
       // Cuatro muestras cada 15 min → cadencia medida, no el default.
       ingest_cadence_ms: 15 * 60_000,
     });
@@ -390,6 +391,7 @@ describe('queryHealth', () => {
       ot_assets_count: null,
       ot_protocols: null,
       ot_events_count: null,
+      blacklist_entries: null,
       ingest_cadence_ms: null,
     });
   });
@@ -443,6 +445,7 @@ describe('queryHealth', () => {
           ot_assets_count: '1',
           ot_protocols: ['203.0.113.7', 'plc01.planta.local'],
           ot_events_count: '1',
+          blacklist_entries: null,
           last_error: null,
           recorded_at: '2026-11-04T11:59:00.000Z',
         },

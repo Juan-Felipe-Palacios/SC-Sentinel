@@ -284,6 +284,7 @@ export async function POST(request: NextRequest) {
             ? health.ot_protocols.map((protocol) => sanitizeClassCValue(protocol))
             : null,
           otEventsCount: health.ot_events_count ?? null,
+          blacklistEntries: health.blacklist_entries ?? null,
           otBlockDiscarded: otDiscard !== null,
           otBlockBytes: otDiscard?.bytes ?? null,
           otDiscardReason: otDiscard?.reason ?? null,
