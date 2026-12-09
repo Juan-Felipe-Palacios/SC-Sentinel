@@ -18,6 +18,7 @@ import type { AlertsResponse, HealthMetric, OverviewResponse } from '@/lib/api-t
 import { fetcher, FetchError } from '@/lib/swr';
 import { formatBytes, formatNum } from '@/lib/format';
 import { AgentHealthCard } from './AgentHealthCard';
+import { BlocklistStatsCard } from './BlocklistStatsCard';
 import { AiInsightCard } from './AiInsightCard';
 import { StatCard } from './StatCard';
 import { TrafficPanel } from './TrafficPanel';
@@ -147,6 +148,7 @@ export function OverviewView({ range }: { range: QueryRange }) {
     <div className="space-y-5">
       {/* Estado del agente */}
       <AgentHealthCard health={health.data} />
+      <BlocklistStatsCard />
       <ExportBar range={range} zoom={zoom} />
 
       {!hasTraffic ? (
