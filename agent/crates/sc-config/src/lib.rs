@@ -605,6 +605,76 @@ impl AgentConfig {
                 expected: "un porcentaje mayor que 0 y menor o igual a 100",
             });
         }
+        // Refresco periódico: la cadencia upstream es 2 h (§13); un valor menor
+        // no aporta y solo genera tráfico inútil.
+        if self.detection.blacklist_refresh_hours > 0 && self.detection.blacklist_refresh_hours < 2
+        {
+            return Err(ConfigError::Invalid {
+                field: "detection.blacklist_refresh_hours",
+                value: self.detection.blacklist_refresh_hours.to_string(),
+                expected: "0 (solo al arrancar) o al menos 2 horas",
+            });
+        }
+        // blacklist_url: solo HTTPS, sin userinfo ni host loopback/privado.
+        if let Some(url) = &self.detection.blacklist_url {
+            let url = url.trim();
+            if !url.starts_with("https://") {
+                return Err(ConfigError::Invalid {
+                    field: "detection.blacklist_url",
+                    value: url.to_string(),
+                    expected: "URL https:// (sin loopback ni direcciones privadas)",
+                });
+            }
+            let authority = url
+                .strip_prefix("https://")
+                .unwrap_or(url)
+                .split(['/', '?', '#'])
+                .next()
+                .unwrap_or("");
+            if authority.contains('@') {
+                return Err(ConfigError::Invalid {
+                    field: "detection.blacklist_url",
+                    value: url.to_string(),
+                    expected: "URL sin userinfo (user:pass@host)",
+                });
+            }
+            let host = if let Some(bracketed) = authority.strip_prefix('[') {
+                bracketed.split(']').next().unwrap_or("")
+            } else {
+                authority.split(':').next().unwrap_or("")
+            };
+            if host.eq_ignore_ascii_case("localhost") {
+                return Err(ConfigError::Invalid {
+                    field: "detection.blacklist_url",
+                    value: url.to_string(),
+                    expected: "host público (no loopback)",
+                });
+            }
+            if let Ok(ip) = host.parse::<IpAddr>() {
+                if ip.is_loopback() || ip.is_unspecified() {
+                    return Err(ConfigError::Invalid {
+                        field: "detection.blacklist_url",
+                        value: url.to_string(),
+                        expected: "host público (no loopback ni unspecified)",
+                    });
+                }
+                let private = match ip {
+                    IpAddr::V4(v4) => v4.is_private(),
+                    IpAddr::V6(v6) => {
+                        // fc00::/7 (unique local) — equivalente a is_unique_local,
+                        // disponible solo desde Rust 1.84; se comprueba a mano.
+                        (u128::from_be_bytes(v6.octets()) >> 121) == 0b1111110
+                    }
+                };
+                if private {
+                    return Err(ConfigError::Invalid {
+                        field: "detection.blacklist_url",
+                        value: url.to_string(),
+                        expected: "host público (no dirección privada)",
+                    });
+                }
+            }
+        }
         Ok(())
     }
 

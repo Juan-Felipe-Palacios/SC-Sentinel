@@ -35,6 +35,7 @@ use sc_core::{
 };
 use std::collections::BTreeMap;
 use std::net::{Ipv4Addr, Ipv6Addr};
+use std::sync::Arc;
 
 /// Configuración de las reglas. Los umbrales son absolutos para que una
 /// ventana se pueda evaluar sin estado entre ventanas (v1).
@@ -42,7 +43,7 @@ use std::net::{Ipv4Addr, Ipv6Addr};
 pub struct DetectorConfig {
     pub enabled: bool,
     pub max_alerts: usize,
-    pub blacklist: Blacklist,
+    pub blacklist: Arc<Blacklist>,
     pub allowlist: IpAllowlist,
     pub port_scan_min_ports: u32,
     pub port_scan_min_connections: u64,
@@ -65,7 +66,7 @@ impl Default for DetectorConfig {
         Self {
             enabled: true,
             max_alerts: 50,
-            blacklist: Blacklist::default(),
+            blacklist: Arc::new(Blacklist::default()),
             allowlist: IpAllowlist::default(),
             port_scan_min_ports: 20,
             port_scan_min_connections: 20,
@@ -615,7 +616,7 @@ mod tests {
             &window(),
             &input(vec![h]),
             &DetectorConfig {
-                blacklist: list,
+                blacklist: Arc::new(list),
                 ..DetectorConfig::default()
             },
         );
@@ -645,7 +646,7 @@ mod tests {
             &window(),
             &input(vec![h]),
             &DetectorConfig {
-                blacklist: list,
+                blacklist: Arc::new(list),
                 ..DetectorConfig::default()
             },
         );
@@ -885,7 +886,7 @@ mod tests {
             &window(),
             &input(vec![local, remote]),
             &DetectorConfig {
-                blacklist: list,
+                blacklist: Arc::new(list),
                 ..DetectorConfig::default()
             },
         );

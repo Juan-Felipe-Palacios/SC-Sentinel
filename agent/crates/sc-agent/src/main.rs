@@ -585,7 +585,7 @@ pub(crate) async fn run_agent(args: Args) -> i32 {
     let detector_config = DetectorConfig {
         enabled: detection.enabled,
         max_alerts: agg_cfg.max_alerts,
-        blacklist,
+        blacklist: Arc::new(blacklist),
         allowlist,
         port_scan_min_ports: detection.port_scan_min_ports,
         port_scan_min_connections: detection.port_scan_min_connections,
@@ -966,14 +966,35 @@ pub(crate) async fn run_agent(args: Args) -> i32 {
         }
     };
 
+    // Canal para refrescar la blacklist en caliente (Fase 2): el refresco envía
+    // la lista nueva por aquí y el task del spooler la aplica sin lock.
+    let (bl_tx, bl_rx) = mpsc::channel::<Arc<Blacklist>>(1);
+    // Canal de apagado: se crea aquí para que el spooler y el refresco lo observen.
+    let (shutdown_tx, shutdown_rx) = watch::channel(false);
+    let spooler_shutdown = shutdown_rx.clone();
+    let spooler_health = health.clone();
+
     // Process snapshots
     let spool_clone = spool.clone();
     let device_clone = device.clone();
     let status_windows = status_shared.clone();
     let spooler_handle = tokio::spawn(async move {
         let mut ot_detector = ot_detector;
+        let mut detector_config = detector_config;
+        let mut bl_rx = bl_rx;
+        let mut shutdown_rx = spooler_shutdown;
+        let health = spooler_health;
         let seq_base = sequence_base();
-        while let Some(frame) = snap_rx.recv().await {
+        loop {
+            let frame = tokio::select! {
+                Some(frame) = snap_rx.recv() => frame,
+                Some(bl) = bl_rx.recv() => {
+                    detector_config.blacklist = bl;
+                    health.blacklist_entries.store(detector_config.blacklist.len() as u64, Ordering::Relaxed);
+                    continue;
+                }
+                _ = shutdown_rx.changed() => break,
+            };
             let AggregatedWindow {
                 window,
                 mut snapshot,
@@ -1099,7 +1120,7 @@ pub(crate) async fn run_agent(args: Args) -> i32 {
     });
 
     // Sync loop: solo un 2xx borra del spool (spec §9.2).
-    let (shutdown_tx, shutdown_rx) = watch::channel(false);
+    // shutdown_tx/shutdown_rx ya creados arriba (Fase 2).
     let spool_sync = spool.clone();
     // F1: endpoint local para la GUI (127.0.0.1:8387). No lleva autenticación,
     // así que solo se abre en loopback. Si el puerto está ocupado, el agente
@@ -1125,6 +1146,59 @@ pub(crate) async fn run_agent(args: Args) -> i32 {
             %error,
             "dirección del endpoint de estado inválida"
         ),
+    }
+
+    // Refresco periódico de la blacklist (Fase 2): solo si hay URL y refresh_hours > 0.
+    let refresh_url = config.detection.blacklist_url.clone();
+    let refresh_hours = config.detection.blacklist_refresh_hours;
+    let refresh_cache_path = config
+        .detection
+        .blacklist_file
+        .clone()
+        .unwrap_or_else(|| PathBuf::from("./blacklist.cache.txt"));
+    if let Some(url) = refresh_url {
+        if refresh_hours > 0 {
+            let hours = refresh_hours;
+            let cache_path = refresh_cache_path;
+            let health_refresh = health.clone();
+            let tx = bl_tx.clone();
+            let mut shutdown_refresh = shutdown_rx.clone();
+            tokio::spawn(async move {
+                let interval = Duration::from_secs(hours * 3600);
+                let mut ticker = tokio::time::interval(interval);
+                ticker.tick().await; // saltar el primer disparo inmediato
+                loop {
+                    tokio::select! {
+                        _ = ticker.tick() => {}
+                        _ = shutdown_refresh.changed() => { return; }
+                    }
+                    match fetch_blacklist_text(&url).await {
+                        Ok(text) => {
+                            let (list, discarded) = Blacklist::from_lines_lenient(&text);
+                            if list.is_empty() {
+                                health_refresh
+                                    .note_error("blacklist refresh: lista vacía".to_string());
+                                continue;
+                            }
+                            if discarded > 0 {
+                                health_refresh.note_error(format!(
+                                    "blacklist: {discarded} líneas descartadas"
+                                ));
+                            }
+                            write_blacklist_cache_atomically(&cache_path, &text, &list);
+                            let arc = Arc::new(list);
+                            health_refresh
+                                .blacklist_entries
+                                .store(arc.len() as u64, Ordering::Relaxed);
+                            let _ = tx.send(arc).await;
+                        }
+                        Err(error) => {
+                            health_refresh.note_error(format!("blacklist refresh: {error}"));
+                        }
+                    }
+                }
+            });
+        }
     }
 
     let sync_handle = tokio::spawn(sync_loop(

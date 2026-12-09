@@ -47,7 +47,7 @@ enabled = true
 # Descarga la blacklist desde una URL (tiene prioridad sobre blacklist_file).
 # Ejemplo: inbound.txt del repositorio bitwire-it/ipblocklist.
 # blacklist_url = "https://raw.githubusercontent.com/bitwire-it/ipblocklist/main/inbound.txt"
-# blacklist_refresh_hours = 0  # 0 = solo al arrancar; >0 refresco periódico (futuro)
+# blacklist_refresh_hours = 0  # 0 = solo al arrancar; >=2 refresco periódico (horas)
 
 # Escaneo saliente: el extremo local toca muchos puertos remotos distintos.
 port_scan_min_ports = 20

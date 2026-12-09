@@ -7,6 +7,7 @@
 //! que el diff del fixture lo muestre.
 
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use sc_core::{AgentHealth, DetectionInput, HostSignal, PortStat, Window};
 use sc_detect::{Allowlist, Blacklist, DetectorConfig, OtConfig, OtObservation};
@@ -253,7 +254,7 @@ impl Scenario {
         Ok(DetectorConfig {
             enabled: detector.enabled,
             max_alerts: detector.max_alerts,
-            blacklist,
+            blacklist: Arc::new(blacklist),
             allowlist: Blacklist::default(),
             port_scan_min_ports: detector.port_scan_min_ports,
             port_scan_min_connections: detector.port_scan_min_connections,
