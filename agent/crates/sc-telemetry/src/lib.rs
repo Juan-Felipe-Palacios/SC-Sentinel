@@ -184,6 +184,18 @@ impl HealthRegistry {
             msg
         });
     }
+
+    /// Borra el último error solo si corresponde a `prefix`.
+    ///
+    /// Un éxito posterior del mismo origen limpia su error, pero no el de otra
+    /// fuente: si la captura y la blacklist fallan, el estado no puede ocultar
+    /// el que sigue vigente.
+    pub fn clear_error_with_prefix(&self, prefix: &str) {
+        let mut err = self.last_error.lock().unwrap();
+        if err.as_deref().is_some_and(|msg| msg.starts_with(prefix)) {
+            *err = None;
+        }
+    }
 }
 
 #[cfg(test)]
@@ -214,6 +226,39 @@ mod tests {
 
         let last = health.snapshot().last_error.expect("debe guardar el error");
         assert_eq!(last.chars().count(), 500);
+    }
+
+    #[test]
+    fn un_exito_posterior_borra_solo_el_error_de_su_origen() {
+        let health = HealthRegistry::new();
+        health.note_error("blacklist gestionada: HTTP 404 Not Found");
+
+        health.clear_error_with_prefix("blacklist gestionada:");
+        assert!(health.snapshot().last_error.is_none());
+
+        // Un error de otra fuente no se borra por el éxito de una descarga.
+        health.note_error("collector: timeout");
+        health.clear_error_with_prefix("blacklist gestionada:");
+        assert_eq!(
+            health.snapshot().last_error.as_deref(),
+            Some("collector: timeout")
+        );
+    }
+
+    #[test]
+    fn un_exito_posterior_borra_el_error_del_refresco_del_feed() {
+        let health = HealthRegistry::new();
+        health.note_error("blacklist refresh: lista vacía");
+
+        health.clear_error_with_prefix("blacklist refresh:");
+        assert!(health.snapshot().last_error.is_none());
+
+        health.note_error("blacklist: 3 líneas descartadas");
+        health.clear_error_with_prefix("blacklist refresh:");
+        assert_eq!(
+            health.snapshot().last_error.as_deref(),
+            Some("blacklist: 3 líneas descartadas")
+        );
     }
 
     #[test]

@@ -35,6 +35,11 @@ mod service;
 const DRAIN_TIMEOUT: Duration = Duration::from_secs(5);
 /// Vueltas máximas del drenaje final de sync (un batch de 10 por vuelta).
 const DRAIN_ATTEMPTS: usize = 5;
+/// Prefijo de los errores del refresco de la blacklist gestionada. Un éxito
+/// posterior lo borra para que el dashboard no muestre un fallo ya superado.
+const MANAGED_BLACKLIST_ERROR_PREFIX: &str = "blacklist gestionada:";
+/// Prefijo de los errores del refresco periódico del feed de blacklist.
+const FEED_BLACKLIST_ERROR_PREFIX: &str = "blacklist refresh:";
 /// Presupuesto de drenaje continuo por ciclo de sync. Con el límite de device
 /// de 60 req/min permite recuperar ~600 ventanas por ciclo sin bloquear el
 /// loop indefinidamente cuando el backend sigue pidiendo backoff.
@@ -1322,10 +1327,12 @@ pub(crate) async fn run_agent(args: Args) -> i32 {
                         Ok(text) => {
                             let (list, discarded) = Blacklist::from_lines_lenient(&text);
                             if list.is_empty() {
-                                health_refresh
-                                    .note_error("blacklist refresh: lista vacía".to_string());
+                                health_refresh.note_error(format!(
+                                    "{FEED_BLACKLIST_ERROR_PREFIX} lista vacía"
+                                ));
                                 continue;
                             }
+                            health_refresh.clear_error_with_prefix(FEED_BLACKLIST_ERROR_PREFIX);
                             if discarded > 0 {
                                 health_refresh.note_error(format!(
                                     "blacklist: {discarded} líneas descartadas"
@@ -1343,7 +1350,8 @@ pub(crate) async fn run_agent(args: Args) -> i32 {
                             let _ = tx.send(Arc::new(merged)).await;
                         }
                         Err(error) => {
-                            health_refresh.note_error(format!("blacklist refresh: {error}"));
+                            health_refresh
+                                .note_error(format!("{FEED_BLACKLIST_ERROR_PREFIX} {error}"));
                         }
                     }
                 }
@@ -1369,11 +1377,16 @@ pub(crate) async fn run_agent(args: Args) -> i32 {
                     _ = shutdown_managed.changed() => return,
                 }
                 match fetch_managed_blacklist(&url, token.as_deref(), etag.as_deref()).await {
-                    Ok(FetchedManagedBlacklist::NotModified) => {}
+                    Ok(FetchedManagedBlacklist::NotModified) => {
+                        // El 304 confirma que la lista sigue al día: el error de
+                        // una descarga anterior ya no describe el estado actual.
+                        health_managed.clear_error_with_prefix(MANAGED_BLACKLIST_ERROR_PREFIX);
+                    }
                     Ok(FetchedManagedBlacklist::Entries {
                         entries,
                         etag: new_etag,
                     }) => {
+                        health_managed.clear_error_with_prefix(MANAGED_BLACKLIST_ERROR_PREFIX);
                         let text = entries.join("\n");
                         let (list, discarded) = Blacklist::from_lines_lenient(&text);
                         if discarded > 0 {
@@ -1394,7 +1407,8 @@ pub(crate) async fn run_agent(args: Args) -> i32 {
                         let _ = tx.send(Arc::new(merged)).await;
                     }
                     Err(error) => {
-                        health_managed.note_error(format!("blacklist gestionada: {error}"));
+                        health_managed
+                            .note_error(format!("{MANAGED_BLACKLIST_ERROR_PREFIX} {error}"));
                     }
                 }
             }
