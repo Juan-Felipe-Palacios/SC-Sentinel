@@ -48,6 +48,9 @@ enabled = true
 # Ejemplo: inbound.txt del repositorio bitwire-it/ipblocklist.
 # blacklist_url = "https://raw.githubusercontent.com/bitwire-it/ipblocklist/main/inbound.txt"
 # blacklist_refresh_hours = 0  # 0 = solo al arrancar; >=2 refresco periódico (horas)
+# Blacklist gestionada desde el dashboard (entradas manuales del operador).
+# El agente la descarga en cada sync con ETag y la fusiona como capa prioritaria.
+# managed_blacklist_url = "https://sc-sentinel.vercel.app/api/devices/dev_<uuid>/blacklist"
 
 # Escaneo saliente: el extremo local toca muchos puertos remotos distintos.
 port_scan_min_ports = 20

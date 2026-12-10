@@ -13,7 +13,7 @@
 //! Se permiten comentarios con `#` y líneas vacías. No se resuelven dominios:
 //! el agente no debe hacer consultas de red para evaluar una ventana.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::net::IpAddr;
 use std::path::{Path, PathBuf};
 use thiserror::Error;
@@ -214,6 +214,64 @@ impl Blacklist {
     }
 }
 
+/// Clave de deduplicación de una entrada, independiente de su etiqueta.
+fn entry_key(entry: &Entry) -> (u8, u128, u16) {
+    match entry {
+        Entry::Exact(address) => (0, *address, 0),
+        Entry::Cidr {
+            network,
+            prefix,
+            v6,
+        } => (
+            1,
+            *network,
+            if *v6 {
+                128 + u16::from(*prefix)
+            } else {
+                u16::from(*prefix)
+            },
+        ),
+    }
+}
+
+/// Fusiona las tres capas de la blacklist aplicada (§8.7 del plan
+/// blacklist-bitwire): `manual > upstream > local`, sin duplicados.
+///
+/// Las entradas manuales se insertan primero, así un refresco upstream nunca
+/// puede desplazarlas ni sobrescribir su etiqueta: si el operador agregó a mano
+/// una IP que upstream dejó de listar, esa IP sigue bloqueada.
+pub fn merge_blacklists(local: &Blacklist, upstream: &Blacklist, managed: &Blacklist) -> Blacklist {
+    let mut merged = Blacklist::default();
+    let mut seen: BTreeSet<(u8, u128, u16)> = BTreeSet::new();
+
+    for layer in [managed, upstream, local] {
+        for (entry, label) in &layer.entries {
+            if !seen.insert(entry_key(entry)) {
+                continue;
+            }
+            let idx = merged.entries.len();
+            match entry {
+                Entry::Exact(address) => {
+                    merged.exact_index.insert(*address, idx);
+                }
+                Entry::Cidr {
+                    network,
+                    prefix,
+                    v6,
+                } => {
+                    let max_prefix = if *v6 { 128 } else { 32 };
+                    if *prefix == max_prefix {
+                        merged.exact_index.entry(*network).or_insert(idx);
+                    }
+                }
+            }
+            merged.entries.push((entry.clone(), label.clone()));
+        }
+    }
+
+    merged
+}
+
 fn ip_to_u128(ip: IpAddr) -> u128 {
     match ip {
         IpAddr::V4(v4) => u32::from(v4) as u128,
@@ -303,6 +361,57 @@ mod tests {
             list.lookup(u32::from(Ipv4Addr::new(203, 0, 113, 5)) as u128),
             Some("203.0.113.5")
         );
+    }
+
+    #[test]
+    fn la_fusion_deduplica_y_prioriza_las_entradas_manuales() {
+        let local = Blacklist::from_lines("203.0.113.5\n198.51.100.9\n").expect("local");
+        let upstream =
+            Blacklist::from_lines("198.51.100.9 # upstream\n192.0.2.0/24\n").expect("upstream");
+        let managed = Blacklist::from_lines("203.0.113.5 # manual\n192.0.2.7\n").expect("manual");
+
+        let merged = merge_blacklists(&local, &upstream, &managed);
+
+        // 4 entradas únicas: 203.0.113.5, 192.0.2.7, 198.51.100.9 y 192.0.2.0/24.
+        assert_eq!(merged.len(), 4);
+        let bad = u32::from(Ipv4Addr::new(203, 0, 113, 5)) as u128;
+        assert_eq!(merged.lookup(bad), Some("203.0.113.5"));
+        assert_eq!(merged.cidr_count(), 1);
+    }
+
+    #[test]
+    fn la_etiqueta_manual_gana_a_la_del_upstream() {
+        // Misma clave (misma IPv6 en otra forma), etiquetas distintas.
+        let managed = Blacklist::from_lines("2001:db8::1\n").expect("manual");
+        let upstream = Blacklist::from_lines("2001:0db8:0:0:0:0:0:1\n").expect("upstream");
+
+        let merged = merge_blacklists(&Blacklist::default(), &upstream, &managed);
+
+        assert_eq!(merged.len(), 1);
+        assert_eq!(
+            merged.lookup(u128::from(Ipv6Addr::new(0x2001, 0xdb8, 0, 0, 0, 0, 0, 1))),
+            Some("2001:db8::1")
+        );
+    }
+
+    #[test]
+    fn una_entrada_manual_sobrevive_a_un_upstream_que_la_quitó() {
+        let local = Blacklist::default();
+        let upstream = Blacklist::from_lines("192.0.2.0/24\n").expect("upstream");
+        // Restart con la entrada manual y el upstream ya sin la IP (mismo CIDR
+        // eliminado en un refresco posterior).
+        let managed = Blacklist::from_lines("192.0.2.0/24 # manual\n").expect("manual");
+
+        let merged = merge_blacklists(&local, &upstream, &managed);
+        assert_eq!(merged.len(), 1);
+        assert_eq!(
+            merged.lookup(u32::from(Ipv4Addr::new(192, 0, 2, 99)) as u128),
+            Some("192.0.2.0/24")
+        );
+
+        let empty_upstream = Blacklist::default();
+        let without_upstream = merge_blacklists(&local, &empty_upstream, &managed);
+        assert_eq!(without_upstream.len(), 1);
     }
 
     #[test]

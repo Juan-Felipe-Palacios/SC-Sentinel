@@ -157,6 +157,10 @@ pub struct DetectionSection {
     /// Horas entre refrescos automáticos de la blacklist descargada (0 = solo
     /// al arrancar; >= 2 si se activa).
     pub blacklist_refresh_hours: u64,
+    /// URL del dashboard que sirve la blacklist gestionada por el operador
+    /// (`/api/devices/<device_id>/blacklist`). Solo HTTPS. Si está vacía, el
+    /// agente no descarga entradas manuales.
+    pub managed_blacklist_url: Option<String>,
     pub allowlist_file: Option<PathBuf>,
     pub port_scan_min_ports: u32,
     pub port_scan_min_connections: u64,
@@ -210,6 +214,7 @@ impl Default for DetectionSection {
             blacklist_file: None,
             blacklist_url: None,
             blacklist_refresh_hours: 0,
+            managed_blacklist_url: None,
             allowlist_file: None,
             port_scan_min_ports: 20,
             port_scan_min_connections: 20,
@@ -417,6 +422,9 @@ impl AgentConfig {
         }
         if let Some(url) = lookup("SC_BLACKLIST_URL") {
             self.detection.blacklist_url = Some(url);
+        }
+        if let Some(url) = lookup("SC_MANAGED_BLACKLIST_URL") {
+            self.detection.managed_blacklist_url = Some(url);
         }
         if let Some(raw) = lookup("SC_BLACKLIST_REFRESH_HOURS") {
             self.detection.blacklist_refresh_hours =
@@ -673,6 +681,56 @@ impl AgentConfig {
                         expected: "host público (no dirección privada)",
                     });
                 }
+            }
+        }
+        // managed_blacklist_url: mismo criterio que blacklist_url.
+        if let Some(url) = &self.detection.managed_blacklist_url {
+            let url = url.trim();
+            if !url.starts_with("https://") {
+                return Err(ConfigError::Invalid {
+                    field: "detection.managed_blacklist_url",
+                    value: url.to_string(),
+                    expected: "URL https:// (sin loopback ni direcciones privadas)",
+                });
+            }
+            let authority = url
+                .strip_prefix("https://")
+                .unwrap_or(url)
+                .split(['/', '?', '#'])
+                .next()
+                .unwrap_or("");
+            if authority.contains('@') {
+                return Err(ConfigError::Invalid {
+                    field: "detection.managed_blacklist_url",
+                    value: url.to_string(),
+                    expected: "URL sin userinfo (user:pass@host)",
+                });
+            }
+            let host = if let Some(bracketed) = authority.strip_prefix('[') {
+                bracketed.split(']').next().unwrap_or("")
+            } else {
+                authority.split(':').next().unwrap_or("")
+            };
+            let invalid_host = host.eq_ignore_ascii_case("localhost")
+                || host
+                    .parse::<IpAddr>()
+                    .map(|ip| match ip {
+                        IpAddr::V4(v4) => {
+                            v4.is_loopback() || v4.is_unspecified() || v4.is_private()
+                        }
+                        IpAddr::V6(v6) => {
+                            v6.is_loopback()
+                                || v6.is_unspecified()
+                                || (u128::from_be_bytes(v6.octets()) >> 121) == 0b1111110
+                        }
+                    })
+                    .unwrap_or(false);
+            if invalid_host {
+                return Err(ConfigError::Invalid {
+                    field: "detection.managed_blacklist_url",
+                    value: url.to_string(),
+                    expected: "host público (no loopback ni dirección privada)",
+                });
             }
         }
         Ok(())

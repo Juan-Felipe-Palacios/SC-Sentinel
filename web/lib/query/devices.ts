@@ -143,6 +143,8 @@ export async function rotateDeviceToken(
  *
  * `ot_assets` es la única FK a `devices` sin `ON DELETE CASCADE` (ADR-0021 §5),
  * así que sus filas se borran aquí, en el mismo statement que el device.
+ * `blacklist_managed_entries` (0023) sí es `ON DELETE CASCADE`: se va con el
+ * device sin un CTE propio.
  */
 export async function deleteDevice(
   deviceId: string,

@@ -29,6 +29,7 @@ const retention = [
   ["Salud del agente (agent_health)", "7 días"],
   ["Insights de IA", "15 días"],
   ["Registro de batches (idempotencia)", "2 días"],
+  ["Blacklist gestionada (reglas del operador)", "Mientras exista el dispositivo"],
 ];
 
 const terceros = [

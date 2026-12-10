@@ -5,10 +5,15 @@
 
 import { useEffect, useState } from 'react';
 import useSWR from 'swr';
-import { Check, Copy, KeyRound, Loader2, Moon, Plus, RefreshCw, Trash2, TriangleAlert } from 'lucide-react';
+import { Ban, Check, Copy, KeyRound, Loader2, Moon, Plus, RefreshCw, Trash2, TriangleAlert } from 'lucide-react';
 import type { Device, DevicesResponse, EnrollResponse } from '@/lib/api-types';
 import { fetcher, FetchError } from '@/lib/swr';
 import { timeAgo } from '@/lib/format';
+import {
+  blacklistAddFeedback,
+  blacklistListUrl,
+  blacklistNoteLabel,
+} from './blacklist-managed-view';
 
 const REFRESH_MS = 30_000;
 
@@ -41,6 +46,19 @@ interface IssuedToken {
   token: string;
 }
 
+interface ManagedBlacklistEntry {
+  id: string;
+  ip_or_cidr: string;
+  note: string | null;
+  created_at: string;
+}
+
+interface ManagedBlacklistResponse {
+  device_id: string;
+  count: number;
+  entries: ManagedBlacklistEntry[];
+}
+
 interface TrustPageItem {
   id: string;
   device_id: string;
@@ -63,6 +81,25 @@ export function SettingsView() {
   const [copied, setCopied] = useState(false);
 
   const devices: Device[] = data?.devices ?? [];
+
+  // Blacklist gestionada (Fase 3): solo admin. Se descarga en el nodo, no en la nube.
+  const [blacklistDeviceId, setBlacklistDeviceId] = useState('');
+  const [blacklistIp, setBlacklistIp] = useState('');
+  const [blacklistNote, setBlacklistNote] = useState('');
+  const [blacklistMessage, setBlacklistMessage] = useState<string | null>(null);
+  const [blacklistOk, setBlacklistOk] = useState(false);
+
+  useEffect(() => {
+    if (!blacklistDeviceId && devices.length > 0) setBlacklistDeviceId(devices[0].id);
+  }, [blacklistDeviceId, devices]);
+
+  const blacklistUrl = blacklistDeviceId ? blacklistListUrl(blacklistDeviceId) : null;
+  const {
+    data: blacklistData,
+    error: blacklistError,
+    mutate: mutateBlacklist,
+  } = useSWR<ManagedBlacklistResponse>(blacklistUrl, fetcher, { refreshInterval: REFRESH_MS });
+  const blacklistEntries: ManagedBlacklistEntry[] = blacklistData?.entries ?? [];
 
   // Trust Pages (admin): crear / rotar / revocar
   const { data: trustData, mutate: mutateTrust } = useSWR<{ pages: TrustPageItem[] }>('/api/trust', fetcher, {
@@ -299,6 +336,70 @@ export function SettingsView() {
     }
   }
 
+  async function handleAddBlacklistEntry(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (busy || !blacklistDeviceId) return;
+    const value = blacklistIp.trim();
+    if (!value) return;
+
+    setBusy('blacklist-add');
+    setBlacklistMessage(null);
+    try {
+      const response = await fetch('/api/blacklist', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          device_id: blacklistDeviceId,
+          ip_or_cidr: value,
+          note: blacklistNote.trim() || undefined,
+        }),
+      });
+      const body = await response.json().catch(() => null);
+      const feedback = blacklistAddFeedback(response.status, body);
+      setBlacklistMessage(feedback.message);
+      setBlacklistOk(feedback.ok);
+      if (feedback.ok) {
+        setBlacklistIp('');
+        setBlacklistNote('');
+        await mutateBlacklist();
+      }
+    } catch {
+      setBlacklistMessage('Error de conexión al guardar la entrada.');
+      setBlacklistOk(false);
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function handleDeleteBlacklistEntry(entry: ManagedBlacklistEntry) {
+    if (busy) return;
+    const confirmed = window.confirm(
+      `¿Quitar «${entry.ip_or_cidr}» de la blacklist? El agente dejará de bloquearla en el próximo sync.`
+    );
+    if (!confirmed) return;
+
+    setBusy(`blacklist-delete:${entry.id}`);
+    setBlacklistMessage(null);
+    try {
+      const response = await fetch(`/api/blacklist/${encodeURIComponent(entry.id)}`, {
+        method: 'DELETE',
+      });
+      if (!response.ok) {
+        setBlacklistOk(false);
+        setBlacklistMessage(`No se pudo borrar la entrada (${response.status}).`);
+        return;
+      }
+      setBlacklistOk(true);
+      setBlacklistMessage('Entrada borrada. El agente la deja de aplicar en el próximo sync.');
+      await mutateBlacklist();
+    } catch {
+      setBlacklistOk(false);
+      setBlacklistMessage('Error de conexión al borrar la entrada.');
+    } finally {
+      setBusy(null);
+    }
+  }
+
   if (error instanceof FetchError && error.status === 401) {
     return (
       <div className="mx-auto max-w-md rounded-xl border-slate-800/80 bg-slate-900/60 p-8 text-center">
@@ -465,6 +566,138 @@ export function SettingsView() {
                       <Trash2 className="size-3.5" aria-hidden="true" />
                     )}
                     Eliminar
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </section>
+
+      <section aria-label="Blacklist gestionada" className="rounded-xl border-slate-800/80 bg-slate-900/60">
+        <header className="border-b border-slate-800/80 px-5 py-4">
+          <h2 className="flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.24em] text-slate-400">
+            <Ban className="size-3.5" aria-hidden="true" />
+            Blacklist gestionada
+          </h2>
+          <p className="mt-1.5 text-xs leading-5 text-slate-400">
+            Direcciones que el nodo bloquea con la regla <code className="rounded bg-slate-800 px-1 py-0.5 font-mono text-[10px]">blacklist_hit</code>.
+            La lista se aplica <strong className="text-slate-100">en el nodo, no en la nube</strong>: el agente
+            la descarga en el próximo sync (cada 15 min) y la fusiona como prioridad sobre la lista de bitwire.
+            Solo el administrador puede cambiarla.
+          </p>
+        </header>
+
+        <div className="flex flex-wrap items-end gap-3 px-5 py-4">
+          <label className="flex min-w-56 flex-1 flex-col gap-1.5">
+            <span className="font-mono text-[9px] uppercase tracking-[0.22em] text-slate-400">Device</span>
+            <select
+              value={blacklistDeviceId}
+              onChange={(event) => setBlacklistDeviceId(event.target.value)}
+              className="rounded-xl border-slate-800/80 bg-slate-950/60 px-3 py-2 text-sm text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/50"
+            >
+              <option value="">Seleccionar…</option>
+              {devices.map((d) => (
+                <option key={d.id} value={d.id}>{d.name ?? d.id}</option>
+              ))}
+            </select>
+          </label>
+        </div>
+
+        <form onSubmit={handleAddBlacklistEntry} className="flex flex-wrap items-end gap-3 px-5 pb-4">
+          <label className="flex min-w-52 flex-1 flex-col gap-1.5">
+            <span className="font-mono text-[9px] uppercase tracking-[0.22em] text-slate-400">IP o CIDR</span>
+            <input
+              type="text"
+              value={blacklistIp}
+              onChange={(event) => setBlacklistIp(event.target.value)}
+              maxLength={64}
+              placeholder="203.0.113.7 o 198.51.100.0/24"
+              className="rounded-xl border-slate-800/80 bg-slate-950/60 px-3 py-2 font-mono text-sm text-slate-100 placeholder:text-slate-400/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/50"
+            />
+          </label>
+          <label className="flex min-w-52 flex-1 flex-col gap-1.5">
+            <span className="font-mono text-[9px] uppercase tracking-[0.22em] text-slate-400">Nota (opcional)</span>
+            <input
+              type="text"
+              value={blacklistNote}
+              onChange={(event) => setBlacklistNote(event.target.value)}
+              maxLength={240}
+              placeholder="Motivo o ticket"
+              className="rounded-xl border-slate-800/80 bg-slate-950/60 px-3 py-2 text-sm text-slate-100 placeholder:text-slate-400/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/50"
+            />
+          </label>
+          <button
+            type="submit"
+            disabled={busy !== null || !blacklistDeviceId || !blacklistIp.trim()}
+            className="inline-flex items-center gap-2 rounded-lg border border-sky-400/40 bg-sky-400/10 px-4 py-2 font-display text-sm font-semibold text-sky-400 transition-colors hover:bg-sky-400/20 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/50"
+          >
+            {busy === 'blacklist-add' ? (
+              <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+            ) : (
+              <Plus className="size-4" aria-hidden="true" />
+            )}
+            Agregar a la blacklist
+          </button>
+        </form>
+
+        {blacklistMessage ? (
+          <p
+            className={`mx-5 mb-4 flex items-start gap-2 rounded-lg border px-3 py-2 text-xs leading-5 ${
+              blacklistOk
+                ? 'border-emerald-400/30 bg-emerald-400/10 text-emerald-400'
+                : 'border-orange-400/30 bg-orange-400/10 text-orange-400'
+            }`}
+          >
+            <TriangleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+            {blacklistMessage}
+          </p>
+        ) : null}
+
+        <div className="px-5 py-4">
+          {!blacklistDeviceId ? (
+            <p className="text-xs leading-5 text-slate-400">Elegí un dispositivo para ver su blacklist.</p>
+          ) : blacklistError instanceof FetchError && blacklistError.status === 403 ? (
+            <p className="flex items-start gap-2 text-xs leading-5 text-slate-400">
+              <TriangleAlert className="mt-0.5 size-3.5 shrink-0 text-amber-400" aria-hidden="true" />
+              Solo el administrador puede ver y cambiar la blacklist.
+            </p>
+          ) : blacklistError ? (
+            <p className="flex items-start gap-2 text-xs leading-5 text-slate-400">
+              <TriangleAlert className="mt-0.5 size-3.5 shrink-0 text-amber-400" aria-hidden="true" />
+              No se pudo cargar la blacklist.
+            </p>
+          ) : !blacklistData ? (
+            <div aria-busy="true" aria-label="Cargando blacklist" className="space-y-2">
+              <div className="h-10 animate-pulse rounded bg-slate-800/70" aria-hidden="true" />
+              <div className="h-10 animate-pulse rounded bg-slate-800/70" aria-hidden="true" />
+            </div>
+          ) : blacklistEntries.length === 0 ? (
+            <p className="text-xs leading-5 text-slate-400">
+              Todavía no hay entradas manuales para este dispositivo.
+            </p>
+          ) : (
+            <ul className="divide-y divide-slate-800/60 rounded-xl border-slate-800/80">
+              {blacklistEntries.map((entry) => (
+                <li key={entry.id} className="flex flex-wrap items-center gap-3 px-3 py-3">
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate font-mono text-sm text-slate-100">{entry.ip_or_cidr}</p>
+                    <p className="mt-1 text-[11px] leading-5 text-slate-400">
+                      {blacklistNoteLabel(entry.note)} · agregada {timeAgo(entry.created_at)}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => void handleDeleteBlacklistEntry(entry)}
+                    disabled={busy !== null}
+                    className="inline-flex items-center gap-2 rounded-lg border border-orange-400/30 px-3 py-1.5 font-display text-xs font-semibold text-orange-400 transition-colors hover:bg-orange-400/10 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-400/50"
+                  >
+                    {busy === `blacklist-delete:${entry.id}` ? (
+                      <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
+                    ) : (
+                      <Trash2 className="size-3.5" aria-hidden="true" />
+                    )}
+                    Borrar
                   </button>
                 </li>
               ))}

@@ -20,7 +20,7 @@
 pub mod blacklist;
 pub mod ot;
 
-pub use blacklist::{Blacklist, BlacklistError};
+pub use blacklist::{merge_blacklists, Blacklist, BlacklistError};
 /// Lista de IPs confiables (misma semántica de matching que `Blacklist`):
 /// un host cuya IP figure aquí no genera alertas deterministas.
 pub type IpAllowlist = Blacklist;

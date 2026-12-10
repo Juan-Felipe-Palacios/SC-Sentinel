@@ -177,6 +177,27 @@ export const agentHealth = pgTable('agent_health', {
   recordedAtIdx: index('agent_health_recorded_at_idx').on(table.recordedAt),
 }));
 
+// Blacklist gestionada desde el dashboard (Fase 3 del plan blacklist-bitwire).
+// Solo entradas manuales del operador: no lleva datos derivados del feed
+// (ADR-0027, opción A+B). Exenta de poda por edad: muere con el device.
+export const blacklistManagedEntries = pgTable('blacklist_managed_entries', {
+  id: text('id').primaryKey(),
+  deviceId: text('device_id')
+    .notNull()
+    .references(() => devices.id, { onDelete: 'cascade' }),
+  ipOrCidr: text('ip_or_cidr').notNull(),
+  source: text('source').default('manual').notNull(),
+  note: text('note'),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+}, (table) => ({
+  deviceRangeIdx: uniqueIndex('blacklist_managed_entries_device_range_idx').on(
+    table.deviceId,
+    table.ipOrCidr
+  ),
+  deviceIdx: index('blacklist_managed_entries_device_idx').on(table.deviceId),
+}));
+
 export const chatConversations = pgTable('chat_conversations', {
   id: text('id').primaryKey(),
   deviceId: text('device_id').notNull().references(() => devices.id, { onDelete: 'cascade' }),

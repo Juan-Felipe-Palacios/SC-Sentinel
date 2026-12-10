@@ -17,6 +17,9 @@ import { db } from '@/lib/db';
  *
  * `devices` y `settings` NUNCA se tocan (runbook: prohibido TRUNCATE sobre ellos).
  * `ot_assets` está FUERA de RETENTION_DAYS: poda propia según ADR-0021.
+ * `blacklist_managed_entries` (Fase 3 del plan blacklist-bitwire) también
+ * queda FUERA: es intención del operador, exenta de poda por edad (ADR-0027,
+ * A+B) y solo desaparece con el device (FK ON DELETE CASCADE).
  * `ingest_watch_state` también queda fuera: una fila por device (estado del
  * episodio de silencio), y la FK `ON DELETE cascade` la borra con el device.
  * Las ventanas referenciadas por alertas vivas se conservan aunque superen los 7 días.

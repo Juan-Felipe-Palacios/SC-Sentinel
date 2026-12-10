@@ -210,6 +210,121 @@ fn write_blacklist_cache_atomically(cache_path: &std::path::Path, text: &str, li
     }
 }
 
+/// Cache de la blacklist gestionada. A diferencia del cache upstream, una
+/// lista vacía sí se escribe: el operador puede borrar todas sus entradas.
+fn write_managed_cache_atomically(cache_path: &std::path::Path, text: &str) {
+    let tmp = PathBuf::from(format!("{}.tmp", cache_path.display()));
+    if std::fs::write(&tmp, text).is_ok() && std::fs::rename(&tmp, cache_path).is_err() {
+        let _ = std::fs::remove_file(&tmp);
+    }
+}
+
+/// Capas de la blacklist aplicada (§8.7 del plan blacklist-bitwire):
+/// `manual > upstream > local`. Se fusionan en el nodo, no en la nube.
+#[derive(Debug, Clone, Default)]
+struct BlacklistLayers {
+    local: Blacklist,
+    upstream: Blacklist,
+    managed: Blacklist,
+}
+
+impl BlacklistLayers {
+    fn merged(&self) -> Blacklist {
+        sc_detect::merge_blacklists(&self.local, &self.upstream, &self.managed)
+    }
+}
+
+/// El candado no toca la ruta caliente: solo lo toman las tareas de refresco.
+/// Un candado envenenado no debe tumbar el agente.
+fn lock_layers(
+    layers: &std::sync::Mutex<BlacklistLayers>,
+) -> std::sync::MutexGuard<'_, BlacklistLayers> {
+    layers
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+/// Página mínima de `/api/devices/<id>/blacklist` (contrato device-blacklist.v1).
+#[derive(Debug, serde::Deserialize)]
+struct ManagedBlacklistResponse {
+    entries: Vec<String>,
+    #[serde(default)]
+    next_cursor: Option<String>,
+}
+
+enum FetchedManagedBlacklist {
+    NotModified,
+    Entries {
+        entries: Vec<String>,
+        etag: Option<String>,
+    },
+}
+
+/// Descarga la blacklist gestionada siguiendo `next_cursor`. El ETag es global,
+/// así que solo se manda en la primera petición: un 304 evita todo el resto.
+async fn fetch_managed_blacklist(
+    url: &str,
+    token: Option<&str>,
+    etag: Option<&str>,
+) -> Result<FetchedManagedBlacklist, String> {
+    let client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(30))
+        .build()
+        .map_err(|e| e.to_string())?;
+
+    let mut entries: Vec<String> = Vec::new();
+    let mut first_etag: Option<String> = None;
+    let mut cursor: Option<String> = None;
+    let mut first_page = true;
+
+    loop {
+        let mut request = client.get(url);
+        if let Some(token) = token {
+            request = request.header(reqwest::header::AUTHORIZATION, format!("Bearer {token}"));
+        }
+        if first_page {
+            if let Some(etag) = etag {
+                request = request.header(reqwest::header::IF_NONE_MATCH, etag);
+            }
+        }
+        if let Some(cursor) = cursor.as_deref() {
+            request = request.query(&[("cursor", cursor)]);
+        }
+
+        let response = request.send().await.map_err(|e| e.to_string())?;
+        if first_page && response.status() == reqwest::StatusCode::NOT_MODIFIED {
+            return Ok(FetchedManagedBlacklist::NotModified);
+        }
+        if !response.status().is_success() {
+            return Err(format!("HTTP {}", response.status()));
+        }
+        if first_page {
+            first_etag = response
+                .headers()
+                .get(reqwest::header::ETAG)
+                .and_then(|value| value.to_str().ok())
+                .map(str::to_string);
+        }
+
+        let body = response.text().await.map_err(|e| e.to_string())?;
+        let page: ManagedBlacklistResponse =
+            serde_json::from_str(&body).map_err(|e| format!("respuesta inválida: {e}"))?;
+        entries.extend(page.entries);
+        first_page = false;
+
+        // Paginación defensiva: el tope del servidor es 10 000 entradas (§8.6).
+        match page.next_cursor {
+            Some(next) if !next.is_empty() && entries.len() < 10_000 => cursor = Some(next),
+            _ => break,
+        }
+    }
+
+    Ok(FetchedManagedBlacklist::Entries {
+        entries,
+        etag: first_etag,
+    })
+}
+
 #[cfg(test)]
 mod blacklist_cache_tests {
     use super::*;
@@ -510,7 +625,10 @@ pub(crate) async fn run_agent(args: Args) -> i32 {
     // el inbound.txt de bitwire-it/ipblocklist) y se cachea en `blacklist_file`
     // (o en un archivo por defecto) para uso offline. Sin URL, se usa el archivo
     // local como antes.
-    let (blacklist, blacklist_status) = if let Some(url) = &config.detection.blacklist_url {
+    // La lista de URL es la capa `upstream`; el archivo local es la capa `local`.
+    let (local_blacklist, upstream_blacklist, blacklist_status) = if let Some(url) =
+        &config.detection.blacklist_url
+    {
         let cache_path = config
             .detection
             .blacklist_file
@@ -522,10 +640,14 @@ pub(crate) async fn run_agent(args: Args) -> i32 {
                 if list.is_empty() {
                     eprintln!("sc-sentinel-agent: blacklist descargada sin entradas válidas ({discarded} líneas descartadas); se intenta el cache local");
                     match Blacklist::from_path(&cache_path) {
-                        Ok(list) => (list, "cache".to_string()),
+                        Ok(list) => (Blacklist::default(), list, "cache".to_string()),
                         Err(_) => {
                             eprintln!("sc-sentinel-agent: sin cache local de blacklist; se arranca sin blacklist");
-                            (Blacklist::default(), "error".to_string())
+                            (
+                                Blacklist::default(),
+                                Blacklist::default(),
+                                "error".to_string(),
+                            )
                         }
                     }
                 } else {
@@ -535,16 +657,20 @@ pub(crate) async fn run_agent(args: Args) -> i32 {
                     }
                     // Escritura atómica y solo con al menos una entrada válida.
                     write_blacklist_cache_atomically(&cache_path, &text, &list);
-                    (list, "url".to_string())
+                    (Blacklist::default(), list, "url".to_string())
                 }
             }
             Err(error) => {
                 eprintln!("sc-sentinel-agent: no se pudo descargar la blacklist ({error}); se intenta el cache local");
                 match Blacklist::from_path(&cache_path) {
-                    Ok(list) => (list, "cache".to_string()),
+                    Ok(list) => (Blacklist::default(), list, "cache".to_string()),
                     Err(_) => {
                         eprintln!("sc-sentinel-agent: sin cache local de blacklist; se arranca sin blacklist");
-                        (Blacklist::default(), "error".to_string())
+                        (
+                            Blacklist::default(),
+                            Blacklist::default(),
+                            "error".to_string(),
+                        )
                     }
                 }
             }
@@ -552,15 +678,39 @@ pub(crate) async fn run_agent(args: Args) -> i32 {
     } else {
         match &config.detection.blacklist_file {
             Some(path) => match Blacklist::from_path(path) {
-                Ok(list) => (list, "file".to_string()),
+                Ok(list) => (list, Blacklist::default(), "file".to_string()),
                 Err(error) => {
                     eprintln!("sc-sentinel-agent: blacklist inválida: {error}");
                     return 2;
                 }
             },
-            None => (Blacklist::default(), "none".to_string()),
+            None => (
+                Blacklist::default(),
+                Blacklist::default(),
+                "none".to_string(),
+            ),
         }
     };
+
+    // Cache de la blacklist gestionada (Fase 3): sirve para arrancar sin red y
+    // para no perder la lista si el dashboard no responde.
+    let managed_cache_path = config
+        .detection
+        .blacklist_file
+        .clone()
+        .map(|path| PathBuf::from(format!("{}.managed", path.display())))
+        .unwrap_or_else(|| PathBuf::from("./blacklist.cache.managed.txt"));
+    let managed_blacklist = if config.detection.managed_blacklist_url.is_some() {
+        Blacklist::from_path(&managed_cache_path).unwrap_or_default()
+    } else {
+        Blacklist::default()
+    };
+    let layers = Arc::new(std::sync::Mutex::new(BlacklistLayers {
+        local: local_blacklist,
+        upstream: upstream_blacklist,
+        managed: managed_blacklist,
+    }));
+    let blacklist = lock_layers(&layers).merged();
     health
         .blacklist_entries
         .store(blacklist.len() as u64, std::sync::atomic::Ordering::Relaxed);
@@ -951,6 +1101,8 @@ pub(crate) async fn run_agent(args: Args) -> i32 {
         },
     );
     status_shared.set_blacklist_status(Some(blacklist_status));
+    // El mismo token del device autentica la descarga de la blacklist gestionada.
+    let managed_token = api_key.clone();
     let client = match IngestClient::new(endpoint, api_key) {
         Ok(client) => client,
         Err(error) => {
@@ -1156,6 +1308,7 @@ pub(crate) async fn run_agent(args: Args) -> i32 {
             let health_refresh = health.clone();
             let tx = bl_tx.clone();
             let mut shutdown_refresh = shutdown_rx.clone();
+            let layers_refresh = Arc::clone(&layers);
             tokio::spawn(async move {
                 let interval = Duration::from_secs(hours * 3600);
                 let mut ticker = tokio::time::interval(interval);
@@ -1179,11 +1332,15 @@ pub(crate) async fn run_agent(args: Args) -> i32 {
                                 ));
                             }
                             write_blacklist_cache_atomically(&cache_path, &text, &list);
-                            let arc = Arc::new(list);
+                            let merged = {
+                                let mut guard = lock_layers(&layers_refresh);
+                                guard.upstream = list;
+                                guard.merged()
+                            };
                             health_refresh
                                 .blacklist_entries
-                                .store(arc.len() as u64, Ordering::Relaxed);
-                            let _ = tx.send(arc).await;
+                                .store(merged.len() as u64, Ordering::Relaxed);
+                            let _ = tx.send(Arc::new(merged)).await;
                         }
                         Err(error) => {
                             health_refresh.note_error(format!("blacklist refresh: {error}"));
@@ -1192,6 +1349,56 @@ pub(crate) async fn run_agent(args: Args) -> i32 {
                 }
             });
         }
+    }
+
+    // Blacklist gestionada (Fase 3): se descarga en cada sync con ETag y se
+    // fusiona como capa prioritaria. Un fallo mantiene la última lista conocida.
+    if let Some(url) = config.detection.managed_blacklist_url.clone() {
+        let tx = bl_tx.clone();
+        let health_managed = health.clone();
+        let mut shutdown_managed = shutdown_rx.clone();
+        let layers_managed = Arc::clone(&layers);
+        let cache_path = managed_cache_path.clone();
+        let token = managed_token;
+        tokio::spawn(async move {
+            let mut ticker = tokio::time::interval(sync_interval());
+            let mut etag: Option<String> = None;
+            loop {
+                tokio::select! {
+                    _ = ticker.tick() => {}
+                    _ = shutdown_managed.changed() => return,
+                }
+                match fetch_managed_blacklist(&url, token.as_deref(), etag.as_deref()).await {
+                    Ok(FetchedManagedBlacklist::NotModified) => {}
+                    Ok(FetchedManagedBlacklist::Entries {
+                        entries,
+                        etag: new_etag,
+                    }) => {
+                        let text = entries.join("\n");
+                        let (list, discarded) = Blacklist::from_lines_lenient(&text);
+                        if discarded > 0 {
+                            health_managed.note_error(format!(
+                                "blacklist gestionada: {discarded} entradas descartadas"
+                            ));
+                        }
+                        write_managed_cache_atomically(&cache_path, &text);
+                        let merged = {
+                            let mut guard = lock_layers(&layers_managed);
+                            guard.managed = list;
+                            guard.merged()
+                        };
+                        health_managed
+                            .blacklist_entries
+                            .store(merged.len() as u64, Ordering::Relaxed);
+                        etag = new_etag;
+                        let _ = tx.send(Arc::new(merged)).await;
+                    }
+                    Err(error) => {
+                        health_managed.note_error(format!("blacklist gestionada: {error}"));
+                    }
+                }
+            }
+        });
     }
 
     let sync_handle = tokio::spawn(sync_loop(
