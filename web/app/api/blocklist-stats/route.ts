@@ -43,7 +43,8 @@ type BlocklistSide = z.infer<typeof BlocklistSideSchema>;
 function simplify(side: BlocklistSide) {
   const topSources = Object.entries(side.sources)
     .map(([url, count]) => ({ url, count }))
-    .sort((a, b) => b.count - a.count);
+    .sort((a, b) => b.count - a.count)
+    .slice(0, 5);
   return {
     rawTotal: side.raw_total,
     uniquePreCollapse: side.unique_pre_collapse,
