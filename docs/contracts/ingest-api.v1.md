@@ -52,12 +52,35 @@ Ejemplo completo válido: `examples/ingest-request.valid.json`. Contraejemplo: `
 - Anti-abuse por IP sin token válido: **20 req/min → 401**.
 - Excedido → `429` con `Retry-After`.
 
+### 1.5 Ingest por lotes (SYNC-30)
+
+El endpoint acepta, además del envelope único de §1.1, un **lote** de N ventanas en una
+sola petición. Un lote cuenta como una sola petición para el rate limit de §1.4.
+
+Formas aceptadas (equivalentes):
+
+```json
+{ "windows": [ { v, device, window, snapshot }, ... ] }
+```
+
+```json
+[ { v, device, window, snapshot }, ... ]
+```
+
+- Cada elemento del lote es un envelope completo válido según §1.1.
+- Tamaño máximo: **10 ventanas por lote** (default y tope actual). Superarlo → `400 { error: "batch_too_large" }`.
+- Lote vacío → `400`.
+- Límites de cuerpo de §1.3 siguen aplicando al lote completo.
+- Compatibilidad: un envelope único (objeto sin `windows`) sigue respondiendo
+  `{ status: "processed" | "duplicate" }` como en §2.
+
 ## 2. Respuestas
 
 | Código | Body | Acción del agente |
 |--------|------|-------------------|
 | 200 | `{status:"processed"}` | batch confirmado → eliminado del spool |
 | 200 | `{status:"duplicate"}` | `(device_id, window_id)` ya procesado (idempotente, ADR-0008) o `(device_id, start_at)` ya cubierto por otra ventana → eliminado del spool; el reenvío nunca es error |
+| 200 | `{results:[{window_id,status,...}]}` | Respuesta de un lote (§1.5). `status` ∈ `processed` \| `duplicate` \| `rejected`. Una ventana inválida se marca `rejected` (con `reason`) y no se reintenta; las válidas se persisten. |
 | 400 | problema de schema | batch → dead_letter local; reportar error de contrato |
 | 401 | token inválido/desconocido | estado `needs_enrollment` |
 | 403 | token expirado/revocado | estado `needs_enrollment` |
