@@ -28,6 +28,13 @@ const h = vi.hoisted(() => {
 
 vi.mock('@neondatabase/serverless', () => ({ neon: () => h.sql }));
 
+const ai = vi.hoisted(() => ({ schedules: [] as string[] }));
+vi.mock('@/lib/ai/after-ingest', () => ({
+  scheduleAiAfterIngest: (deviceId: string) => {
+    ai.schedules.push(deviceId);
+  },
+}));
+
 vi.mock('@/lib/auth/device', () => ({
   authenticateDeviceToken: async () => ({
     valid: true,
@@ -102,6 +109,7 @@ beforeEach(async () => {
   process.env.DATABASE_URL = 'postgresql://user:pass@localhost/placeholder';
   h.state.statements = [];
   h.counters.dedupCalls = 0;
+  ai.schedules = [];
   ({ POST } = await import('../route'));
 });
 
@@ -120,6 +128,19 @@ describe('POST /api/ingest · lotes', () => {
     expect(results).toHaveLength(2);
     expect(results[0]).toMatchObject({ window_id: 'win_a', status: 'processed' });
     expect(results[1]).toMatchObject({ window_id: 'win_b', status: 'processed' });
+  });
+
+  it('un lote con ventanas nuevas dispara el análisis IA una vez', async () => {
+    const { status } = await post({ windows: [makeEnvelope('win_ai1'), makeEnvelope('win_ai2')] });
+    expect(status).toBe(200);
+    expect(ai.schedules).toEqual([DEVICE_ID]);
+  });
+
+  it('un lote solo con ventanas rechazadas no dispara el análisis IA', async () => {
+    const invalid = { ...makeEnvelope('win_bad'), v: 2 } as Record<string, unknown>;
+    const { status } = await post({ windows: [invalid] });
+    expect(status).toBe(200);
+    expect(ai.schedules).toEqual([]);
   });
 
   it('un lote de dos ventanas hace una sola consulta de dedup', async () => {

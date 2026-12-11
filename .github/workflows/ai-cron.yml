@@ -1,4 +1,6 @@
 # Cron externo de análisis IA (M3 §11.4): dispara POST /api/ai/cron cada 30 minutos.
+# Respaldo desde SYNC-30: el disparador principal es el fin de un lote de ingest
+# (POST /api/ingest → after() → runAiPipeline con dedup de 30 min).
 # Cadencia subida de 5 → 15 → 30 min (Estrategia A) para reducir el consumo de la
 # cuota free; el endpoint además sale sin llamar a la IA si no hay datos nuevos
 # (Estrategia B, ver lib/ai/analyze.ts) y respeta AI_DAILY_CALL_BUDGET.

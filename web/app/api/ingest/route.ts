@@ -25,6 +25,7 @@ import {
   assetsFromOtBlock,
 } from '@/lib/ot/from-snapshot';
 import { buildPersistStatements, type SqlTag } from '@/lib/ingest/persist';
+import { scheduleAiAfterIngest } from '@/lib/ai/after-ingest';
 import { db, flowWindows, alerts } from '@/lib/db';
 import { eq, and, gte } from 'drizzle-orm';
 import {
@@ -318,6 +319,7 @@ export async function POST(request: NextRequest) {
     const results: { window_id: string; status: string; reason?: string }[] = [];
     // Una sola consulta de dedup por request; se hace al primer window válido.
     let heuristicAllowed: boolean | null = null;
+    let processedAny = false;
     for (const w of windows) {
       const parsed = IngestEnvelopeSchema.safeParse(w);
       if (!parsed.success) {
@@ -347,6 +349,7 @@ export async function POST(request: NextRequest) {
           heuristicAllowed === true
         );
         if (outcome.heuristicAdded) heuristicAllowed = false;
+        if (outcome.status === 'processed') processedAny = true;
         results.push({ window_id: envelope.window.id, status: outcome.status });
       } catch (err) {
         if (err instanceof DeviceMismatchError) {
@@ -360,6 +363,8 @@ export async function POST(request: NextRequest) {
         );
       }
     }
+    // Disparo principal del análisis IA; el cron externo queda de respaldo.
+    if (processedAny && sql) scheduleAiAfterIngest(authenticatedDeviceId);
     return NextResponse.json({ results }, { status: 200 });
   }
 
@@ -391,6 +396,9 @@ export async function POST(request: NextRequest) {
       sql,
       heuristicAllowed
     );
+    if (outcome.status === 'processed' && sql) {
+      scheduleAiAfterIngest(authenticatedDeviceId);
+    }
     return NextResponse.json({ status: outcome.status }, { status: 200 });
   } catch (err) {
     if (err instanceof DeviceMismatchError) {

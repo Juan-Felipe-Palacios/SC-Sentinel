@@ -48,8 +48,9 @@ export interface RunAnalysisOptions {
   skipBudgetCheck?: boolean;
 }
 
-/** Cadencia del cron de IA: máximo un insight nuevo cada 30 min por device.
- *  Debe acompañar al scheduler de ai-cron.yml (dispara cada 30 minutos). */
+/** Dedup del análisis IA: máximo un insight nuevo cada 30 min por device.
+ *  Lo usan el disparo al terminar un lote de ingest (principal) y el cron
+ *  externo de ai-cron.yml (respaldo). */
 export const AI_CRON_MIN_INTERVAL_MS = 30 * 60_000;
 
 
