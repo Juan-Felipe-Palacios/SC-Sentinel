@@ -268,6 +268,22 @@ respaldo, más si el log es legible), el plan paso a paso y **qué aborto se
 dispararía**, sin tocar el servicio. Sale con 0 si la ejecución real puede
 proceder y con 20 si abortaría antes de tocar nada.
 
+### 8.3 Disparar un sync manual (SYNC-30)
+
+El agente expone el endpoint loopback `POST /sync-now` junto a `/status`
+(`127.0.0.1:8387`, o el puerto de `SC_STATUS_ADDR`). Sirve para verificación
+post-despliegue y diagnóstico; no es el flujo normal.
+
+```bash
+curl -X POST http://127.0.0.1:8387/sync-now
+# {"status":"accepted"}
+```
+
+El endpoint solo avisa al loop de sync; no toca el spool. La respuesta `202`
+no confirma el envío: el resultado real sigue siendo `sync_confirmed` en el
+log. Solo lo acepta `POST`; `GET` devuelve `405`. Como el resto del endpoint
+de estado, no sale de loopback y no lleva autenticación.
+
 `-Source` no puede ser el propio `.bak` ni el `.new` de la carpeta de respaldo
 (aborta con 25): el `Deploy` los rota y usarlos como origen confunde respaldo
 con binario nuevo. Compila el `.exe` o apunta a una copia fuera de esa carpeta.

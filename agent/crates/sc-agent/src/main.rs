@@ -1636,38 +1636,32 @@ async fn sync_loop(
     let mut interval = tokio::time::interval(sync_interval());
 
     'sync: loop {
-        let delay = tokio::select! {
-            _ = interval.tick() => {
-                if syncer.enrollment_required() {
-                    tracing::warn!("sync: el device necesita enrolarse; batches retenidos en el spool");
-                    ENROLLMENT_RETRY
-                } else {
-                    // Un 429 no espera al próximo tick: se reintenta dentro del
-                    // mismo ciclo hasta vaciar el spool o agotar el presupuesto.
-                    let inicio = tokio::time::Instant::now();
-                    loop {
-                        match sync_pass(&spool, &client, &mut syncer, &device_id, &status).await {
-                            SyncOutcome::Drained => break Duration::ZERO,
-                            SyncOutcome::Enrollment => break syncer.delay(),
-                            SyncOutcome::Retry => {
-                                let backoff = syncer.delay();
-                                if !queda_presupuesto(
-                                    inicio.elapsed(),
-                                    backoff,
-                                    SYNC_DRAIN_BUDGET,
-                                ) {
-                                    break backoff;
-                                }
-                                tokio::select! {
-                                    _ = tokio::time::sleep(backoff) => {}
-                                    _ = shutdown.changed() => break 'sync,
-                                }
-                            }
-                        }
-                    }
-                }
-            }
+        // El tick periódico y el disparo manual (`POST /sync-now`) hacen el
+        // mismo trabajo; cambia solo qué despertó al loop.
+        let manual = tokio::select! {
+            _ = interval.tick() => false,
+            _ = status.wait_sync_request() => true,
             _ = shutdown.changed() => break,
+        };
+        if manual {
+            tracing::info!(
+                event = "sync_manual_triggered",
+                "sync manual solicitado por /sync-now"
+            );
+        }
+
+        let delay = match run_sync_cycle(
+            &spool,
+            &client,
+            &mut syncer,
+            &device_id,
+            &status,
+            &mut shutdown,
+        )
+        .await
+        {
+            Some(delay) => delay,
+            None => break 'sync,
         };
 
         if delay.is_zero() {
@@ -1684,6 +1678,42 @@ async fn sync_loop(
         "drenaje final del spool antes de salir"
     );
     drain_spool(&spool, &client, &mut syncer, &device_id, &status).await;
+}
+
+/// Ejecuta un ciclo de sync (drenaje del spool con backoff). Devuelve la
+/// espera antes del próximo ciclo, o `None` si llegó el apagado.
+async fn run_sync_cycle(
+    spool: &Arc<Mutex<Spool>>,
+    client: &IngestClient,
+    syncer: &mut Syncer,
+    device_id: &str,
+    status: &StatusShared,
+    shutdown: &mut watch::Receiver<bool>,
+) -> Option<Duration> {
+    if syncer.enrollment_required() {
+        tracing::warn!("sync: el device necesita enrolarse; batches retenidos en el spool");
+        return Some(ENROLLMENT_RETRY);
+    }
+
+    // Un 429 no espera al próximo tick: se reintenta dentro del mismo ciclo
+    // hasta vaciar el spool o agotar el presupuesto.
+    let inicio = tokio::time::Instant::now();
+    loop {
+        match sync_pass(spool, client, syncer, device_id, status).await {
+            SyncOutcome::Drained => return Some(Duration::ZERO),
+            SyncOutcome::Enrollment => return Some(syncer.delay()),
+            SyncOutcome::Retry => {
+                let backoff = syncer.delay();
+                if !queda_presupuesto(inicio.elapsed(), backoff, SYNC_DRAIN_BUDGET) {
+                    return Some(backoff);
+                }
+                tokio::select! {
+                    _ = tokio::time::sleep(backoff) => {}
+                    _ = shutdown.changed() => return None,
+                }
+            }
+        }
+    }
 }
 
 /// Envía hasta 10 batches del spool por vuelta hasta vaciarlo o recibir una

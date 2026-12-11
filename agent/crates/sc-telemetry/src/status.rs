@@ -26,6 +26,7 @@ use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tokio::net::TcpListener;
+use tokio::sync::Notify;
 use tokio::task::JoinHandle;
 
 /// Dirección fija del endpoint. Loopback por diseño (spec §19).
@@ -189,6 +190,9 @@ pub struct StatusShared {
     ot_configuration_error: Mutex<Option<String>>,
     ot_events_last_window: AtomicU64,
     blacklist_status: Mutex<Option<String>>,
+    /// Disparo manual de sync (`POST /sync-now`). El loop de sync hace
+    /// `wait_sync_request()`; el endpoint solo avisa, no toca el spool.
+    sync_notify: Notify,
 }
 
 impl StatusShared {
@@ -204,6 +208,7 @@ impl StatusShared {
             ot_configuration_error: Mutex::new(config.ot_configuration_error.clone()),
             ot_events_last_window: AtomicU64::new(0),
             blacklist_status: Mutex::new(None),
+            sync_notify: Notify::new(),
         })
     }
 
@@ -295,6 +300,18 @@ impl StatusShared {
         if let Ok(mut slot) = self.ot_configuration_error.lock() {
             *slot = error;
         }
+    }
+
+    /// Pide un sync fuera de ciclo (`POST /sync-now`). Best-effort: si el loop
+    /// ya está despierto, la notificación se pierde y el próximo tick lo cubre.
+    pub fn request_sync(&self) {
+        self.sync_notify.notify_one();
+    }
+
+    /// Espera el próximo disparo manual. Cancel-safe: el loop lo combina con el
+    /// ticker en `tokio::select!`.
+    pub async fn wait_sync_request(&self) {
+        self.sync_notify.notified().await;
     }
 
     /// Publica en `/status` el origen de la blacklist aplicada.
@@ -396,21 +413,32 @@ async fn respond(
     request: Request<Incoming>,
     shared: Arc<StatusShared>,
 ) -> Result<Response<Full<Bytes>>, Infallible> {
-    let is_status = request.uri().path() == "/status";
+    let path = request.uri().path();
     let is_get = request.method() == Method::GET;
+    let is_post = request.method() == Method::POST;
 
-    let response = match (is_status, is_get) {
-        (true, true) => {
+    let response = match path {
+        "/status" if is_get => {
             let body = serde_json::to_vec(&shared.report())
                 .unwrap_or_else(|_| br#"{"error":"serialization_failed"}"#.to_vec());
             json(StatusCode::OK, body)
         }
-        (true, false) => json(
+        "/status" => json(
+            StatusCode::METHOD_NOT_ALLOWED,
+            br#"{"error":"method_not_allowed"}"#.to_vec(),
+        ),
+        // Disparo manual de sync (SYNC-30). Solo loopback, como el resto del
+        // endpoint; no lleva autenticación por la misma razón que `/status`.
+        "/sync-now" if is_post => {
+            shared.request_sync();
+            json(StatusCode::ACCEPTED, br#"{"status":"accepted"}"#.to_vec())
+        }
+        "/sync-now" => json(
             StatusCode::METHOD_NOT_ALLOWED,
             br#"{"error":"method_not_allowed"}"#.to_vec(),
         ),
         // Cualquier otra ruta es 404, incluso con el método correcto.
-        (false, _) => json(StatusCode::NOT_FOUND, br#"{"error":"not_found"}"#.to_vec()),
+        _ => json(StatusCode::NOT_FOUND, br#"{"error":"not_found"}"#.to_vec()),
     };
 
     Ok(response)
@@ -661,6 +689,39 @@ mod tests {
         assert_eq!(status, 405);
 
         server.stop();
+    }
+
+    #[tokio::test]
+    async fn acepta_sync_manual_por_loopback() {
+        let server = StatusServer::bind(config_for("127.0.0.1:0"), shared())
+            .await
+            .expect("loopback debe abrir");
+        let addr = server.local_addr();
+
+        let (status, body) = request(addr, "POST /sync-now HTTP/1.1").await;
+        assert_eq!(status, 202);
+        assert!(body.contains("\"status\":\"accepted\""), "{body}");
+
+        // Solo POST: GET no dispara nada.
+        let (status, _) = request(addr, "GET /sync-now HTTP/1.1").await;
+        assert_eq!(status, 405);
+
+        server.stop();
+    }
+
+    #[tokio::test]
+    async fn el_disparo_manual_despierta_al_loop_de_sync() {
+        let status = shared();
+        let waiter = status.clone();
+        let handle = tokio::spawn(async move {
+            waiter.wait_sync_request().await;
+        });
+
+        status.request_sync();
+        tokio::time::timeout(Duration::from_secs(1), handle)
+            .await
+            .expect("el disparo debe despertar al loop")
+            .expect("la tarea no debe fallar");
     }
 
     async fn request(addr: SocketAddr, request_line: &str) -> (u16, String) {
