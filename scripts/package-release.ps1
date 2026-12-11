@@ -230,7 +230,13 @@ if ($esWindows) {
   Copy-Item $guiSource (Join-Path $stage 'sc-gui.exe') -Force
   $copied['sc-gui.exe'] = $guiSource
 } else {
-  # Linux no tiene instalador de un clic: el runbook documenta el paso a paso.
+  # Instalador de Linux: mismo script para colector y sensor; el modo lo elige
+  # la linea de comandos. Viaja en el paquete para que la instalacion sea un
+  # solo paso (usuario, directorios, config, token, systemd).
+  $linuxInstaller = Join-Path $repo 'scripts/install-agent-linux.sh'
+  if (-not (Test-Path $linuxInstaller)) { throw "No existe $linuxInstaller" }
+  Copy-Item $linuxInstaller (Join-Path $stage 'install-agent-linux.sh') -Force
+  $copied['install-agent-linux.sh'] = $linuxInstaller
   # Cada target lleva su guia: el colector no necesita libpcap y el sensor si.
   # El runbook lleva la version de la release en una linea `VER=`. Se reescribe
   # aqui con la version real del artefacto para que el paquete nunca apunte a
