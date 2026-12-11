@@ -90,7 +90,8 @@ async function processOneWindow(
   authenticatedDeviceId: string,
   deviceStatus: string,
   sql: NeonSql | null,
-  addHeuristicAlert: boolean
+  addHeuristicAlert: boolean,
+  payloadHash: string
 ): Promise<WindowOutcome> {
   if (
     authenticatedDeviceId !== 'dev_local_development' &&
@@ -134,8 +135,6 @@ async function processOneWindow(
       );
     }
   }
-
-  const payloadHash = createHash('sha256').update(JSON.stringify(envelope)).digest('hex');
 
   if (sql) {
     const cloudRisk = evaluateCloudRisk(envelope.snapshot);
@@ -337,6 +336,8 @@ export async function POST(request: NextRequest) {
         continue;
       }
       const envelope = parsed.data;
+      // Hash sobre la ventana cruda (antes de las transformaciones de Zod).
+      const payloadHash = createHash('sha256').update(JSON.stringify(w)).digest('hex');
       if (heuristicAllowed === null) {
         heuristicAllowed = sql ? !(await hasRecentHeuristicAlert(authenticatedDeviceId)) : false;
       }
@@ -346,7 +347,8 @@ export async function POST(request: NextRequest) {
           authenticatedDeviceId,
           deviceStatus,
           sql,
-          heuristicAllowed === true
+          heuristicAllowed === true,
+          payloadHash
         );
         if (outcome.heuristicAdded) heuristicAllowed = false;
         if (outcome.status === 'processed') processedAny = true;
@@ -388,13 +390,16 @@ export async function POST(request: NextRequest) {
 
   const envelope = parsed.data;
   const heuristicAllowed = sql ? !(await hasRecentHeuristicAlert(authenticatedDeviceId)) : false;
+  // Igual que antes del lote: hash del cuerpo crudo recibido.
+  const payloadHash = createHash('sha256').update(rawBody).digest('hex');
   try {
     const outcome = await processOneWindow(
       envelope,
       authenticatedDeviceId,
       deviceStatus,
       sql,
-      heuristicAllowed
+      heuristicAllowed,
+      payloadHash
     );
     if (outcome.status === 'processed' && sql) {
       scheduleAiAfterIngest(authenticatedDeviceId);

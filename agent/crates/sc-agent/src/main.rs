@@ -1765,7 +1765,26 @@ async fn sync_pass(
             let window_ids: Vec<String> = valid.iter().map(|(_, id, _)| id.clone()).collect();
             let envs: Vec<sc_core::IngestEnvelope> =
                 valid.into_iter().map(|(_, _, env)| env).collect();
-            let batch_decisions = client.post_envelopes(&envs).await;
+            let mut batch_decisions = client.post_envelopes(&envs).await;
+            // 413 del servidor: el lote completo supera el tope de cuerpo. Se
+            // reintenta ventana por ventana antes de mandar nada a dead-letter.
+            if envs.len() > 1
+                && batch_decisions
+                    .iter()
+                    .all(|decision| *decision == SyncDecision::TooLarge)
+            {
+                let mut singles = Vec::with_capacity(envs.len());
+                for env in &envs {
+                    singles.push(
+                        client
+                            .post_envelopes(std::slice::from_ref(env))
+                            .await
+                            .pop()
+                            .unwrap_or(SyncDecision::Transport),
+                    );
+                }
+                batch_decisions = singles;
+            }
             for ((row_id, window_id), decision) in
                 row_ids.into_iter().zip(window_ids).zip(batch_decisions)
             {

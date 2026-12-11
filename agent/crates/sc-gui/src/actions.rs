@@ -155,6 +155,10 @@ pub const POLL_STALE: Duration = Duration::from_secs(10);
 /// configurado sea corto (spec §19).
 pub const SYNC_STALE_MIN_SECS: i64 = 5 * 60;
 
+/// Techo del umbral: un intervalo absurdo no debe posponer el aviso de por vida.
+/// 24 h cubre cualquier configuración razonable del agente.
+pub const SYNC_STALE_MAX_SECS: i64 = 24 * 60 * 60;
+
 /// Umbral de `last_sync_at` que pasa el estado a ámbar en modo servicio:
 /// `max(5 min, 2 × intervalo de sync)`. El 2× absorbe un ciclo retrasado por
 /// backoff sin falsa advertencia. Un agente anterior que no publica el campo
@@ -163,9 +167,9 @@ pub fn sync_stale_secs(interval_seconds: u64) -> i64 {
     let interval = if interval_seconds == 0 {
         900
     } else {
-        interval_seconds as i64
+        interval_seconds.min(SYNC_STALE_MAX_SECS as u64) as i64
     };
-    (interval * 2).max(SYNC_STALE_MIN_SECS)
+    (interval * 2).clamp(SYNC_STALE_MIN_SECS, SYNC_STALE_MAX_SECS)
 }
 
 /// Semáforo del panel y de la bandeja (F3).
@@ -495,6 +499,11 @@ mod tests {
         assert_eq!(sync_stale_secs(900), 1800, "2 × 15 min");
         assert_eq!(sync_stale_secs(3600), 7200, "2 × 60 min");
         assert_eq!(sync_stale_secs(0), 1800, "agente anterior: default 15 min");
+        assert_eq!(
+            sync_stale_secs(u64::MAX),
+            SYNC_STALE_MAX_SECS,
+            "techo de 24 h"
+        );
     }
 
     #[test]

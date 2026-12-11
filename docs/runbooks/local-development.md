@@ -281,8 +281,9 @@ curl -X POST http://127.0.0.1:8387/sync-now
 
 El endpoint solo avisa al loop de sync; no toca el spool. La respuesta `202`
 no confirma el envío: el resultado real sigue siendo `sync_confirmed` en el
-log. Solo lo acepta `POST`; `GET` devuelve `405`. Como el resto del endpoint
-de estado, no sale de loopback y no lleva autenticación.
+log. Solo lo acepta `POST`; `GET` devuelve `405`. No sale de loopback. Si el
+servicio define `SC_STATUS_TOKEN`, hay que enviar `x-status-token`; sin esa
+variable el endpoint queda sin auth, como el resto de `/status`.
 
 `-Source` no puede ser el propio `.bak` ni el `.new` de la carpeta de respaldo
 (aborta con 25): el `Deploy` los rota y usarlos como origen confunde respaldo

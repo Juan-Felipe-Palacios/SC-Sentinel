@@ -70,7 +70,9 @@ Formas aceptadas (equivalentes):
 - Cada elemento del lote es un envelope completo válido según §1.1.
 - Tamaño máximo: **10 ventanas por lote** (default y tope actual). Superarlo → `400 { error: "batch_too_large" }`.
 - Lote vacío → `400`.
-- Límites de cuerpo de §1.3 siguen aplicando al lote completo.
+- Límites de cuerpo de §1.3 siguen aplicando al lote completo: **512 KB sin comprimir / 128 KB gzip**. Si un lote de varias ventanas los supera (`413`), el agente reintenta **ventana por ventana**; solo una ventana que sola siga superándolos va a dead-letter.
+- Persistencia: cada ventana válida se guarda en **su propia transacción**. Un fallo a mitad devuelve `5xx` y el agente reenvía el lote; las ventanas ya guardadas responden `duplicate` (idempotente), así que el reintento no duplica datos.
+- `payload_hash` audita la **ventana cruda**: el cuerpo del envelope único o el objeto de cada ventana del lote, antes de las transformaciones de Zod.
 - Compatibilidad: un envelope único (objeto sin `windows`) sigue respondiendo
   `{ status: "processed" | "duplicate" }` como en §2.
 

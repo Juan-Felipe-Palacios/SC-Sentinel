@@ -322,9 +322,10 @@ impl StatusShared {
     }
 
     /// Publica el intervalo efectivo de sync para que la GUI derive su umbral.
+    /// Piso de 60 s y techo de 24 h: un valor absurdo no debe inflar el umbral.
     pub fn set_sync_interval_seconds(&self, seconds: u64) {
         self.sync_interval_seconds
-            .store(seconds.max(60), Ordering::Relaxed);
+            .store(seconds.clamp(60, 24 * 60 * 60), Ordering::Relaxed);
     }
 
     /// Publica en `/status` el origen de la blacklist aplicada.
@@ -443,8 +444,15 @@ async fn respond(
         // Disparo manual de sync (SYNC-30). Solo loopback, como el resto del
         // endpoint; no lleva autenticación por la misma razón que `/status`.
         "/sync-now" if is_post => {
-            shared.request_sync();
-            json(StatusCode::ACCEPTED, br#"{"status":"accepted"}"#.to_vec())
+            if !sync_token_ok(&request) {
+                json(
+                    StatusCode::UNAUTHORIZED,
+                    br#"{"error":"unauthorized"}"#.to_vec(),
+                )
+            } else {
+                shared.request_sync();
+                json(StatusCode::ACCEPTED, br#"{"status":"accepted"}"#.to_vec())
+            }
         }
         "/sync-now" => json(
             StatusCode::METHOD_NOT_ALLOWED,
@@ -455,6 +463,20 @@ async fn respond(
     };
 
     Ok(response)
+}
+
+/// Token opcional del disparo manual. Si `SC_STATUS_TOKEN` no está definido, el
+/// endpoint queda como el resto de `/status`: solo loopback y sin auth.
+fn sync_token_ok(request: &Request<Incoming>) -> bool {
+    match std::env::var("SC_STATUS_TOKEN") {
+        Ok(expected) if !expected.is_empty() => request
+            .headers()
+            .get("x-status-token")
+            .and_then(|value| value.to_str().ok())
+            .map(|value| value == expected)
+            .unwrap_or(false),
+        _ => true,
+    }
 }
 
 fn json(status: StatusCode, body: Vec<u8>) -> Response<Full<Bytes>> {
@@ -544,6 +566,8 @@ mod tests {
         // Un valor menor al mínimo del agente se eleva a 60 s.
         status.set_sync_interval_seconds(1);
         assert_eq!(status.report().sync_interval_seconds, 60);
+        status.set_sync_interval_seconds(u64::MAX);
+        assert_eq!(status.report().sync_interval_seconds, 24 * 60 * 60);
     }
 
     #[test]
