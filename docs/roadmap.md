@@ -27,6 +27,9 @@
 | D6 | **M6 OT aprobado (2026-11-25)**: identificación pasiva de Modbus TCP, S7comm, DNP3 e IEC 60870-5-104 como hito nuevo, con **F1 OT en allowlist + descubrimiento manual**; baseline automático diferido a F1.5/F2, condicionado a un piloto OT real. | Desbloquea E2.0–E10 por etapas: E2.0 → E2 → checkpoint → E3–E10. La aprobación no autoriza ejecución (AGENTS §3.2). `ot_new_master` evalúa allowlist; `baseline_*` en `disabled`/null; la evidencia usa `allowlist_version`. P11 (licencia DEFCON) y P12 (piso Neon) siguen pendientes y no bloquean E2.0. |
 | D8 | **Fase 2 de instaladores aprobada (2026-11-30):** D14 aplicado — el `.bat` entrega el token por `-IngestTokenFile` desde `%TEMP%\sc-sentinel-ingest.token`, con ACL de SIDs universales (`*S-1-5-18` y `*S-1-5-32-544`, sin herencia), verificación de ACL antes de leer, fallo cerrado y borrado en éxito y error (`scripts/install-agent.ps1:338-345`, B1). | Queda aprobada la desviación declarada de SIDs universales frente a «ACL solo del propietario» de AGENTS §5.3: el lector es el proceso elevado, no el dueño del archivo. El token no viaja por argv, entorno, teclado ni historial de `cmd`. No autoriza release, tag ni despliegue. |
 | D9 | **Retención de 90 días para `blacklist_managed_entries` (2026-12-11).** Las entradas gestionadas del operador se podan por `created_at` a los 90 días; la poda por edad complementa el tope de 10 000 por device. | Cambia la política previa (exenta de poda por edad, ADR-0027). Sigue vigente la FK ON DELETE CASCADE con el device. Actualiza `web/lib/cleanup/retention.ts`, `web/lib/db/schema.ts` y los tests de retention y blacklist-managed. |
+| D10 | **Webhook de seguridad desde la nube (2026-12-11).** El canal webhook (Slack, Discord o URL propia) se envía desde la nube tras el sync, no desde el agente. El agente solo dispara sync fuera de ciclo con `flush_on_critical_alert`; la nube evalúa y envía el webhook. | Cierra P8. El secreto (URL) queda en env del servidor, con dedup entre devices y menor superficie en el nodo. Latencia hasta el intervalo de sync. |
+| D11 | **Sin licencia verificada para capturas DEFCON ICS CTF (2026-12-11).** Solo se usan pcaps sintéticos propios y fixtures generadas internamente para M6/M7/M8. | Cierra P11. Si en el futuro se obtiene la licencia real del dataset, se documenta en `THIRD_PARTY_NOTICES.md` antes de usarlo. |
+| D12 | **Piso de producción Neon en plan Free (2026-12-11).** Se mantiene el plan Free (Hobby) y se revisa si el consumo supera el 70 % del límite (70 CU-h/mes) antes de considerar Launch. | Cierra P12. La medición manual de CU-horas (antes/después del commit `879c9a6`) sigue pendiente de los números del propietario. |
 
 ## 2. SYNC-30 — Sync cada 30 minutos
 
@@ -345,11 +348,11 @@ Una tarea se considera terminada cuando:
 | P5 | Umbral de “dato viejo” | 1× / 2× intervalo | 2× intervalo. |
 | P6 | Endpoint manual | `--sync-now` / loopback HTTP | Ambos, loopback solo en desarrollo. |
 | P7 | Replay PCAP | interno / nunca | Interno (D3). |
-| P8 | Fuente del webhook de seguridad | Agente / nube | Pendiente del propietario. |
+| P8 | Fuente del webhook de seguridad | Agente / nube | Cerrada por D10: webhook desde la nube. |
 | P9 | Tope del spool | 1.008 / 10.080 ventanas | 10.080 (7 días). |
 | P10 | Drenaje final en despliegue | Advertencia / forzar sync | Advertencia (§2.6). |
-| P11 | Licencia de las capturas DEFCON ICS CTF (OQ5 de M6) | usar / no usar | Pendiente del propietario. Sin licencia verificada, sólo pcaps sintéticos propios. |
-| P12 | Piso de producción del plan Neon (OQ6 de M6) | Hobby / Launch (~$19/mes) | Pendiente del propietario. |
+| P11 | Licencia de las capturas DEFCON ICS CTF (OQ5 de M6) | usar / no usar | Cerrada por D11: solo pcaps sintéticos propios. |
+| P12 | Piso de producción del plan Neon (OQ6 de M6) | Hobby / Launch (~$19/mes) | Cerrada por D12: plan Free, revisar al 70 % del límite. |
 
 ## 11. Fuera de alcance
 
