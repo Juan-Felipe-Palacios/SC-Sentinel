@@ -1736,8 +1736,12 @@ async fn sync_pass(
             return SyncOutcome::Drained;
         }
 
+        // Cada ventana se parsea y se rebasa; las malformadas van directo a
+        // dead-letter y no bloquean al resto del lote.
+        let mut valid: Vec<(i64, String, sc_core::IngestEnvelope)> = Vec::new();
+        let mut decisions: Vec<(i64, String, SyncDecision)> = Vec::new();
         for batch in batches {
-            let decision = match serde_json::from_slice::<sc_core::IngestEnvelope>(&batch.payload) {
+            match serde_json::from_slice::<sc_core::IngestEnvelope>(&batch.payload) {
                 Ok(mut env) => {
                     if rebase_device_id(&mut env, device_id) {
                         tracing::info!(
@@ -1747,38 +1751,56 @@ async fn sync_pass(
                             "sync: ventana reasignada al device enrolado"
                         );
                     }
-                    client.post_envelope(&env).await
+                    valid.push((batch.row_id, batch.window_id, env));
                 }
-                Err(_) => SyncDecision::InvalidContract,
-            };
+                Err(_) => {
+                    decisions.push((batch.row_id, batch.window_id, SyncDecision::InvalidContract))
+                }
+            }
+        }
 
+        // Una sola petición por lote de hasta 10 ventanas.
+        if !valid.is_empty() {
+            let row_ids: Vec<i64> = valid.iter().map(|(row_id, _, _)| *row_id).collect();
+            let window_ids: Vec<String> = valid.iter().map(|(_, id, _)| id.clone()).collect();
+            let envs: Vec<sc_core::IngestEnvelope> =
+                valid.into_iter().map(|(_, _, env)| env).collect();
+            let batch_decisions = client.post_envelopes(&envs).await;
+            for ((row_id, window_id), decision) in
+                row_ids.into_iter().zip(window_ids).zip(batch_decisions)
+            {
+                decisions.push((row_id, window_id, decision));
+            }
+        }
+
+        for (row_id, window_id, decision) in decisions {
             let applied = {
                 let mut s = spool.lock().await;
-                syncer.apply(&mut s, batch.row_id, &decision)
+                syncer.apply(&mut s, row_id, &decision)
             };
 
             match applied {
                 Ok(Applied::Confirmed) => {
                     tracing::info!(
                         event = "sync_confirmed",
-                        window_id = %batch.window_id,
+                        window_id = %window_id,
                         "sync: ventana aceptada por el backend"
                     );
-                    status.note_sync(&batch.window_id);
+                    status.note_sync(&window_id);
                 }
                 Ok(Applied::DeadLettered) => {
-                    tracing::warn!(window_id = %batch.window_id, ?decision, "sync: batch a dead-letter");
+                    tracing::warn!(window_id = %window_id, ?decision, "sync: batch a dead-letter");
                 }
                 Ok(Applied::EnrollmentRequired) => {
                     tracing::error!(
-                        window_id = %batch.window_id,
+                        window_id = %window_id,
                         "sync: 401/403, re-enrolar el device"
                     );
                     return SyncOutcome::Enrollment;
                 }
                 Ok(Applied::Retained) => {
                     tracing::warn!(
-                        window_id = %batch.window_id,
+                        window_id = %window_id,
                         ?decision,
                         "sync: batch retenido para reintento"
                     );
@@ -1786,7 +1808,7 @@ async fn sync_pass(
                 }
                 Err(error) => {
                     tracing::error!(
-                        window_id = %batch.window_id,
+                        window_id = %window_id,
                         %error,
                         "sync: no se pudo aplicar la decisión al spool"
                     );
