@@ -112,6 +112,9 @@ pub struct AgentStatus {
     #[serde(default)]
     pub geo_asn_loaded: bool,
     pub last_sync_at: Option<String>,
+    /// Intervalo efectivo de sync del agente (segundos). La GUI deriva el
+    /// umbral de "dato viejo" como `max(5 min, 2 × intervalo)`.
+    pub sync_interval_seconds: u64,
     /// `running` mientras el endpoint responda; el estado real del SCM lo
     /// consulta la GUI con `QueryServiceStatus` (F3), porque si el servicio
     /// está detenido no hay proceso que pueda contestar aquí.
@@ -190,6 +193,8 @@ pub struct StatusShared {
     ot_configuration_error: Mutex<Option<String>>,
     ot_events_last_window: AtomicU64,
     blacklist_status: Mutex<Option<String>>,
+    /// Intervalo efectivo de sync del agente (segundos); 900 = default 15 min.
+    sync_interval_seconds: AtomicU64,
     /// Disparo manual de sync (`POST /sync-now`). El loop de sync hace
     /// `wait_sync_request()`; el endpoint solo avisa, no toca el spool.
     sync_notify: Notify,
@@ -208,6 +213,7 @@ impl StatusShared {
             ot_configuration_error: Mutex::new(config.ot_configuration_error.clone()),
             ot_events_last_window: AtomicU64::new(0),
             blacklist_status: Mutex::new(None),
+            sync_interval_seconds: AtomicU64::new(900),
             sync_notify: Notify::new(),
         })
     }
@@ -246,6 +252,7 @@ impl StatusShared {
             geo_country_loaded: self.config.geo_country_loaded,
             geo_asn_loaded: self.config.geo_asn_loaded,
             last_sync_at: self.last_sync_at(),
+            sync_interval_seconds: self.sync_interval_seconds.load(Ordering::Relaxed),
             service_state: "running".to_string(),
             mode: self.config.mode.clone(),
             uptime_seconds: Some(self.uptime_seconds()),
@@ -312,6 +319,12 @@ impl StatusShared {
     /// ticker en `tokio::select!`.
     pub async fn wait_sync_request(&self) {
         self.sync_notify.notified().await;
+    }
+
+    /// Publica el intervalo efectivo de sync para que la GUI derive su umbral.
+    pub fn set_sync_interval_seconds(&self, seconds: u64) {
+        self.sync_interval_seconds
+            .store(seconds.max(60), Ordering::Relaxed);
     }
 
     /// Publica en `/status` el origen de la blacklist aplicada.
@@ -519,6 +532,18 @@ mod tests {
         assert!(json.contains("\"collector_ports\":[2056,4739]"));
         assert!(json.contains("\"capture_status\":\"disabled\""));
         assert!(json.contains("\"last_sync_at\":\""));
+        // El intervalo viaja para que la GUI derive su umbral (SYNC-30).
+        assert!(json.contains("\"sync_interval_seconds\":900"));
+    }
+
+    #[test]
+    fn el_intervalo_de_sync_se_publica_y_tiene_piso() {
+        let status = shared();
+        status.set_sync_interval_seconds(60);
+        assert_eq!(status.report().sync_interval_seconds, 60);
+        // Un valor menor al mínimo del agente se eleva a 60 s.
+        status.set_sync_interval_seconds(1);
+        assert_eq!(status.report().sync_interval_seconds, 60);
     }
 
     #[test]

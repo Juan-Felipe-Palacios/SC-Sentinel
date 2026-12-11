@@ -151,10 +151,22 @@ pub enum Overlay {
 /// Si el último poll exitoso es más viejo que esto, el agente se da por perdido.
 pub const POLL_STALE: Duration = Duration::from_secs(10);
 
-/// Antigüedad de `last_sync_at` que pasa el estado a ámbar en modo servicio.
-/// Alineado con el intervalo de sync por defecto del agente (15 min): se usa
-/// 2× para absorber un ciclo retrasado por backoff sin falsa advertencia.
-pub const SYNC_STALE_SECS: i64 = 30 * 60;
+/// Piso del umbral de "dato viejo": nunca menos de 5 min, aunque el intervalo
+/// configurado sea corto (spec §19).
+pub const SYNC_STALE_MIN_SECS: i64 = 5 * 60;
+
+/// Umbral de `last_sync_at` que pasa el estado a ámbar en modo servicio:
+/// `max(5 min, 2 × intervalo de sync)`. El 2× absorbe un ciclo retrasado por
+/// backoff sin falsa advertencia. Un agente anterior que no publica el campo
+/// (0) usa el default de 15 min, que da 30 min.
+pub fn sync_stale_secs(interval_seconds: u64) -> i64 {
+    let interval = if interval_seconds == 0 {
+        900
+    } else {
+        interval_seconds as i64
+    };
+    (interval * 2).max(SYNC_STALE_MIN_SECS)
+}
 
 /// Semáforo del panel y de la bandeja (F3).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -182,7 +194,8 @@ pub struct LiveFacts<'a> {
 ///   responda, así que "sin poll" es la señal correcta.
 /// - **Ámbar**: spool > 100 MB, captura degradada **solo en modo live**
 ///   (`disabled` en modo `service` es lo esperado con `--no-capture`) o
-///   `last_sync_at` de más de 5 min en modo que debería sincronizar.
+///   `last_sync_at` más viejo que `sync_stale_secs` en modo que debería
+///   sincronizar.
 /// - **Verde**: el resto.
 pub fn health_level(facts: LiveFacts<'_>, sync_age_secs: Option<i64>) -> HealthLevel {
     if facts.service != ServiceState::Running {
@@ -202,8 +215,9 @@ pub fn health_level(facts: LiveFacts<'_>, sync_age_secs: Option<i64>) -> HealthL
         return HealthLevel::Warn;
     }
     if snapshot.mode == "service" {
+        let stale = sync_stale_secs(snapshot.sync_interval_seconds);
         match sync_age_secs {
-            Some(secs) if secs <= SYNC_STALE_SECS => {}
+            Some(secs) if secs <= stale => {}
             // Nunca sincronizó o lleva demasiado tiempo sin hacerlo.
             _ => return HealthLevel::Warn,
         }
@@ -238,7 +252,8 @@ impl SubStatuses {
 /// - **Dispositivo**: verde si hay `device_id` y la captura no está degradada;
 ///   en modo servicio `disabled` es lo esperado (el colector no captura).
 /// - **Conexión**: verde si el poll es fresco y, en modo servicio, el último
-///   sync no supera `SYNC_STALE_SECS`. En consola no hay sync programado.
+///   sync no supera el umbral derivado del intervalo. En consola no hay sync
+///   programado.
 /// - **Conservación**: verde mientras el spool no supere `SPOOL_ALERT_BYTES`.
 pub fn substatuses(facts: LiveFacts<'_>, sync_age_secs: Option<i64>) -> SubStatuses {
     if facts.service != ServiceState::Running {
@@ -262,8 +277,9 @@ pub fn substatuses(facts: LiveFacts<'_>, sync_age_secs: Option<i64>) -> SubStatu
     let connection = if snapshot.mode != "service" {
         HealthLevel::Ok
     } else {
+        let stale = sync_stale_secs(snapshot.sync_interval_seconds);
         match sync_age_secs {
-            Some(secs) if secs <= SYNC_STALE_SECS => HealthLevel::Ok,
+            Some(secs) if secs <= stale => HealthLevel::Ok,
             Some(_) | None => HealthLevel::Warn,
         }
     };
@@ -460,7 +476,7 @@ mod tests {
     #[test]
     fn sync_viejo_o_inexistente_pinta_ambar() {
         let snap = snapshot("service", "disabled");
-        for age in [None, Some(SYNC_STALE_SECS + 1)] {
+        for age in [None, Some(sync_stale_secs(0) + 1)] {
             let level = health_level(
                 LiveFacts {
                     service: ServiceState::Running,
@@ -471,6 +487,50 @@ mod tests {
             );
             assert_eq!(level, HealthLevel::Warn, "{age:?}");
         }
+    }
+
+    #[test]
+    fn el_umbral_deriva_del_intervalo_con_piso_de_cinco_minutos() {
+        assert_eq!(sync_stale_secs(60), 300, "piso de 5 min");
+        assert_eq!(sync_stale_secs(900), 1800, "2 × 15 min");
+        assert_eq!(sync_stale_secs(3600), 7200, "2 × 60 min");
+        assert_eq!(sync_stale_secs(0), 1800, "agente anterior: default 15 min");
+    }
+
+    #[test]
+    fn un_intervalo_corto_adelanta_el_ambar() {
+        let snap = crate::status_client::StatusSnapshot {
+            sync_interval_seconds: 60,
+            ..snapshot("service", "disabled")
+        };
+        let facts = LiveFacts {
+            service: ServiceState::Running,
+            snapshot: Some(&snap),
+            poll_age: Some(Duration::from_millis(10)),
+        };
+        // Umbral = max(5 min, 2 × 60 s) = 300 s.
+        assert_eq!(health_level(facts, Some(299)), HealthLevel::Ok);
+        let facts = LiveFacts {
+            service: ServiceState::Running,
+            snapshot: Some(&snap),
+            poll_age: Some(Duration::from_millis(10)),
+        };
+        assert_eq!(health_level(facts, Some(301)), HealthLevel::Warn);
+    }
+
+    #[test]
+    fn un_intervalo_largo_retrasa_el_ambar() {
+        let snap = crate::status_client::StatusSnapshot {
+            sync_interval_seconds: 3600,
+            ..snapshot("service", "disabled")
+        };
+        let facts = LiveFacts {
+            service: ServiceState::Running,
+            snapshot: Some(&snap),
+            poll_age: Some(Duration::from_millis(10)),
+        };
+        // Umbral = 2 × 60 min = 7200 s; 3599 s ya no es "viejo".
+        assert_eq!(health_level(facts, Some(3599)), HealthLevel::Ok);
     }
 
     #[test]
@@ -594,7 +654,7 @@ mod tests {
     #[test]
     fn sync_viejo_marca_solo_la_conexion() {
         let snap = enrolled("service", "disabled");
-        for age in [None, Some(SYNC_STALE_SECS + 1)] {
+        for age in [None, Some(sync_stale_secs(0) + 1)] {
             let statuses = substatuses(facts(&snap), age);
             assert_eq!(statuses.device, HealthLevel::Ok);
             assert_eq!(statuses.connection, HealthLevel::Warn, "{age:?}");

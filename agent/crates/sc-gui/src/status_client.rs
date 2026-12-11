@@ -53,6 +53,9 @@ pub struct StatusSnapshot {
     pub geo_loaded: bool,
     #[serde(default)]
     pub last_sync_at: Option<String>,
+    /// Intervalo efectivo de sync publicado por el agente (0 = agente anterior).
+    #[serde(default)]
+    pub sync_interval_seconds: u64,
     /// Siempre `running` mientras haya proceso que responda: el estado real del
     /// servicio lo da el SCM (`crate::scm`).
     #[serde(default)]

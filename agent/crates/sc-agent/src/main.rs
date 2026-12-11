@@ -1106,6 +1106,7 @@ pub(crate) async fn run_agent(args: Args) -> i32 {
         },
     );
     status_shared.set_blacklist_status(Some(blacklist_status));
+    status_shared.set_sync_interval_seconds(sync_interval().as_secs());
     // El mismo token del device autentica la descarga de la blacklist gestionada.
     let managed_token = api_key.clone();
     let client = match IngestClient::new(endpoint, api_key) {
