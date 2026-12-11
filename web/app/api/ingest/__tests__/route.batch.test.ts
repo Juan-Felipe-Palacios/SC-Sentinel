@@ -11,6 +11,7 @@ const DEVICE_ID = 'dev_batch_fixture';
 
 const h = vi.hoisted(() => {
   const state: { statements: { text: string; values: unknown[] }[] } = { statements: [] };
+  const counters = { dedupCalls: 0 };
   const sqlTag = (strings: TemplateStringsArray, ...values: unknown[]) => {
     const statement = { text: strings.join('?'), values };
     state.statements.push(statement);
@@ -22,7 +23,7 @@ const h = vi.hoisted(() => {
       return [[{ id: 'bat_test' }]];
     },
   });
-  return { state, sql };
+  return { state, sql, counters };
 });
 
 vi.mock('@neondatabase/serverless', () => ({ neon: () => h.sql }));
@@ -38,13 +39,16 @@ vi.mock('@/lib/auth/device', () => ({
 
 vi.mock('@/lib/db', () => ({
   db: {
-    select: () => ({
-      from: () => ({
-        innerJoin: () => ({
-          where: () => ({ limit: async () => [] }),
+    select: () => {
+      h.counters.dedupCalls += 1;
+      return {
+        from: () => ({
+          innerJoin: () => ({
+            where: () => ({ limit: async () => [] }),
+          }),
         }),
-      }),
-    }),
+      };
+    },
   },
   flowWindows: { windowId: 'flow_windows.window_id', deviceId: 'flow_windows.device_id', startAt: 'flow_windows.start_at' },
   alerts: { id: 'alerts.id', ruleId: 'alerts.rule_id', windowId: 'alerts.window_id' },
@@ -97,6 +101,7 @@ let POST: typeof import('../route').POST;
 beforeEach(async () => {
   process.env.DATABASE_URL = 'postgresql://user:pass@localhost/placeholder';
   h.state.statements = [];
+  h.counters.dedupCalls = 0;
   ({ POST } = await import('../route'));
 });
 
@@ -115,6 +120,12 @@ describe('POST /api/ingest · lotes', () => {
     expect(results).toHaveLength(2);
     expect(results[0]).toMatchObject({ window_id: 'win_a', status: 'processed' });
     expect(results[1]).toMatchObject({ window_id: 'win_b', status: 'processed' });
+  });
+
+  it('un lote de dos ventanas hace una sola consulta de dedup', async () => {
+    const { status } = await post({ windows: [makeEnvelope('win_d1'), makeEnvelope('win_d2')] });
+    expect(status).toBe(200);
+    expect(h.counters.dedupCalls).toBe(1);
   });
 
   it('un array de envelopes (sin wrapper) también se trata como lote', async () => {

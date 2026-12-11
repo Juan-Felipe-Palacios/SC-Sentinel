@@ -4,7 +4,7 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { createHash } from 'crypto';
-import { neon } from '@neondatabase/serverless';
+import { neon, type NeonQueryFunction } from '@neondatabase/serverless';
 import { authenticateDeviceToken } from '@/lib/auth/device';
 import { clientIp } from '@/lib/http/client-ip';
 import { checkRateLimit } from '@/lib/rate-limit/ingest';
@@ -36,6 +36,15 @@ import {
 
 /** Máximo de ventanas por lote (SYNC-30 §2.3b; default 10). */
 const MAX_BATCH_WINDOWS = 10;
+
+/** Cliente SQL del driver HTTP de Neon (uno por request). */
+type NeonSql = NeonQueryFunction<false, false>;
+
+interface WindowOutcome {
+  status: 'processed' | 'duplicate';
+  /** `true` si esta ventana insertó la alerta heurística de dedup. */
+  heuristicAdded: boolean;
+}
 
 /**
  * Error tipado para que el caller (single vs batch) decida el código HTTP.
@@ -69,15 +78,19 @@ async function hasRecentHeuristicAlert(deviceId: string): Promise<boolean> {
 }
 
 /**
- * Procesa una única ventana ya validada y devuelve 'processed' | 'duplicate'.
+ * Procesa una única ventana ya validada. Recibe el cliente SQL y el permiso de
+ * alerta heurística del request: así el lote comparte un solo cliente y una
+ * sola consulta de dedup (SYNC-30).
  * Lanza DeviceMismatchError si el device del payload no coincide con el token.
  * Lanza otros errores (p. ej. DB) para que el caller decida el código.
  */
 async function processOneWindow(
   envelope: IngestEnvelope,
   authenticatedDeviceId: string,
-  deviceStatus: string
-): Promise<'processed' | 'duplicate'> {
+  deviceStatus: string,
+  sql: NeonSql | null,
+  addHeuristicAlert: boolean
+): Promise<WindowOutcome> {
   if (
     authenticatedDeviceId !== 'dev_local_development' &&
     envelope.device.id !== authenticatedDeviceId
@@ -123,12 +136,13 @@ async function processOneWindow(
 
   const payloadHash = createHash('sha256').update(JSON.stringify(envelope)).digest('hex');
 
-  if (process.env.DATABASE_URL) {
-    const sql = neon(process.env.DATABASE_URL);
+  if (sql) {
     const cloudRisk = evaluateCloudRisk(envelope.snapshot);
     const alertRows = [...envelope.snapshot.alerts];
-    if (cloudRisk.alert && !(await hasRecentHeuristicAlert(envelope.device.id))) {
+    let heuristicAdded = false;
+    if (addHeuristicAlert && cloudRisk.alert) {
       alertRows.push(cloudRisk.alert);
+      heuristicAdded = true;
     }
     const otAlerts = (otBlock ? alertsFromOtBlock(otBlock) : []).map((a) => ({
       ...a,
@@ -209,11 +223,11 @@ async function processOneWindow(
     ) => Promise<unknown[][]>;
     const results = await runTransaction(statements);
     const batchInserted = Array.isArray(results?.[0]) && results[0].length > 0;
-    return batchInserted ? 'processed' : 'duplicate';
+    return { status: batchInserted ? 'processed' : 'duplicate', heuristicAdded };
   }
 
   // Development environment without DATABASE_URL
-  return 'processed';
+  return { status: 'processed', heuristicAdded: false };
 }
 
 export async function POST(request: NextRequest) {
@@ -251,6 +265,9 @@ export async function POST(request: NextRequest) {
       { status: 429, headers: { 'Retry-After': String(deviceLimit.retryAfterSeconds ?? 30) } }
     );
   }
+
+  // Un solo cliente Neon por request (lote o envelope único).
+  const sql = process.env.DATABASE_URL ? neon(process.env.DATABASE_URL) : null;
 
   // 3. Read body
   const parsedBody = await readIngestBody(request);
@@ -299,6 +316,8 @@ export async function POST(request: NextRequest) {
     }
 
     const results: { window_id: string; status: string; reason?: string }[] = [];
+    // Una sola consulta de dedup por request; se hace al primer window válido.
+    let heuristicAllowed: boolean | null = null;
     for (const w of windows) {
       const parsed = IngestEnvelopeSchema.safeParse(w);
       if (!parsed.success) {
@@ -316,9 +335,19 @@ export async function POST(request: NextRequest) {
         continue;
       }
       const envelope = parsed.data;
+      if (heuristicAllowed === null) {
+        heuristicAllowed = sql ? !(await hasRecentHeuristicAlert(authenticatedDeviceId)) : false;
+      }
       try {
-        const status = await processOneWindow(envelope, authenticatedDeviceId, deviceStatus);
-        results.push({ window_id: envelope.window.id, status });
+        const outcome = await processOneWindow(
+          envelope,
+          authenticatedDeviceId,
+          deviceStatus,
+          sql,
+          heuristicAllowed === true
+        );
+        if (outcome.heuristicAdded) heuristicAllowed = false;
+        results.push({ window_id: envelope.window.id, status: outcome.status });
       } catch (err) {
         if (err instanceof DeviceMismatchError) {
           results.push({ window_id: envelope.window.id, status: 'rejected', reason: 'device_mismatch' });
@@ -353,9 +382,16 @@ export async function POST(request: NextRequest) {
   }
 
   const envelope = parsed.data;
+  const heuristicAllowed = sql ? !(await hasRecentHeuristicAlert(authenticatedDeviceId)) : false;
   try {
-    const status = await processOneWindow(envelope, authenticatedDeviceId, deviceStatus);
-    return NextResponse.json({ status }, { status: 200 });
+    const outcome = await processOneWindow(
+      envelope,
+      authenticatedDeviceId,
+      deviceStatus,
+      sql,
+      heuristicAllowed
+    );
+    return NextResponse.json({ status: outcome.status }, { status: 200 });
   } catch (err) {
     if (err instanceof DeviceMismatchError) {
       return NextResponse.json(
