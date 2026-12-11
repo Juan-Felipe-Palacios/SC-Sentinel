@@ -26,6 +26,7 @@ const BlocklistSideSchema = z.object({
     total_optimized_count: z.number(),
     top_metrics: z.object({
       total_ipv4_addresses_covered: z.number(),
+      cidr_distribution: z.record(z.string(), z.number()),
     }),
   }),
   sources: z.record(z.string(), z.number()),
@@ -40,6 +41,9 @@ const BlocklistLatestSchema = z.object({
 type BlocklistSide = z.infer<typeof BlocklistSideSchema>;
 
 function simplify(side: BlocklistSide) {
+  const topSources = Object.entries(side.sources)
+    .map(([url, count]) => ({ url, count }))
+    .sort((a, b) => b.count - a.count);
   return {
     rawTotal: side.raw_total,
     uniquePreCollapse: side.unique_pre_collapse,
@@ -48,7 +52,9 @@ function simplify(side: BlocklistSide) {
     networks: side.stats.networks_count,
     ipv6: side.stats.ipv6_count,
     ipv4Covered: side.stats.top_metrics.total_ipv4_addresses_covered,
+    cidrDistribution: side.stats.top_metrics.cidr_distribution,
     sources: Object.keys(side.sources).length,
+    topSources,
   };
 }
 
