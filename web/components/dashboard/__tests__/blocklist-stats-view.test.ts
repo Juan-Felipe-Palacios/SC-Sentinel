@@ -3,7 +3,6 @@
 import { describe, expect, it } from 'vitest';
 import {
   formatBlocklistUpdated,
-  sortCidrDistribution,
   topSources,
   formatHistoryDate,
 } from '../blocklist-stats-view';
@@ -25,16 +24,6 @@ describe('formatBlocklistUpdated', () => {
   });
 });
 
-describe('sortCidrDistribution', () => {
-  it('ordena por prefijo numérico', () => {
-    const result = sortCidrDistribution({ '32': 5, '8': 1, '24': 3 });
-    expect(result.map((item) => item.prefix)).toEqual([8, 24, 32]);
-  });
-
-  it('devuelve [] con entrada nula', () => {
-    expect(sortCidrDistribution(null)).toEqual([]);
-  });
-});
 
 describe('topSources', () => {
   it('ordena y limita', () => {

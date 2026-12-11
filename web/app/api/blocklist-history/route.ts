@@ -77,9 +77,9 @@ export async function GET(request: NextRequest) {
     );
   }
 
-  const entries = parsed.data
-    .map((e) => ({ date: e.date, total: e.total_ipv4_addresses_covered }))
-    .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
+  const entries = [...parsed.data]
+    .sort((a, b) => a.timestamp - b.timestamp)
+    .map((e) => ({ date: e.date, total: e.total_ipv4_addresses_covered }));
 
   return NextResponse.json(
     { status: 'ok', entries },

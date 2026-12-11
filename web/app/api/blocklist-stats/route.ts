@@ -60,7 +60,7 @@ function simplify(side: BlocklistSide) {
 
 function upstreamUnavailable() {
   return NextResponse.json(
-    { error: 'upstream_unavailable' },
+    { status: 'unavailable', reason: 'upstream_error', inbound: null, outbound: null },
     { status: 502, headers: noStoreHeaders }
   );
 }

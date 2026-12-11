@@ -8,16 +8,6 @@ export function formatBlocklistUpdated(timestamp: string | null | undefined): st
   return date.toLocaleString('es-AR', { dateStyle: 'medium', timeStyle: 'short' });
 }
 
-/** Distribución CIDR ordenada por prefijo numérico (las claves llegan como string). */
-export function sortCidrDistribution(
-  dist: Record<string, number> | null | undefined
-): { prefix: number; count: number }[] {
-  if (!dist) return [];
-  return Object.entries(dist)
-    .map(([key, count]) => ({ prefix: Number(key), count: Number(count) }))
-    .filter((item) => Number.isFinite(item.prefix) && Number.isFinite(item.count))
-    .sort((a, b) => a.prefix - b.prefix);
-}
 
 /** Top N fuentes por cantidad, ordenadas de mayor a menor. */
 export function topSources<T extends { url: string; count: number }>(

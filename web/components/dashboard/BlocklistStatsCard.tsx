@@ -99,14 +99,10 @@ export function BlocklistStatsCard() {
     outbound: outbound.cidrDistribution[String(prefix)] ?? 0,
   }));
 
-  const historyEntries =
+  const historyChartData =
     historyData?.status === 'ok' && Array.isArray(historyData.entries)
       ? historyData.entries
       : [];
-  const historyChartData = historyEntries.map((entry) => ({
-    date: entry.date,
-    total: entry.total,
-  }));
 
   const topInbound = topSources(inbound.topSources, 5);
   const topOutbound = topSources(outbound.topSources, 5);

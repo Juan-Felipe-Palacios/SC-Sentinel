@@ -93,7 +93,10 @@ describe('GET /api/blocklist-stats', () => {
     const res = await GET(request());
     expect(res.status).toBe(502);
     const body = await res.json();
-    expect(body.error).toBe('upstream_unavailable');
+    expect(body.status).toBe('unavailable');
+    expect(body.reason).toBe('upstream_error');
+    expect(body.inbound).toBeNull();
+    expect(body.outbound).toBeNull();
   });
 
   it('no devuelve ceros silenciosos si la forma es inesperada', async () => {
@@ -118,7 +121,7 @@ describe('GET /api/blocklist-stats', () => {
     expect(res.status).toBe(502);
     const text = await res.text();
     expect(text).not.toContain('secret-internal-detail');
-    expect(text).toContain('upstream_unavailable');
+    expect(text).toContain('unavailable');
   });
 
   it('devuelve 401 sin sesión', async () => {
