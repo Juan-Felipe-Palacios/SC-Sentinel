@@ -18,6 +18,8 @@ import { db } from '@/lib/db';
  *   la poda por edad complementa el tope de 10 000 por device). Las entradas del
  *   device se conservan mientras el device exista (FK ON DELETE CASCADE).
  *   Decisión del propietario 2026-12-11 (cambio de ADR-0027: añade poda por edad).
+ * - security_auth_failures: 7 días (conteo para `auth_failure_burst`; solo razón
+ *   e instante, sin IP ni token — clase B).
  *
  * `devices` y `settings` NUNCA se tocan (runbook: prohibido TRUNCATE sobre ellos).
  * `ot_assets` está FUERA de RETENTION_DAYS: poda propia según ADR-0021.
@@ -36,6 +38,7 @@ export const RETENTION_DAYS = {
   aiInsights: 15,
   ingestBatches: 2,
   blacklistManaged: 90,
+  securityAuthFailures: 7,
 } as const;
 
 export type RetentionTable = keyof typeof RETENTION_DAYS;
@@ -72,6 +75,7 @@ export async function runRetentionCleanup(now: Date = new Date()): Promise<Clean
     aiInsights: retentionCutoff(RETENTION_DAYS.aiInsights, now),
     ingestBatches: retentionCutoff(RETENTION_DAYS.ingestBatches, now),
     blacklistManaged: retentionCutoff(RETENTION_DAYS.blacklistManaged, now),
+    securityAuthFailures: retentionCutoff(RETENTION_DAYS.securityAuthFailures, now),
   };
 
   // 1. Alertas colgadas de ventanas más viejas que 30 días.
@@ -157,6 +161,13 @@ export async function runRetentionCleanup(now: Date = new Date()): Promise<Clean
     RETURNING id
   `);
 
+  // 8b. Fallos de autenticación usados por `auth_failure_burst` (7 días).
+  const authFailuresResult = await db.execute(sql`
+    DELETE FROM security_auth_failures
+    WHERE created_at < ${cutoffs.securityAuthFailures}
+    RETURNING id
+  `);
+
   // 9. Tamaño total de la DB para el umbral de 400 MB (spec §12.4). No crítico si falla.
   let databaseBytes: number | null = null;
   try {
@@ -180,6 +191,7 @@ export async function runRetentionCleanup(now: Date = new Date()): Promise<Clean
       aiInsights: aiInsightsResult.rows.length,
       ingestBatches: batchesResult.rows.length,
       blacklistManaged: blacklistManagedResult.rows.length,
+      securityAuthFailures: authFailuresResult.rows.length,
     },
     keptWindowsDueToAlerts: Number(keptResult.rows[0]?.kept ?? 0),
     durationMs: Date.now() - started,

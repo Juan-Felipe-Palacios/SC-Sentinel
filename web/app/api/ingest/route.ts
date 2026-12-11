@@ -26,6 +26,15 @@ import {
 } from '@/lib/ot/from-snapshot';
 import { buildPersistStatements, type SqlTag } from '@/lib/ingest/persist';
 import { scheduleAiAfterIngest } from '@/lib/ai/after-ingest';
+import { scheduleSecurityAlert, scheduleSecurityRecovery } from '@/lib/alerts/after-security';
+import {
+  AUTH_FAILURE_THRESHOLD,
+  AUTH_FAILURE_WINDOW_MS,
+  SPOOL_MAX_BYTES,
+  SPOOL_OVERFLOW_BYTES,
+  countAuthFailuresSince,
+  recordAuthFailure,
+} from '@/lib/alerts/security-webhook';
 import { db, flowWindows, alerts } from '@/lib/db';
 import { eq, and, gte } from 'drizzle-orm';
 import {
@@ -55,6 +64,39 @@ class DeviceMismatchError extends Error {
     super('device_mismatch');
     this.name = 'DeviceMismatchError';
   }
+}
+
+/**
+ * Alertas de seguridad tras el sync (roadmap §3, D10): se disparan desde la
+ * nube, nunca desde el agente. Best-effort: un fallo del conteo no cambia el
+ * código HTTP de la respuesta.
+ */
+async function trackAuthFailure(reason: string | undefined): Promise<void> {
+  if (!process.env.DATABASE_URL) return;
+  await recordAuthFailure(reason);
+  try {
+    const total = await countAuthFailuresSince(Date.now() - AUTH_FAILURE_WINDOW_MS);
+    if (total >= AUTH_FAILURE_THRESHOLD) {
+      scheduleSecurityAlert('auth_failure_burst', { failures_10m: total });
+    }
+  } catch {
+    // best-effort
+  }
+}
+
+function scheduleSpoolAlert(spoolBytes: number | null): void {
+  if (spoolBytes === null) return;
+  if (spoolBytes >= SPOOL_OVERFLOW_BYTES) {
+    scheduleSecurityAlert('spool_overflow', {
+      spool_bytes: spoolBytes,
+      spool_mb: Math.round(spoolBytes / (1024 * 1024)),
+      spool_percent: Math.round((spoolBytes / SPOOL_MAX_BYTES) * 100),
+    });
+    return;
+  }
+  // Por debajo del 25 % el incidente se considera resuelto: una recaída llega
+  // con la marca `reopened` (roadmap §3.3).
+  if (spoolBytes < SPOOL_MAX_BYTES * 0.25) scheduleSecurityRecovery('spool_overflow');
 }
 
 /**
@@ -243,11 +285,13 @@ export async function POST(request: NextRequest) {
       );
     }
     if (auth.error === 'forbidden') {
+      scheduleSecurityAlert('device_reenrollment_required', {});
       return NextResponse.json(
         { error: 'forbidden', message: 'Device is inactive or token revoked' },
         { status: 403 }
       );
     }
+    await trackAuthFailure(auth.reason);
     return NextResponse.json(
       { error: 'unauthorized', message: 'Invalid or missing bearer token' },
       { status: 401 }
@@ -319,6 +363,7 @@ export async function POST(request: NextRequest) {
     // Una sola consulta de dedup por request; se hace al primer window válido.
     let heuristicAllowed: boolean | null = null;
     let processedAny = false;
+    let maxSpoolBytes: number | null = null;
     for (const w of windows) {
       const parsed = IngestEnvelopeSchema.safeParse(w);
       if (!parsed.success) {
@@ -336,6 +381,8 @@ export async function POST(request: NextRequest) {
         continue;
       }
       const envelope = parsed.data;
+      const spoolBytes = envelope.snapshot.health.spool_bytes ?? null;
+      if (spoolBytes !== null) maxSpoolBytes = Math.max(maxSpoolBytes ?? 0, spoolBytes);
       // Hash sobre la ventana cruda (antes de las transformaciones de Zod).
       const payloadHash = createHash('sha256').update(JSON.stringify(w)).digest('hex');
       if (heuristicAllowed === null) {
@@ -366,7 +413,10 @@ export async function POST(request: NextRequest) {
       }
     }
     // Disparo principal del análisis IA; el cron externo queda de respaldo.
-    if (processedAny && sql) scheduleAiAfterIngest(authenticatedDeviceId);
+    if (processedAny && sql) {
+      scheduleAiAfterIngest(authenticatedDeviceId);
+      scheduleSpoolAlert(maxSpoolBytes);
+    }
     return NextResponse.json({ results }, { status: 200 });
   }
 
@@ -403,6 +453,7 @@ export async function POST(request: NextRequest) {
     );
     if (outcome.status === 'processed' && sql) {
       scheduleAiAfterIngest(authenticatedDeviceId);
+      scheduleSpoolAlert(envelope.snapshot.health.spool_bytes ?? null);
     }
     return NextResponse.json({ status: outcome.status }, { status: 200 });
   } catch (err) {

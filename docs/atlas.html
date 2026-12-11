@@ -4073,6 +4073,9 @@ id="toc-comparación-webhook-desde-el-agente-vs-desde-la-nube">3.4
 Comparación: webhook desde el agente vs desde la nube</a></li>
 <li><a href="#piezas-afectadas" id="toc-piezas-afectadas">3.5 Piezas
 afectadas</a></li>
+<li><a href="#estado-de-implementación-2026-12-11"
+id="toc-estado-de-implementación-2026-12-11">3.6 Estado de
+implementación (2026-12-11)</a></li>
 </ul></li>
 <li><a href="#estimaciones-rangos-modelo-de-cómputo-neon"
 id="toc-estimaciones-rangos-modelo-de-cómputo-neon">4. Estimaciones
@@ -42000,6 +42003,14 @@ sin la variable, fuera de desarrollo solo se emite
 loopback, privadas ni link-local). Lo dispara el cron de IA
 (<code>/api/ai/cron</code>)</td>
 </tr>
+<tr>
+<td><code>SECURITY_ALERT_WEBHOOK_URL</code></td>
+<td>no</td>
+<td>alertas de seguridad desde la nube tras el sync (§3, D10):
+<code>auth_failure_burst</code>,
+<code>device_reenrollment_required</code>, <code>spool_overflow</code>.
+Mismas guardas que el resto de webhooks; URL secreta</td>
+</tr>
 </tbody>
 </table>
 <h2 id="agente-nodo-del-cliente">Agente (nodo del cliente)</h2>
@@ -45007,6 +45018,72 @@ secretos en URL)</td>
 </tr>
 </tbody>
 </table>
+<h3 id="estado-de-implementación-2026-12-11">3.6 Estado de
+implementación (2026-12-11)</h3>
+<p>Implementado en <code>web/lib/alerts/security-webhook.ts</code> con
+la variable <code>SECURITY_ALERT_WEBHOOK_URL</code>:</p>
+<table>
+<colgroup>
+<col style="width: 33%" />
+<col style="width: 33%" />
+<col style="width: 33%" />
+</colgroup>
+<thead>
+<tr>
+<th>Evento</th>
+<th>Origen de la señal</th>
+<th>Estado</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>auth_failure_burst</code></td>
+<td>fallos 401 del ingest, 3+ en 10 min
+(<code>security_auth_failures</code>)</td>
+<td>implementado</td>
+</tr>
+<tr>
+<td><code>device_reenrollment_required</code></td>
+<td>403 del ingest (device inactivo o revocado)</td>
+<td>implementado</td>
+</tr>
+<tr>
+<td><code>spool_overflow</code></td>
+<td><code>health.spool_bytes</code> ≥ 80 % de 500 MB</td>
+<td>implementado</td>
+</tr>
+<tr>
+<td><code>leak_detected</code></td>
+<td><code>web/lib/trust/leak-alert.ts</code>
+(<code>TRUST_ALERT_WEBHOOK_URL</code>)</td>
+<td>ya existía; no usa el módulo común</td>
+</tr>
+<tr>
+<td><code>cost_threshold_exceeded</code></td>
+<td><code>web/lib/ai/cost-alert.ts</code>
+(<code>AI_COST_ALERT_WEBHOOK_URL</code>)</td>
+<td>ya existía; no usa el módulo común</td>
+</tr>
+<tr>
+<td><code>sync_failed_24h</code></td>
+<td>—</td>
+<td>no implementado: la nube no distingue un fallo de sync de un
+silencio; <code>ingest_silence</code> del cron de IA cubre el caso</td>
+</tr>
+<tr>
+<td><code>tamper_or_integrity_failure</code></td>
+<td>—</td>
+<td>no implementado: hoy no hay señal de integridad en la nube</td>
+</tr>
+</tbody>
+</table>
+<p>Guardas comunes: solo HTTPS sin loopback/privadas/link-local, sin
+redirecciones, timeout 5 s, reintentos 1 s/2 s/4 s, payload clase B
+truncado a 4 KB (Slack 3 000, Discord 1 800) y dedup por tipo con marca
+<code>reopened</code>. El estado vive en
+<code>security_alert_state</code>; los fallos de autenticación, en
+<code>security_auth_failures</code> (retención 7 días, sin IP ni
+token).</p>
 <h2 id="estimaciones-rangos-modelo-de-cómputo-neon">4. Estimaciones
 (rangos) — modelo de cómputo Neon</h2>
 <h3 id="supuestos-explícitos">4.1 Supuestos (explícitos)</h3>
@@ -45958,7 +46035,8 @@ UTC</strong> vía Vercel Cron (o cron externo con
 (derivada, misma vida que host_stats) 7 d · <code>alerts</code> 30 d ·
 <code>alert_audit_log</code> 90 d · <code>ai_insights</code> 15 d ·
 <code>agent_health</code> 7 d · <code>ingest_batches</code> 2 d ·
-rollups diarios 90 d (si existen).</li>
+<code>security_auth_failures</code> 7 d · rollups diarios 90 d (si
+existen).</li>
 <li><code>alert_notes</code> se borra en cascada con su alerta;
 <code>alert_audit_log</code> no tiene FK y se conserva 90 d para que la
 traza sobreviva a la retención de la alerta.</li>

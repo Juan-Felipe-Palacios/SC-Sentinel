@@ -15,6 +15,7 @@ describe('lib/cleanup/retention', () => {
       aiInsights: 15,
       ingestBatches: 2,
       blacklistManaged: 90,
+      securityAuthFailures: 7,
     });
   });
 

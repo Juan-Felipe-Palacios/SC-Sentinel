@@ -288,3 +288,18 @@ export const trustPageAccessLogs = pgTable('trust_page_access_logs', {
   tokenIdx: index('trust_access_token_idx').on(table.tokenHash),
   createdIdx: index('trust_access_created_idx').on(table.createdAt),
 }));
+
+export const securityAuthFailures = pgTable('security_auth_failures', {
+  id: text('id').primaryKey(),
+  reason: text('reason').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+}, (table) => ({
+  createdIdx: index('security_auth_failures_created_idx').on(table.createdAt),
+}));
+
+export const securityAlertState = pgTable('security_alert_state', {
+  eventType: text('event_type').primaryKey(),
+  lastSentAt: timestamp('last_sent_at', { withTimezone: true }),
+  incidentOpen: boolean('incident_open').default(false).notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+});

@@ -169,6 +169,13 @@
       "when": 1796400000000,
       "tag": "0023_blacklist-managed-entries",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1796500000000,
+      "tag": "0024_security-alerts",
+      "breakpoints": true
     }
   ]
 }

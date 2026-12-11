@@ -23,6 +23,7 @@ Consolidado desde `web/.env.example`, `docs/security/audit-2026-11-09.md` Anexo 
 | `AI_DAILY_CALL_BUDGET` | no | filas/día en `ai_insights` (0 = sin límite) |
 | `TRUST_ALERT_WEBHOOK_URL` | no | alerta de fuga de Trust Page (HTTPS) |
 | `INGEST_ALERT_WEBHOOK_URL` | no | aviso de silencio del ingest, uno por episodio (solo HTTPS; sin loopback, privadas ni link-local). Lo dispara el cron de IA (`/api/ai/cron`) |
+| `SECURITY_ALERT_WEBHOOK_URL` | no | alertas de seguridad desde la nube tras el sync (§3, D10): `auth_failure_burst`, `device_reenrollment_required`, `spool_overflow`. Mismas guardas que el resto de webhooks; URL secreta |
 
 ## Agente (nodo del cliente)
 

@@ -244,6 +244,27 @@ Decisión pendiente del propietario (P8).
 | Variables de entorno | `docs/reference/env-vars.md` (`TRUST_ALERT_WEBHOOK_URL`) |
 | Auditoría | `docs/security/audit-2026-11-09.md` (webhook HTTPS, sin secretos en URL) |
 
+### 3.6 Estado de implementación (2026-12-11)
+
+Implementado en `web/lib/alerts/security-webhook.ts` con la variable
+`SECURITY_ALERT_WEBHOOK_URL`:
+
+| Evento | Origen de la señal | Estado |
+|---|---|---|
+| `auth_failure_burst` | fallos 401 del ingest, 3+ en 10 min (`security_auth_failures`) | implementado |
+| `device_reenrollment_required` | 403 del ingest (device inactivo o revocado) | implementado |
+| `spool_overflow` | `health.spool_bytes` ≥ 80 % de 500 MB | implementado |
+| `leak_detected` | `web/lib/trust/leak-alert.ts` (`TRUST_ALERT_WEBHOOK_URL`) | ya existía; no usa el módulo común |
+| `cost_threshold_exceeded` | `web/lib/ai/cost-alert.ts` (`AI_COST_ALERT_WEBHOOK_URL`) | ya existía; no usa el módulo común |
+| `sync_failed_24h` | — | no implementado: la nube no distingue un fallo de sync de un silencio; `ingest_silence` del cron de IA cubre el caso |
+| `tamper_or_integrity_failure` | — | no implementado: hoy no hay señal de integridad en la nube |
+
+Guardas comunes: solo HTTPS sin loopback/privadas/link-local, sin redirecciones,
+timeout 5 s, reintentos 1 s/2 s/4 s, payload clase B truncado a 4 KB (Slack 3 000,
+Discord 1 800) y dedup por tipo con marca `reopened`. El estado vive en
+`security_alert_state`; los fallos de autenticación, en `security_auth_failures`
+(retención 7 días, sin IP ni token).
+
 ## 4. Estimaciones (rangos) — modelo de cómputo Neon
 
 ### 4.1 Supuestos (explícitos)
