@@ -179,7 +179,8 @@ export const agentHealth = pgTable('agent_health', {
 
 // Blacklist gestionada desde el dashboard (Fase 3 del plan blacklist-bitwire).
 // Solo entradas manuales del operador: no lleva datos derivados del feed
-// (ADR-0027, opción A+B). Exenta de poda por edad: muere con el device.
+// (ADR-0027, opción A+B). Retención por edad: 90 días por created_at
+// (decisión del propietario 2026-12-11); también muere con el device (FK CASCADE).
 export const blacklistManagedEntries = pgTable('blacklist_managed_entries', {
   id: text('id').primaryKey(),
   deviceId: text('device_id')

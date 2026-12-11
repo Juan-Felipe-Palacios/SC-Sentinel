@@ -14,12 +14,13 @@ import { db } from '@/lib/db';
  * - agent_health: 7 días
  * - ai_insights:  15 días
  * - ingest_batches: 2 días (solo idempotencia) — se borra solo si NO tiene flow_windows vivo
+ * - blacklist_managed: 90 días por created_at (entradas gestionadas del operador;
+ *   la poda por edad complementa el tope de 10 000 por device). Las entradas del
+ *   device se conservan mientras el device exista (FK ON DELETE CASCADE).
+ *   Decisión del propietario 2026-12-11 (cambio de ADR-0027: añade poda por edad).
  *
  * `devices` y `settings` NUNCA se tocan (runbook: prohibido TRUNCATE sobre ellos).
  * `ot_assets` está FUERA de RETENTION_DAYS: poda propia según ADR-0021.
- * `blacklist_managed_entries` (Fase 3 del plan blacklist-bitwire) también
- * queda FUERA: es intención del operador, exenta de poda por edad (ADR-0027,
- * A+B) y solo desaparece con el device (FK ON DELETE CASCADE).
  * `ingest_watch_state` también queda fuera: una fila por device (estado del
  * episodio de silencio), y la FK `ON DELETE cascade` la borra con el device.
  * Las ventanas referenciadas por alertas vivas se conservan aunque superen los 7 días.
@@ -34,6 +35,7 @@ export const RETENTION_DAYS = {
   agentHealth: 7,
   aiInsights: 15,
   ingestBatches: 2,
+  blacklistManaged: 90,
 } as const;
 
 export type RetentionTable = keyof typeof RETENTION_DAYS;
@@ -55,7 +57,7 @@ export interface CleanupReport {
 /**
  * Borrado secuencial e idempotente. No usa transacción interactiva (el driver
  * neon-http no la soporta en una ronda); si una sentencia falla, reintentar es seguro.
- * Orden: tablas hoja primero (alerts, host_stats) → flow_windows → agent_health → ingest_batches.
+ * Orden: tablas hoja primero (alerts, host_stats) → flow_windows → agent_health → ingest_batches → blacklist_managed_entries.
  */
 export async function runRetentionCleanup(now: Date = new Date()): Promise<CleanupReport> {
   const started = Date.now();
@@ -69,6 +71,7 @@ export async function runRetentionCleanup(now: Date = new Date()): Promise<Clean
     agentHealth: retentionCutoff(RETENTION_DAYS.agentHealth, now),
     aiInsights: retentionCutoff(RETENTION_DAYS.aiInsights, now),
     ingestBatches: retentionCutoff(RETENTION_DAYS.ingestBatches, now),
+    blacklistManaged: retentionCutoff(RETENTION_DAYS.blacklistManaged, now),
   };
 
   // 1. Alertas colgadas de ventanas más viejas que 30 días.
@@ -147,7 +150,14 @@ export async function runRetentionCleanup(now: Date = new Date()): Promise<Clean
     RETURNING ib.id
   `);
 
-  // 8. Tamaño total de la DB para el umbral de 400 MB (spec §12.4). No crítico si falla.
+  // 8. Entradas de blacklist gestionada más viejas que 90 días.
+  const blacklistManagedResult = await db.execute(sql`
+    DELETE FROM blacklist_managed_entries
+    WHERE created_at < ${cutoffs.blacklistManaged}
+    RETURNING id
+  `);
+
+  // 9. Tamaño total de la DB para el umbral de 400 MB (spec §12.4). No crítico si falla.
   let databaseBytes: number | null = null;
   try {
     const sizeResult = await db.execute<{ bytes: number | string }>(sql`
@@ -169,6 +179,7 @@ export async function runRetentionCleanup(now: Date = new Date()): Promise<Clean
       agentHealth: healthResult.rows.length,
       aiInsights: aiInsightsResult.rows.length,
       ingestBatches: batchesResult.rows.length,
+      blacklistManaged: blacklistManagedResult.rows.length,
     },
     keptWindowsDueToAlerts: Number(keptResult.rows[0]?.kept ?? 0),
     durationMs: Date.now() - started,

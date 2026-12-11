@@ -165,8 +165,9 @@ describe('blacklist_managed_entries · endpoint del agente', () => {
 });
 
 describe('blacklist_managed_entries · retención y baja', () => {
-  it('no está en RETENTION_DAYS: es intención del operador (ADR-0027)', () => {
-    expect(Object.keys(RETENTION_DAYS)).not.toContain('blacklistManagedEntries');
+  it('está en RETENTION_DAYS con 90 días por created_at (decisión 2026-12-11)', () => {
+    expect(Object.keys(RETENTION_DAYS)).toContain('blacklistManaged');
+    expect(RETENTION_DAYS.blacklistManaged).toBe(90);
   });
 
   it('se borra con el device (ON DELETE CASCADE)', async () => {

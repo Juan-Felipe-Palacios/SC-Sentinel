@@ -14,6 +14,7 @@ describe('lib/cleanup/retention', () => {
       agentHealth: 7,
       aiInsights: 15,
       ingestBatches: 2,
+      blacklistManaged: 90,
     });
   });
 
