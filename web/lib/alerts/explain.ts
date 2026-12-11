@@ -99,6 +99,14 @@ export const RULE_TEMPLATES: Record<string, RuleTemplate> = {
     recommendation: () =>
       'Verificá la entrada de la blacklist y confirmá con el dueño de la red si el tráfico es esperado. No bloquees tráfico OT sin autorización.',
   },
+  'managed_blacklist_hit|critical': {
+    what: (v) =>
+      `Se detectó una conexión hacia un destino incluido en la blacklist gestionada durante la ventana ${val(v, 'start')}–${val(v, 'end')}.`,
+    signal: (v) =>
+      `La regla comparó los peers de la ventana con la blacklist gestionada por el operador y encontró una coincidencia (entrada: ${val(v, 'blacklist_entry')}, alcance: ${val(v, 'scope')}).`,
+    recommendation: () =>
+      'Verificá la entrada gestionada y confirmá con el dueño de la red si el tráfico es esperado. No bloquees tráfico OT sin autorización.',
+  },
   'capture_error|critical': {
     what: (v) =>
       `La captura del agente entró en error durante la ventana ${val(v, 'start')}–${val(v, 'end')}; el tráfico de ese período puede estar incompleto.`,

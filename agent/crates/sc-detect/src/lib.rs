@@ -44,6 +44,9 @@ pub struct DetectorConfig {
     pub enabled: bool,
     pub max_alerts: usize,
     pub blacklist: Arc<Blacklist>,
+    /// Blacklist gestionada por el operador (capa prioritaria, viene de la nube).
+    /// Se evalúa antes que `blacklist` para atribuir la fuente en la evidencia.
+    pub managed_blacklist: Arc<Blacklist>,
     pub allowlist: IpAllowlist,
     pub port_scan_min_ports: u32,
     pub port_scan_min_connections: u64,
@@ -67,6 +70,7 @@ impl Default for DetectorConfig {
             enabled: true,
             max_alerts: 50,
             blacklist: Arc::new(Blacklist::default()),
+            managed_blacklist: Arc::new(Blacklist::default()),
             allowlist: IpAllowlist::default(),
             port_scan_min_ports: 20,
             port_scan_min_connections: 20,
@@ -171,12 +175,27 @@ fn detect_blacklist(
     if host.is_local {
         return;
     }
-    let Some((destination, label)) = host
-        .destinations
-        .iter()
-        .find_map(|ip| config.blacklist.lookup(*ip).map(|label| (*ip, label)))
-    else {
-        return;
+
+    // La blacklist gestionada tiene prioridad: si el destino figura en ella se
+    // emite una alerta propia (`managed_blacklist_hit`) para que el flujo de
+    // alertas distinga la fuente. Si no, se cae a la blacklist fusionada.
+    let managed_hit = host.destinations.iter().find_map(|ip| {
+        config
+            .managed_blacklist
+            .lookup(*ip)
+            .map(|label| (*ip, label))
+    });
+    let (rule_id, source, destination, label) = if let Some((destination, label)) = managed_hit {
+        ("managed_blacklist_hit", "managed", destination, label)
+    } else {
+        let Some((destination, label)) = host
+            .destinations
+            .iter()
+            .find_map(|ip| config.blacklist.lookup(*ip).map(|label| (*ip, label)))
+        else {
+            return;
+        };
+        ("blacklist_hit", "merged", destination, label)
     };
 
     // Con `anonymize_hosts=true` no se revela la IP del destino en la evidencia.
@@ -191,11 +210,22 @@ fn detect_blacklist(
         "redacted".to_string()
     };
 
+    let title = if rule_id == "managed_blacklist_hit" {
+        "Conexión a host en blacklist gestionada"
+    } else {
+        "Conexión a host en blacklist"
+    };
+    let description = if rule_id == "managed_blacklist_hit" {
+        Some("Un peer remoto de la ventana figura en la blacklist gestionada por el operador.")
+    } else {
+        Some("Un peer remoto de la ventana figura en la blacklist local del agente.")
+    };
+
     alerts.push(alert(
-        "blacklist_hit",
+        rule_id,
         AlertSeverity::Critical,
-        "Conexión a host en blacklist",
-        Some("Un peer remoto de la ventana figura en la blacklist local del agente."),
+        title,
+        description,
         [
             ("host_key", host.host_key.clone()),
             (
@@ -204,6 +234,7 @@ fn detect_blacklist(
             ),
             ("destination", destination),
             ("blacklist_entry", label),
+            ("blacklist_source", source.to_string()),
             ("risk_rule", "blacklist_v1".to_string()),
             ("window", window_label(window)),
         ],
@@ -633,6 +664,35 @@ mod tests {
             Some("203.0.113.5")
         );
         assert_eq!(result.risk_scores.get("hk_bad"), Some(&0.98));
+    }
+
+    #[test]
+    fn managed_blacklist_hit_es_critica_y_atribuye_la_fuente() {
+        let managed = Blacklist::from_lines("203.0.113.5 # managed\n").expect("lista");
+        let mut h = host("hk_managed");
+        h.is_local = false;
+        h.destinations = vec![ipv4(203, 0, 113, 5)];
+        let result = detect(
+            &window(),
+            &input(vec![h]),
+            &DetectorConfig {
+                managed_blacklist: Arc::new(managed),
+                ..DetectorConfig::default()
+            },
+        );
+
+        let alert = find(&result, "managed_blacklist_hit");
+        assert_eq!(alert.severity, AlertSeverity::Critical);
+        assert_eq!(
+            alert
+                .evidence
+                .as_ref()
+                .unwrap()
+                .get("blacklist_source")
+                .map(String::as_str),
+            Some("managed")
+        );
+        assert_eq!(result.risk_scores.get("hk_managed"), Some(&0.98));
     }
 
     #[test]
