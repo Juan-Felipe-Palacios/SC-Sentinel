@@ -6,8 +6,7 @@
 
 | rule_id | Alcance | Condición (resumen) | Severidad |
 |---|---|---|---|
-| `blacklist_hit` | peer remoto | destino en blacklist local (fusionada) | Critical |
-| `managed_blacklist_hit` | peer remoto | destino en blacklist gestionada por el operador | Critical |
+| `blacklist_hit` | peer remoto | destino en blacklist local | Critical |
 | `port_scan` | host local | ≥20 puertos dst distintos, ≥20 conexiones salientes, ≤3 intentos/puerto | Medium/High/Critical |
 | `inbound_port_scan` | peer remoto | ≥20 puertos locales distintos tocados, ≥20 conexiones entrantes, ≤3 intentos/puerto | Medium/High/Critical |
 | `dns_tunneling` | host local | ≥100 consultas DNS, ≥64 KB, promedio ≥100 bytes/consulta | High |

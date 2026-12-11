@@ -18,7 +18,6 @@ export const PRODUCT = {
   },
   detectionRules: [
     "blacklist_hit",
-    "managed_blacklist_hit",
     "port_scan",
     "inbound_port_scan",
     "dns_tunneling",

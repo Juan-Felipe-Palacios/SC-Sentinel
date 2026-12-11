@@ -255,7 +255,6 @@ impl Scenario {
             enabled: detector.enabled,
             max_alerts: detector.max_alerts,
             blacklist: Arc::new(blacklist),
-            managed_blacklist: Arc::new(Blacklist::default()),
             allowlist: Blacklist::default(),
             port_scan_min_ports: detector.port_scan_min_ports,
             port_scan_min_connections: detector.port_scan_min_connections,

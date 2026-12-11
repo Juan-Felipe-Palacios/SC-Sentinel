@@ -713,7 +713,7 @@ pub(crate) async fn run_agent(args: Args) -> i32 {
     let layers = Arc::new(std::sync::Mutex::new(BlacklistLayers {
         local: local_blacklist,
         upstream: upstream_blacklist,
-        managed: managed_blacklist.clone(),
+        managed: managed_blacklist,
     }));
     let blacklist = lock_layers(&layers).merged();
     health
@@ -734,7 +734,6 @@ pub(crate) async fn run_agent(args: Args) -> i32 {
         enabled: detection.enabled,
         max_alerts: agg_cfg.max_alerts,
         blacklist: Arc::new(blacklist),
-        managed_blacklist: Arc::new(managed_blacklist.clone()),
         allowlist,
         port_scan_min_ports: detection.port_scan_min_ports,
         port_scan_min_connections: detection.port_scan_min_connections,
@@ -1120,7 +1119,6 @@ pub(crate) async fn run_agent(args: Args) -> i32 {
     // Canal para refrescar la blacklist en caliente (Fase 2): el refresco envía
     // la lista nueva por aquí y el task del spooler la aplica sin lock.
     let (bl_tx, bl_rx) = mpsc::channel::<Arc<Blacklist>>(1);
-    let (managed_bl_tx, managed_bl_rx) = mpsc::channel::<Arc<Blacklist>>(1);
     // Canal de apagado: se crea aquí para que el spooler y el refresco lo observen.
     let (shutdown_tx, shutdown_rx) = watch::channel(false);
     let spooler_shutdown = shutdown_rx.clone();
@@ -1134,7 +1132,6 @@ pub(crate) async fn run_agent(args: Args) -> i32 {
         let mut ot_detector = ot_detector;
         let mut detector_config = detector_config;
         let mut bl_rx = bl_rx;
-        let mut managed_bl_rx = managed_bl_rx;
         let mut shutdown_rx = spooler_shutdown;
         let health = spooler_health;
         let seq_base = sequence_base();
@@ -1144,10 +1141,6 @@ pub(crate) async fn run_agent(args: Args) -> i32 {
                 Some(bl) = bl_rx.recv() => {
                     detector_config.blacklist = bl;
                     health.blacklist_entries.store(detector_config.blacklist.len() as u64, Ordering::Relaxed);
-                    continue;
-                }
-                Some(mbl) = managed_bl_rx.recv() => {
-                    detector_config.managed_blacklist = mbl;
                     continue;
                 }
                 _ = shutdown_rx.changed() => break,
@@ -1370,7 +1363,6 @@ pub(crate) async fn run_agent(args: Args) -> i32 {
     // fusiona como capa prioritaria. Un fallo mantiene la última lista conocida.
     if let Some(url) = config.detection.managed_blacklist_url.clone() {
         let tx = bl_tx.clone();
-        let managed_tx = managed_bl_tx.clone();
         let health_managed = health.clone();
         let mut shutdown_managed = shutdown_rx.clone();
         let layers_managed = Arc::clone(&layers);
@@ -1403,7 +1395,6 @@ pub(crate) async fn run_agent(args: Args) -> i32 {
                             ));
                         }
                         write_managed_cache_atomically(&cache_path, &text);
-                        let managed_list = list.clone();
                         let merged = {
                             let mut guard = lock_layers(&layers_managed);
                             guard.managed = list;
@@ -1414,7 +1405,6 @@ pub(crate) async fn run_agent(args: Args) -> i32 {
                             .store(merged.len() as u64, Ordering::Relaxed);
                         etag = new_etag;
                         let _ = tx.send(Arc::new(merged)).await;
-                        let _ = managed_tx.send(Arc::new(managed_list)).await;
                     }
                     Err(error) => {
                         health_managed

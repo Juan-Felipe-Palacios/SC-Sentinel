@@ -581,7 +581,7 @@ export function SettingsView() {
             Blacklist gestionada
           </h2>
           <p className="mt-1.5 text-xs leading-5 text-slate-400">
-            Direcciones que el nodo bloquea con las reglas <code className="rounded bg-slate-800 px-1 py-0.5 font-mono text-[10px]">blacklist_hit</code> y <code className="rounded bg-slate-800 px-1 py-0.5 font-mono text-[10px]">managed_blacklist_hit</code>.
+            Direcciones que el nodo bloquea con la regla <code className="rounded bg-slate-800 px-1 py-0.5 font-mono text-[10px]">blacklist_hit</code>.
             La lista se aplica <strong className="text-slate-100">en el nodo, no en la nube</strong>: el agente
             la descarga en el próximo sync (cada 15 min) y la fusiona como prioridad sobre la lista de bitwire.
             Solo el administrador puede cambiarla.
