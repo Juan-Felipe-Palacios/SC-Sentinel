@@ -20,6 +20,35 @@ export interface ReleaseNote {
 
 export const RELEASES: ReleaseNote[] = [
   {
+    version: "0.1.16",
+    date: "11 dic 2026",
+    title: "Ingest por lotes, blacklist gestionada e instalador Linux",
+    summary:
+      "El agente envía hasta 10 ventanas por petición, la blacklist se administra desde el panel y Linux incorpora un instalador de un paso para colector y sensor. Suma alertas de seguridad por webhook desde la nube.",
+    highlight:
+      "Menos peticiones por sync, blacklist editable con estadísticas e instalación Linux en un comando.",
+    groups: {
+      added: [
+        "Ingest por lotes: hasta 10 ventanas por petición, con resultado por ventana y dead-letter para las rechazadas.",
+        "Disparo manual de sync con POST /sync-now en loopback y umbral de sync derivado del intervalo real.",
+        "Alertas de seguridad por webhook desde la nube: fallos de autenticación, reenrolamiento y spool cerca del tope.",
+        "Blacklist por URL con caché atómico, soporte CIDR y entradas gestionadas desde el panel con estadísticas.",
+        "Instalador Linux de un paso (install-agent-linux.sh) para colector y sensor pasivo.",
+        "Poda por edad (90 días) de la blacklist gestionada.",
+      ],
+      changed: [
+        "El análisis de IA corre al terminar un lote de ingest; el cron externo queda como respaldo.",
+        "Un solo cliente Neon y una sola consulta de dedup por petición de ingest.",
+      ],
+      fixed: [
+        "El hash del lote usa la ventana cruda, el 413 se reintenta ventana por ventana y el umbral de sync no supera 24 h.",
+      ],
+      security: [
+        "Las alertas por webhook no incluyen device id, IP, host ni MAC; la URL solo vive en el servidor.",
+      ],
+    },
+  },
+  {
     version: "0.1.15",
     date: "7 dic 2026",
     title: "OT operativo y drenaje del spool",

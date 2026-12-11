@@ -2,6 +2,42 @@
 
 Formato: Keep a Changelog 1.1 (semantic entries) publicado también en cada GitHub Release.
 
+## [0.1.16] - 2026-12-11
+
+### Added
+- (Ops) Instalador de Linux de un paso (`install-agent-linux.sh`, incluido en los
+  paquetes `linux-x64` y `linux-x64-sensor`): usuario, directorios, config,
+  token 0600, servicio systemd y arranque. Modo colector o sensor, con
+  `--dry-run` y sin reescribir config ni token existentes.
+- (Web/Agent) Ingest por lotes (SYNC-30): hasta 10 ventanas por petición, con
+  respuesta `{results:[{window_id,status,reason?}]}` y dead-letter para las
+  rechazadas. Cada ventana válida se persiste en su propia transacción.
+- (Agent) Disparo manual de sync con `POST /sync-now` en el endpoint loopback
+  (token opcional con `SC_STATUS_TOKEN`) y umbral de "sync atrasado" derivado
+  del intervalo publicado en `/status` (piso 5 min, techo 24 h).
+- (Web) Alertas de seguridad por webhook desde la nube (D10):
+  `auth_failure_burst`, `device_reenrollment_required` y `spool_overflow`, con
+  dedup, marca `reopened`, reintentos acotados y payload clase B.
+- (Agent/Web) Blacklist por URL con caché atómico, soporte CIDR, allowlist de
+  IP y entradas gestionadas desde el panel (CRUD admin, endpoint del agente y
+  estadísticas de coincidencias en el dashboard).
+- (Web) Poda por edad (90 días) de `blacklist_managed_entries`.
+
+### Changed
+- (Web) El análisis de IA se dispara al terminar un lote de ingest con
+  `after()`; el cron externo queda como respaldo.
+- (Web) Un solo cliente Neon y una sola consulta de dedup por petición de
+  ingest, también en lotes.
+- (Docs) Contrato de ingest §1.5 (lotes, límites, atomicidad y hash crudo).
+
+### Fixed
+- (Agent/Web) El hash del lote usa la ventana cruda, el 413 se reintenta
+  ventana por ventana y el techo del umbral de sync no supera 24 h.
+
+### Security
+- (Web) Las alertas de seguridad no incluyen device id, IP, host ni MAC, y la
+  URL del webhook solo se usa desde el servidor.
+
 ## [0.1.15] - 2026-12-07
 
 Sustituye a `v0.1.13`. Ese tag se creó sobre un commit que no compilaba con la

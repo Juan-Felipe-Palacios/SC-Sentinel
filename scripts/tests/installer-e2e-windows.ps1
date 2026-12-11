@@ -33,7 +33,7 @@
 .PARAMETER SetupPath
   .exe compilado por scripts/build-installer.ps1.
 .PARAMETER Version
-  Version del instalador (sin 'v'), p. ej. 0.1.15.
+  Version del instalador (sin 'v'), p. ej. 0.1.16.
 .PARAMETER Mode
   Full (por defecto) o BuildOnly (sin instalar nada).
 .PARAMETER AllowLocalRun

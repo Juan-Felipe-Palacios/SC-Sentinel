@@ -9,7 +9,7 @@
 ```bash
 # La línea VER= la reescribe el empaquetador con la versión real del
 # artefacto, así que el paquete nunca apunta a una release antigua.
-VER=0.1.15
+VER=0.1.16
 REPO=https://github.com/Juan-Felipe-Palacios/SC-Sentinel
 
 curl -LO "$REPO/releases/download/v${VER}/sc-sentinel-agent-v${VER}-linux-x64.tar.gz"
@@ -21,6 +21,21 @@ tar -xzf "sc-sentinel-agent-v${VER}-linux-x64.tar.gz"
 sha256sum --ignore-missing -c SHA256SUMS.txt   # el de dentro del paquete
 sudo install -m 0755 sc-sentinel-agent /usr/local/bin/sc-sentinel-agent
 ```
+
+### 1b. Instalación en un paso (recomendada)
+
+El paquete incluye `install-agent-linux.sh`. Instala el binario, crea el usuario
+y los directorios, escribe la configuración y el token con permisos `0600`, y
+deja el servicio systemd habilitado:
+
+```bash
+# El token se pide por terminal, sin eco; no va en argumentos ni en el historial.
+sudo bash ./install-agent-linux.sh --device-id dev_...
+```
+
+Si ya existe `/etc/sc-sentinel/config.toml` o `token.env`, el instalador los
+conserva. Para ver qué haría sin escribir nada: `--dry-run`. Los pasos manuales
+de las secciones siguientes siguen siendo la referencia de qué escribe.
 
 ## 2. Usuario y directorios
 

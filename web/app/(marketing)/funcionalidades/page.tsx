@@ -45,6 +45,7 @@ const deepDives = [
     body: "El motor resume qué hosts, puertos y países dominan el tráfico en ventanas cortas. A la nube viajan contadores y hashes: top hosts, picos y alertas. Los paquetes crudos y los flujos individuales nunca salen del equipo.",
     bullets: [
       "Ventanas de 30 s con top hosts, puertos y países",
+      "Lotes de hasta 10 ventanas por sync",
       "Umbrales y picos detectados por el motor local",
       "Solo conteos y hashes son enviados",
       "Spool local: si la conexión cae, los datos esperan",
@@ -117,6 +118,7 @@ const deepDives = [
     body: "El dashboard incluye métricas de AI Evals (coste, latencia y tasa de éxito por modelo) y la salud del agente local (captura, spool, cola y métricas del colector). Así podés verificar que el motor y la IA funcionan como esperás.",
     bullets: [
       "Coste, latencia p50/p95 y tasa de éxito por modelo",
+      "Alertas de seguridad por webhook desde la nube",
       "Estado de captura, spool y cola del agente",
       "Métricas del colector NetFlow/IPFIX",
       "Limpieza programada de datos por retención",
