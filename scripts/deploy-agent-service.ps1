@@ -258,6 +258,15 @@ function Write-ServiceStoppedNotice {
 # cambia; solo el estado final del servicio.
 function Start-ServiceAfterAbort([string]$Motivo) {
     Write-Host "reintento   : arranque tras el fallo ($Motivo)"
+    # Un agente viejo puede quedar en StopPending y rechazar el start (1056).
+    # Se fuerza la terminacion antes de reintentar el arranque.
+    $st = (Get-Service -Name $Service -ErrorAction SilentlyContinue).Status
+    if ($st -eq 'StopPending') {
+        $procName = [System.IO.Path]::GetFileNameWithoutExtension($Target)
+        $proc = Get-Process -Name $procName -ErrorAction SilentlyContinue
+        if ($proc) { Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue }
+        [void](Wait-ServiceState 'Stopped' 30)
+    }
     sc.exe start $Service | Out-Null
     $state = Wait-ServiceState 'Running' 30
     if ($state -eq 'Running') {
@@ -512,8 +521,8 @@ if ($DryRun) {
 
             Write-Host "PASO 3 parada con drenaje (tope ${StopTimeoutSec}s)"
             Write-Host "  sc stop $Service; esperaria Stopped y 'spool_flushed' de ESTA parada (pending puede ser >0; se reenvia al enrolar, ADR-0024)"
-            Write-Host '  si falla -> ABORTA (15): el servicio no paro a tiempo'
-            Write-Host '  si falla -> ABORTA (16): el drenaje no confirmo spool_flushed en ESTA parada (una linea vieja del log no cuenta)'
+            Write-Host '  si no para a tiempo -> fuerza la terminacion del proceso (agente viejo en StopPending) y continua'
+            Write-Host '  si no hay spool_flushed -> avisa y continua con el spool en disco (no aborta)'
 
             Write-Host "PASO 4 copia, verificacion y arranque"
             Write-Host "  copiaria a $Target y exigiria sha=$shaSource"
@@ -546,8 +555,8 @@ if ($DryRun) {
 
                 Write-Host "PASO 3 parada con drenaje (tope ${StopTimeoutSec}s)"
                 Write-Host "  sc stop $Service; esperaria Stopped y 'spool_flushed' de ESTA parada (pending puede ser >0; se reenvia al enrolar, ADR-0024)"
-                Write-Host '  si falla -> ABORTA (15): el servicio no paro a tiempo'
-                Write-Host '  si falla -> ABORTA (16): el drenaje no confirmo spool_flushed en ESTA parada (una linea vieja del log no cuenta)'
+                Write-Host '  si no para a tiempo -> fuerza la terminacion del proceso (agente viejo en StopPending) y continua'
+                Write-Host '  si no hay spool_flushed -> avisa y continua con el spool en disco (no aborta)'
 
                 Write-Host "PASO 4 restauracion, verificacion y arranque"
                 Write-Host "  copiaria el .bak a $Target y exigiria sha=$shaBak"
@@ -684,27 +693,46 @@ Write-Host "sha antes  : $shaInstalled ($bytesInstalled bytes)"
 Write-Host "sha destino: $shaTarget ($bytesTarget bytes)"
 
 # Paso 3: parada con drenaje.
+$stateBefore = (Get-Service -Name $Service -ErrorAction SilentlyContinue).Status
+$wasActive = $null -ne $stateBefore -and $stateBefore -ne 'Stopped'
+$forced = $false
 $stopUtc = (Get-Date).ToUniversalTime()
 sc.exe stop $Service | Out-Null
 $state = Wait-ServiceState 'Stopped' $StopTimeoutSec
 if ($state -ne 'Stopped') {
-    Write-Host "ABORTA (15): el servicio no paro en ${StopTimeoutSec}s (estado=$state); no se copio nada"
+    # Un agente viejo (0.1.15) puede quedarse en StopPending y no emitir
+    # spool_flushed. Como el binario se reemplaza igual, se fuerza la
+    # terminacion: no se deja el servicio colgado ni se exige recuperacion
+    # manual. El spool queda en disco y el binario nuevo lo consolida.
+    Write-Host "aviso      : el servicio no paro en ${StopTimeoutSec}s (estado=$state); forzando terminacion"
+    $procName = [System.IO.Path]::GetFileNameWithoutExtension($Target)
+    $proc = Get-Process -Name $procName -ErrorAction SilentlyContinue
+    if ($proc) { Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue }
+    $state = Wait-ServiceState 'Stopped' 30
+    $forced = $true
+}
+if ($state -ne 'Stopped') {
+    Write-Host "ABORTA (15): el servicio no paro (estado=$state); no se copio nada"
     Show-State
     exit 15
 }
-$drain = Wait-SpoolFlushed $stopUtc 15
+$drain = $null
+if ($wasActive -and -not $forced) { $drain = Wait-SpoolFlushed $stopUtc 15 }
 if (-not $drain) {
-    Write-Host 'ABORTA (16): el drenaje no confirmo spool_flushed de ESTA parada; no se copio nada'
-    Start-ServiceAfterAbort 'drenaje no confirmado'
-    exit 16
-}
-$drainPending = ''
-if ($drain -match 'pending=(\d+)') { $drainPending = $Matches[1] }
-if ($drainPending -eq '0') {
-    Write-Host "drenaje    : $drain"
+    if ($forced) {
+        Write-Host 'aviso      : parada forzada; no hay spool_flushed de esta parada; se continua con el spool en disco'
+    } elseif ($wasActive) {
+        Write-Host 'aviso      : no se confirmo spool_flushed de esta parada; se continua con el spool en disco'
+    } else {
+        Write-Host 'drenaje    : el servicio ya estaba detenido; no hay spool_flushed de esta parada'
+    }
 } else {
+    $drainPending = ''
+    if ($drain -match 'pending=(\d+)') { $drainPending = $Matches[1] }
     Write-Host "drenaje    : $drain"
-    Write-Host "nota       : spool persistido con pending=$drainPending; los batches se reenvian al enrolar (ADR-0024)"
+    if ($drainPending -ne '0') {
+        Write-Host "nota       : spool persistido con pending=$drainPending; los batches se reenvian al enrolar (ADR-0024)"
+    }
 }
 
 # Paso 4: copia verificada, arranque y sync.

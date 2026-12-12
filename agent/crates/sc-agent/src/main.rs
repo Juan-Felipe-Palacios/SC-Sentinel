@@ -1138,7 +1138,15 @@ pub(crate) async fn run_agent(args: Args) -> i32 {
         let seq_base = sequence_base();
         loop {
             let frame = tokio::select! {
-                Some(frame) = snap_rx.recv() => frame,
+                // `recv()` devuelve None cuando el aggregator cierra el canal
+                // (fin de captura o abort por drenaje agotado). Sin este brazo
+                // el spooler seguia esperando `shutdown_rx`, que se envia
+                // recien DESPUES de este join: deadlock en el apagado. Ese
+                // defecto impedia emitir `spool_flushed` y terminar (0.1.15).
+                maybe = snap_rx.recv() => match maybe {
+                    Some(frame) => frame,
+                    None => break,
+                },
                 Some(bl) = bl_rx.recv() => {
                     detector_config.blacklist = bl;
                     health.blacklist_entries.store(detector_config.blacklist.len() as u64, Ordering::Relaxed);

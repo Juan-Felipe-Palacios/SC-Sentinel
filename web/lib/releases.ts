@@ -21,7 +21,7 @@ export interface ReleaseNote {
 export const RELEASES: ReleaseNote[] = [
   {
     version: "0.1.16",
-    date: "11 dic 2026",
+    date: "12 dic 2026",
     title: "Ingest por lotes, blacklist gestionada e instalador Linux",
     summary:
       "El agente envía hasta 10 ventanas por petición, la blacklist se administra desde el panel y Linux incorpora un instalador de un paso para colector y sensor. Suma alertas de seguridad por webhook desde la nube.",
@@ -42,6 +42,7 @@ export const RELEASES: ReleaseNote[] = [
       ],
       fixed: [
         "El hash del lote usa la ventana cruda, el 413 se reintenta ventana por ventana y el umbral de sync no supera 24 h.",
+        "El agente emite spool_flushed y termina al detenerse: la actualización 0.1.15 → 0.1.16 ya no requiere recuperación manual.",
       ],
       security: [
         "Las alertas por webhook no incluyen device id, IP, host ni MAC; la URL solo vive en el servidor.",

@@ -4,6 +4,8 @@ Formato: Keep a Changelog 1.1 (semantic entries) publicado también en cada GitH
 
 ## [0.1.16] - 2026-12-11
 
+Republicada el 2026-12-12 con el fix de apagado del agente (mismo tag y versión).
+
 ### Added
 - (Ops) Instalador de Linux de un paso (`install-agent-linux.sh`, incluido en los
   paquetes `linux-x64` y `linux-x64-sensor`): usuario, directorios, config,
@@ -33,6 +35,11 @@ Formato: Keep a Changelog 1.1 (semantic entries) publicado también en cada GitH
 ### Fixed
 - (Agent/Web) El hash del lote usa la ventana cruda, el 413 se reintenta
   ventana por ventana y el techo del umbral de sync no supera 24 h.
+- (Agent) El spooler sale al cerrarse el canal de snapshots: la parada ya no
+  queda en `STOP_PENDING` sin `spool_flushed` (deadlock de 0.1.15/0.1.16).
+- (Installer) `deploy-agent-service.ps1` fuerza la parada si el agente no
+  termina, continúa si el servicio ya está detenido y resuelve `StopPending`:
+  la actualización 0.1.15 → 0.1.16 ya no requiere recuperación manual.
 
 ### Security
 - (Web) Las alertas de seguridad no incluyen device id, IP, host ni MAC, y la
