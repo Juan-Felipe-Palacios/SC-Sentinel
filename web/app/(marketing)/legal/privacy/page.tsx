@@ -30,6 +30,8 @@ const retention = [
   ["Insights de IA", "15 días"],
   ["Registro de batches (idempotencia)", "2 días"],
   ["Blacklist gestionada (reglas del operador)", "Mientras exista el dispositivo"],
+  ["Fallos de autenticación (security_auth_failures)", "Según política de alertas (dedup y poda)"],
+  ["Estado de alertas (security_alert_state)", "Según política de alertas (dedup y poda)"],
 ];
 
 const terceros = [

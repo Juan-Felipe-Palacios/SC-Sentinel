@@ -76,6 +76,29 @@ const medidas = [
   },
 ];
 
+const medidasExtra = [
+  {
+    kicker: "Alertas",
+    title: "Alertas de seguridad por webhook desde la nube",
+    body: "Tres eventos (fallos de autenticación repetidos, reenrolamiento requerido y spool cerca del tope) disparan webhooks con payload clase B. La URL vive solo en el servidor, se valida contra SSRF (solo HTTPS, sin loopback, privadas ni link-local) y no permite redirecciones a destinos no permitidos.",
+  },
+  {
+    kicker: "Blacklist",
+    title: "Blacklist gestionada con poda automática",
+    body: "Las entradas de blacklist se administran desde el panel con caché atómico en el agente, soporte CIDR y allowlist de IPs. Las reglas con más de 90 días se podan automáticamente.",
+  },
+  {
+    kicker: "Ingesta",
+    title: "Ingest por lotes con dead-letter",
+    body: "Hasta 10 ventanas por petición, cada una en su propia transacción. Las rechazadas van a dead-letter con su motivo, y el análisis de IA se dispara al terminar el lote.",
+  },
+  {
+    kicker: "Sync",
+    title: "Sync manual y umbral de atraso",
+    body: "POST /sync-now en loopback dispara un sync inmediato. El umbral de \"sync atrasado\" se deriva del intervalo real, con piso de 5 min y techo de 24 h.",
+  },
+];
+
 const noHacemos = [
   {
     title: "No recibimos paquetes crudos",
@@ -142,7 +165,7 @@ export default function Security() {
             Lo que está activo hoy, sin letra chica voluntaria.
           </h2>
           <div className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {medidas.map((m) => (
+            {[...medidas, ...medidasExtra].map((m) => (
               <article
                 key={m.title}
                 className="rounded-lg border sc-hairline bg-sc-bg/50 p-6 transition-colors hover:border-sc-accent/30"

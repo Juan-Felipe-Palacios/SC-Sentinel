@@ -163,6 +163,82 @@ const deepDives = [
       "No es dependencia del agente ni del dashboard",
     ],
   },
+  {
+    n: "12",
+    kicker: "Blacklist gestionada",
+    title: "La blacklist deja de ser un archivo local: se administra desde el panel.",
+    body: "El operador crea, edita y borra entradas de blacklist desde el dashboard. El agente las descarga por HTTPS con caché atómico, acepta IPs y CIDR, soporta allowlist de IPs y reporta sus coincidencias en el panel. Las reglas podan automáticamente las entradas con más de 90 días.",
+    bullets: [
+      "CRUD de entradas desde el panel de administración",
+      "Caché atómico en el agente, con descarga por HTTPS",
+      "Soporte CIDR e allowlist de IPs",
+      "Estadísticas de coincidencias por entrada",
+      "Poda automática por edad (90 días)",
+    ],
+  },
+  {
+    n: "13",
+    kicker: "Alertas de seguridad por webhook",
+    title: "Tres alertas que no dependen de que abras el panel.",
+    body: "Desde la nube se disparan webhooks de seguridad ante fallos de autenticación repetidos, reenrolamiento requerido y spool cerca del tope. El payload es clase B (sin device id, IP, host ni MAC), la URL vive solo en el servidor y se valida contra SSRF (solo HTTPS, sin loopback, privadas ni link-local).",
+    bullets: [
+      "Eventos: auth_failure_burst, device_reenrollment_required, spool_overflow",
+      "Dedup por evento, con marca reopened si vuelve a ocurrir",
+      "Reintentos acotados y payload clase B",
+      "URL del webhook solo desde el servidor, sin redirecciones",
+    ],
+  },
+  {
+    n: "14",
+    kicker: "Instalador Linux de un paso",
+    title: "Un comando deja el colector o el sensor pasivo listo.",
+    body: "install-agent-linux.sh crea el usuario, los directorios, la config, el token con modo 0600, el servicio systemd y arranca el agente. Modo colector o sensor pasivo, con --dry-run y sin reescribir config ni token existentes.",
+    bullets: [
+      "Modo colector o sensor pasivo (--sensor)",
+      "--dry-run para verificar antes de aplicar",
+      "No reescribe config.toml ni token existentes",
+      "Servicio systemd con arranque automático",
+      "Incluido en los paquetes linux-x64 y linux-x64-sensor",
+    ],
+  },
+  {
+    n: "15",
+    kicker: "Sync manual y umbral de atraso",
+    title: "Dispará un sync cuando lo necesitás y sabé si se atrasó.",
+    body: "POST /sync-now en el endpoint loopback dispara un sync inmediato (token opcional con SC_STATUS_TOKEN). El umbral de \"sync atrasado\" se deriva del intervalo publicado en /status, con piso de 5 min y techo de 24 h.",
+    bullets: [
+      "POST /sync-now en loopback",
+      "Token opcional con SC_STATUS_TOKEN",
+      "Umbral de atraso derivado del intervalo real",
+      "Piso 5 min, techo 24 h",
+    ],
+  },
+  {
+    n: "16",
+    kicker: "OT activo en el dashboard",
+    title: "Los activos OT se ven en el panel, no solo en el agente.",
+    body: "El dashboard incluye una pestaña \"Activos OT\" en Conexiones, puertos OT (102, 502, 20000, 2404) con badge en la matriz de conexiones, y un mapa OT observado con sus aristas. La demo pública muestra un flujo Modbus sintético con los avisos correspondientes.",
+    bullets: [
+      "Pestaña \"Activos OT\" en Conexiones",
+      "Puertos OT con badge en la matriz de conexiones",
+      "Mapa OT observado con sus aristas",
+      "Demo sintética Modbus con 4 hosts TEST-NET",
+      "Indicadores OT en agent_health (migración 0021)",
+    ],
+  },
+  {
+    n: "17",
+    kicker: "Ingest por lotes",
+    title: "Hasta 10 ventanas por petición, con resultado por ventana.",
+    body: "El agente envía hasta 10 ventanas por petición de ingest. Cada ventana válida se persiste en su propia transacción y las rechazadas van a dead-letter con su motivo. El análisis de IA se dispara al terminar el lote; el cron externo queda como respaldo.",
+    bullets: [
+      "Hasta 10 ventanas por petición",
+      "Respuesta {results:[{window_id,status,reason?}]}",
+      "Dead-letter para las rechazadas",
+      "Una transacción por ventana válida",
+      "Análisis de IA disparado con after() al terminar el lote",
+    ],
+  },
 ];
 
 const RULES = [
