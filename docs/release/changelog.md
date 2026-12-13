@@ -2,6 +2,17 @@
 
 Formato: Keep a Changelog 1.1 (semantic entries) publicado también en cada GitHub Release.
 
+## [0.1.17] - 2026-12-13
+
+### Fixed
+- (Installer) La verificación posterior al despliegue pide un sync manual
+  (`POST /sync-now`) cada 15 s. Si el agente no expone ese endpoint, la espera
+  se amplía a su intervalo de sync publicado en `/status` más 120 s. La
+  actualización 0.1.15 → 0.1.17 termina con código 0 cuando el sync es correcto,
+  en lugar del 19 que aparecía a los 120 s.
+- (Docs) El aviso del código 19 del instalador y la tabla de códigos de salida
+  de `docs/designs/windows-installer.md` describen la espera nueva.
+
 ## [0.1.16] - 2026-12-11
 
 Republicada el 2026-12-12 con el fix de apagado del agente (mismo tag y versión).

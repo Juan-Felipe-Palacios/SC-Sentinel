@@ -5,7 +5,7 @@
 export const PRODUCT = {
   name: "SC-Sentinel",
   company: "Strategic Connex",
-  version: "0.1.16",
+  version: "0.1.17",
   releaseLabel: "11 dic 2026",
   windowSeconds: 30,
   swrSeconds: 5,

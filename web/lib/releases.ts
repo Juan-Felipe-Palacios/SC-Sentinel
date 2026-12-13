@@ -20,6 +20,22 @@ export interface ReleaseNote {
 
 export const RELEASES: ReleaseNote[] = [
   {
+    version: "0.1.17",
+    date: "13 dic 2026",
+    title: "Actualización de Windows sin falso código 19",
+    summary:
+      "La actualización del agente pide un sync manual durante la verificación posterior al despliegue y, si el agente no lo admite, espera su intervalo real. El setup termina en 0 cuando el sync se confirma.",
+    highlight:
+      "La actualización 0.1.15 → 0.1.17 ya no se reporta como fallo cuando el agente sincroniza cada 15 minutos.",
+    groups: {
+      fixed: [
+        "El despliegue dispara POST /sync-now cada 15 s y verifica sync_confirmed sin esperar al ciclo periódico.",
+        "Si el agente no expone /sync-now, el tope se amplía al intervalo publicado en /status más 120 s.",
+        "El aviso del código 19 y la tabla de códigos de salida describen la espera nueva.",
+      ],
+    },
+  },
+  {
     version: "0.1.16",
     date: "12 dic 2026",
     title: "Ingest por lotes, blacklist gestionada e instalador Linux",
