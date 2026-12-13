@@ -288,8 +288,13 @@ Describe 'deploy-agent-service.ps1 (un fallo no deja el servicio parado)' {
         $deployText | Should Match 'function Start-ServiceAfterAbort'
     }
 
-    It 'reintenta el arranque antes de salir con 16 (drenaje)' {
-        $deployText | Should Match "ABORTA \(16\)[\s\S]{0,400}Start-ServiceAfterAbort"
+    It 'no aborta si el agente no emite spool_flushed: avisa y sigue' {
+        $deployText | Should Match 'parada forzada; no hay spool_flushed'
+        ($deployText -match 'ABORTA \(16\)') | Should Be $false
+    }
+
+    It 'solo aborta con 15 si el servicio no para ni forzando la terminacion' {
+        $deployText | Should Match "ABORTA \(15\)[\s\S]{0,200}exit 15"
     }
 
     It 'reintenta el arranque antes de salir con 17 (copia)' {

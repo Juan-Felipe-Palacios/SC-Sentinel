@@ -42,12 +42,17 @@ param(
     [int]$StopTimeoutSec = 45,
     [int]$StartTimeoutSec = 45,
     [int]$SyncTimeoutSec = 120,
+    [string]$StatusAddr = '127.0.0.1:8387',
     [switch]$StrictBackupAcl,
     [switch]$DryRun,
     [switch]$ExportFunctions
 )
 
 $ErrorActionPreference = 'Stop'
+
+# Las pruebas Pester cargan el script con SC_DEPLOY_TEST_MODE=1: no deben
+# lanzar peticiones HTTP contra un agente real del equipo de pruebas.
+$script:PermitirDisparoSync = ($env:SC_DEPLOY_TEST_MODE -ne '1')
 
 # Igual que en install-agent.ps1: si powershell.exe 5.1 hereda el PSModulePath
 # de pwsh 7, Microsoft.PowerShell.Security no carga y Get-Acl falla (el respaldo
@@ -230,17 +235,66 @@ function Wait-SpoolFlushed([datetime]$sinceUtc, [int]$seconds) {
     return $null
 }
 
+# Disparo manual de sync (`POST /sync-now`): el agente lo expone en el
+# endpoint loopback para verificacion post-despliegue (SYNC-30). Best-effort:
+# un agente viejo no lo tiene y se cae al ciclo periodico.
+function Request-SyncNow([string]$addr) {
+    try {
+        $req = [System.Net.WebRequest]::Create("http://$addr/sync-now")
+        $req.Method = 'POST'
+        $req.ContentLength = 0
+        $req.Timeout = 3000
+        $resp = $req.GetResponse()
+        $code = [int]$resp.StatusCode
+        $resp.Close()
+        return ($code -eq 202)
+    } catch { return $false }
+}
+
+# Intervalo de sync efectivo que publica el agente en /status (0 si no responde).
+function Get-SyncIntervalSeconds([string]$addr) {
+    try {
+        $r = Invoke-WebRequest -UseBasicParsing -Uri "http://$addr/status" -TimeoutSec 3
+        $snap = $r.Content | ConvertFrom-Json
+        if ($snap -and $snap.sync_interval_seconds) { return [int]$snap.sync_interval_seconds }
+    } catch { }
+    return 0
+}
+
 function Wait-SyncAfter([datetime]$sinceUtc, [int]$seconds) {
     # Acepta sync_confirmed o la senal de enrolamiento requerido posterior al
     # arranque: el device se enrola DESPUES de instalar (ADR-0024). Cualquier
     # otro fallo de sync sigue sin contar como confirmation.
-    $deadline = (Get-Date).ToUniversalTime().AddSeconds($seconds)
+    #
+    # El agente sincroniza cada 15 min por defecto, asi que esperar a ciegas
+    # daba falsos negativos (codigo 19 con la actualizacion correcta). Se pide
+    # un sync manual cada 15 s; si el agente no tiene /sync-now, el tope se
+    # amplia a su intervalo publicado en /status mas un margen.
+    $startUtc = (Get-Date).ToUniversalTime()
+    $deadline = $startUtc.AddSeconds($seconds)
+    $ultimoDisparo = [datetime]::MinValue
+    $disparoDisponible = $script:PermitirDisparoSync
+    $ampliado = $false
     do {
         foreach ($line in (Get-LogTail 60)) {
             if ($line -notmatch 'sync_confirmed' -and
                 $line -notmatch 'el device necesita enrolarse|re-enrolar el device') { continue }
             $stamp = Get-LineStamp $line
             if ($stamp -and $stamp -ge $sinceUtc) { return $line }
+        }
+        if ($disparoDisponible -and ((Get-Date) - $ultimoDisparo).TotalSeconds -ge 15) {
+            $ultimoDisparo = Get-Date
+            if (-not (Request-SyncNow $StatusAddr)) { $disparoDisponible = $false }
+        }
+        if (-not $disparoDisponible -and -not $ampliado) {
+            $ampliado = $true
+            if ($script:PermitirDisparoSync) {
+                $intervalo = Get-SyncIntervalSeconds $StatusAddr
+                if ($intervalo -gt $seconds) {
+                    $deadline = $startUtc.AddSeconds($intervalo + 120)
+                    Write-Host "sync        : sin /sync-now; se espera al siguiente ciclo (intervalo ${intervalo}s)"
+                }
+            }
         }
         Start-Sleep -Seconds 2
     } while ((Get-Date).ToUniversalTime() -lt $deadline)
@@ -529,7 +583,8 @@ if ($DryRun) {
             Write-Host '  si falla -> ABORTA (17): la copia no coincide con el origen (servicio detenido)'
             Write-Host "  sc start $Service; esperaria Running (tope ${StartTimeoutSec}s)"
             Write-Host '  si falla -> RESUMEN: binario nuevo instalado, servicio detenido + comando de rollback'
-            Write-Host "  esperaria sync_confirmed o senal de enrolamiento posterior al arranque (tope ${SyncTimeoutSec}s, ADR-0024)"
+            Write-Host "  pediria un sync manual (POST http://$StatusAddr/sync-now) y esperaria sync_confirmed o senal de enrolamiento posterior al arranque (tope ${SyncTimeoutSec}s, ADR-0024)"
+            Write-Host '  sin /sync-now, el tope se amplia al intervalo de sync publicado en /status (+120s)'
             Write-Host '  si falla -> ABORTA (19): arranco pero sin sync confirmado ni senal de enrolamiento'
         } else {
             if (-not (Test-Path -LiteralPath $BakPath)) {
@@ -563,7 +618,8 @@ if ($DryRun) {
                 Write-Host '  si falla -> ABORTA (17): la copia no coincide con el respaldo (servicio detenido)'
                 Write-Host "  sc start $Service; esperaria Running (tope ${StartTimeoutSec}s)"
                 Write-Host '  si falla -> RESUMEN: binario restaurado instalado, servicio detenido + comando para volver adelante'
-                Write-Host "  esperaria sync_confirmed o senal de enrolamiento posterior al arranque (tope ${SyncTimeoutSec}s, ADR-0024)"
+                Write-Host "  pediria un sync manual (POST http://$StatusAddr/sync-now) y esperaria sync_confirmed o senal de enrolamiento posterior al arranque (tope ${SyncTimeoutSec}s, ADR-0024)"
+                Write-Host '  sin /sync-now, el tope se amplia al intervalo de sync publicado en /status (+120s)'
                 Write-Host '  si falla -> ABORTA (19): arranco pero sin sync confirmado ni senal de enrolamiento'
             }
         }
