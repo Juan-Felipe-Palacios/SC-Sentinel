@@ -15,7 +15,13 @@ Formato: Keep a Changelog 1.1 (semantic entries) publicado también en cada GitH
 
 ## [0.1.16] - 2026-12-11
 
-Republicada el 2026-12-12 con el fix de apagado del agente (mismo tag y versión).
+Republicada el 2026-12-12 con el fix de apagado del agente (mismo tag y versión). Esa
+republicación movió el tag `v0.1.16` (ligero) de `24f97ba` a `725dbd9` y reemplazó los
+assets de una release ya publicada, en contra de `docs/release/versioning.md` y de
+AGENTS.md §7.5. Queda registrada como excepción operativa: la release anterior se borró a
+mano desde GitHub, paso que la guardia del workflow no puede impedir. Desde esta versión
+rigen el tag anotado obligatorio, el ledger `docs/release/published-versions.md` y la
+verificación en CI que falla si el tag no es anotado o no figura en el ledger.
 
 ### Added
 - (Ops) Instalador de Linux de un paso (`install-agent-linux.sh`, incluido en los

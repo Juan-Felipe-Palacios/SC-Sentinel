@@ -265,6 +265,32 @@ jobs:
           if ([string]::IsNullOrWhiteSpace($tag)) { $tag = "${{ github.ref_name }}" }
           "tag=$tag" >> $env:GITHUB_OUTPUT
 
+      # AGENTS.md §7.5 y docs/release/versioning.md: el tag publicado no se
+      # mueve y debe ser anotado. El ledger registra la version antes de crear
+      # el tag; sin fila o con tag ligero, la publicacion se detiene.
+      - name: Verificar tag anotado y version en el ledger
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.meta.outputs.tag }}
+        run: |
+          $repo = "${{ github.repository }}"
+          $ref = gh api "repos/$repo/git/ref/tags/$env:TAG"
+          if ($LASTEXITCODE -ne 0) { throw "El tag $env:TAG no existe en el remoto" }
+          $type = ($ref | ConvertFrom-Json).object.type
+          if ($type -ne 'tag') {
+            throw "El tag $env:TAG no es anotado (objeto '$type'). Crear con: git tag -a $env:TAG -m 'SC-Sentinel $env:TAG'"
+          }
+          $ledger = gh api "repos/$repo/contents/docs/release/published-versions.md?ref=$env:TAG" -H 'Accept: application/vnd.github.raw'
+          if ($LASTEXITCODE -ne 0 -or -not $ledger) {
+            throw "No se pudo leer docs/release/published-versions.md en $env:TAG"
+          }
+          $pattern = '(?m)^\|\s*' + [regex]::Escape($env:TAG) + '\s*\|'
+          if ($ledger -notmatch $pattern) {
+            throw "El ledger no registra $env:TAG; agregar la fila antes de crear el tag"
+          }
+          Write-Host "Tag anotado y ledger correctos para $env:TAG"
+
       - uses: actions/download-artifact@v4
         with:
           path: dist
@@ -284,6 +310,50 @@ jobs:
             [System.Text.UTF8Encoding]::new($false))
           Get-Content 'dist/SHA256SUMS.txt'
 
+      - name: Preparar notas de la release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.meta.outputs.tag }}
+        run: |
+          # AGENTS.md §7.5: la release publica las notas del changelog y el
+          # aviso de terceros. El job no hace checkout, asi que el changelog
+          # se lee del propio tag por la API.
+          $repo = "${{ github.repository }}"
+          $version = $env:TAG -replace '^v', ''
+          $changelog = gh api "repos/$repo/contents/docs/release/changelog.md?ref=$env:TAG" -H 'Accept: application/vnd.github.raw'
+          if ($LASTEXITCODE -ne 0 -or -not $changelog) {
+            throw "No se pudo leer docs/release/changelog.md en $env:TAG"
+          }
+          $lines = $changelog -split "`r?`n"
+          $start = -1
+          for ($i = 0; $i -lt $lines.Count; $i++) {
+            if ($lines[$i] -match "^## \[$([regex]::Escape($version))\]") { $start = $i; break }
+          }
+          if ($start -lt 0) {
+            throw "El changelog de $env:TAG no tiene una seccion para $version"
+          }
+          $end = $lines.Count
+          for ($i = $start + 1; $i -lt $lines.Count; $i++) {
+            if ($lines[$i] -match '^## \[') { $end = $i; break }
+          }
+          $notes = ($lines[$start..($end - 1)] -join "`n").TrimEnd()
+          $notice = @(
+            ''
+            '---'
+            ''
+            '**Avisos de terceros.** Este paquete incluye componentes de terceros'
+            '(Npcap en el instalador de Windows y la base GeoLite2 de MaxMind).'
+            'Los textos y condiciones aplicables estan en'
+            '`docs/legal/THIRD_PARTY_NOTICES.md`, `docs/legal/npcap-notice.md` y'
+            '`docs/legal/maxmind-notice.md` del repositorio.'
+          ) -join "`n"
+          [System.IO.File]::WriteAllText(
+            (Join-Path 'dist' 'RELEASE_NOTES.md'),
+            $notes + "`n" + $notice + "`n",
+            [System.Text.UTF8Encoding]::new($false))
+          Get-Content 'dist/RELEASE_NOTES.md'
+
       - name: Publicar en GitHub Releases
         shell: pwsh
         env:
@@ -291,9 +361,10 @@ jobs:
           TAG: ${{ steps.meta.outputs.tag }}
         run: |
           # Solo se publican los artefactos y el manifiesto de sumas: los
-          # sidecar SHA256SUMS-<target>.txt son intermedios de la fusion.
+          # sidecar SHA256SUMS-<target>.txt y el archivo de notas son
+          # intermedios de la publicacion.
           $files = Get-ChildItem dist -File |
-            Where-Object { $_.Name -notlike 'SHA256SUMS-*.txt' } |
+            Where-Object { $_.Name -notlike 'SHA256SUMS-*.txt' -and $_.Name -ne 'RELEASE_NOTES.md' } |
             ForEach-Object { $_.FullName }
           if (-not $files) { throw "No hay artefactos que publicar" }
           # Este job no hace checkout, asi que no se puede usar --verify-tag
@@ -309,5 +380,5 @@ jobs:
           } else {
             gh api "repos/$repo/git/ref/tags/$env:TAG" --silent
             Write-Host "Creando la release $env:TAG."
-            gh release create $env:TAG $files --repo $repo --title "SC-Sentinel $env:TAG" --generate-notes
+            gh release create $env:TAG $files --repo $repo --title "SC-Sentinel $env:TAG" --notes-file 'dist/RELEASE_NOTES.md'
           }

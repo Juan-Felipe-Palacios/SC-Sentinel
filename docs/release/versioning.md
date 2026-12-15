@@ -34,10 +34,11 @@ Regla del spec §15.2: **SemVer estricto** — breaking = major · features = mi
 ```bash
 # 1. bump de versiones en Cargo.toml + package.json (PR) 
 # 2. CHANGELOG actualizado
-# 3. merge a main
+# 3. fila nueva en docs/release/published-versions.md (ledger, mismo PR)
+# 4. merge a main
 git tag -a v0.1.0 -m "SC-Sentinel v0.1.0"
 git push origin main --tags
-# 4. workflow de release construye artefactos + SHA256SUMS y crea el GitHub Release
+# 5. workflow de release construye artefactos + SHA256SUMS y crea el GitHub Release
 ```
 
 El paso 4 lo ejecuta `.github/workflows/release.yml`: se dispara con el push del tag `v*`
@@ -59,3 +60,33 @@ siguiente y la anterior queda como registro histórico: el tag intacto, una entr
 
 Precedente: `v0.1.13` se creó sobre un commit que no compilaba con la feature `live` y
 no publicó assets; se dejó el tag y se publicó `v0.1.15` con la corrección y la nota.
+
+## Excepción registrada: `v0.1.16` (2026-12-12)
+
+Hechos verificados el 2026-12-13:
+
+- El tag `v0.1.16` se creó **ligero** sobre `24f97ba` (`chore(release): prepara la version
+  0.1.16`) y su workflow de release publicó assets el 2026-12-11T21:32Z.
+- Tras el fix `725dbd9` (`fix(agent): evita el deadlock de apagado del spooler`) se movió el
+  mismo tag a ese commit y se publicó otra vez el 2026-12-12T14:29Z, con el mismo número de
+  versión y assets distintos.
+- La guardia anti-sobrescritura de `release.yml` ya existía desde `7032aa4` (2026-11-29), de
+  modo que la segunda publicación solo fue posible borrando antes la release desde la
+  interfaz de GitHub (N4, fuera del alcance del workflow).
+- El propio `changelog.md` lo declara en la entrada de 0.1.16.
+
+Consecuencia: el repositorio no puede demostrar por el SHA del tag qué commit produjo los
+assets de la primera publicación; los assets vigentes sí coinciden con el manifiesto
+`SHA256SUMS.txt` de la release actual. Esta entrada deja el registro en lugar de reescribir
+la historia del tag.
+
+Controles que rigen desde `v0.1.16`:
+
+1. **Tag anotado obligatorio:** el CI falla si `repos/{repo}/git/ref/tags/vX.Y.Z` apunta a
+   un objeto `commit` en vez de `tag`.
+2. **Ledger obligatorio:** `docs/release/published-versions.md` registra cada versión antes
+   de crear el tag; el CI falla si la versión no figura en el archivo del propio tag.
+3. **Notas reales:** la release publica la sección del changelog del tag más el aviso de
+   terceros (`--notes-file`), no las notas autogeneradas de GitHub.
+4. **Borrar una release** sigue siendo una operación N4 reservada al propietario; si ocurre,
+   se documenta aquí y en `changelog.md` con fecha y motivo.
