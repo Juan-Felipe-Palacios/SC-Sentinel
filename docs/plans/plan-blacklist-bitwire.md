@@ -3,7 +3,7 @@
 **Versión del plan:** 2.2 (reemplaza la v2.0 y la v1.0).
 **Fecha de esta revisión:** 2026-12-09.
 **Dueño:** propietario (autoriza por nivel N0–N4).
-**Estado:** borrador para verificación. No autoriza ejecución por sí solo (AGENTS.md §3).
+**Estado:** implementado en `v0.1.16` (2026-12-12). El registro de ejecución y lo que sigue abierto están en §19.
 **Cambios de la v2.2:** correcciones de `goldfish_review_report.md` (2026-12-09); §0 describe la v2.1.
 
 ## 0. Novedades de la v2.1
@@ -611,6 +611,41 @@ git status --short
 - Reemplazo de assets publicados.
 - Refactor de la duplicación `HealthMetric` → `api-types.ts` (se propone, commit aparte, `AGENTS.md §13.1`).
 - Los tres gates nuevos de §10.
+
+## 19. Registro de ejecución (`v0.1.16`, 2026-12-12)
+
+Las cuatro fases y la fase L entraron en la release `v0.1.16`. Commits que las implementan,
+en orden:
+
+| Fase | Commits | Estado |
+|---|---|---|
+| L — ADR-0027 | `0dca823` | Cerrada el 2026-12-09 con la opción A+B (solo entradas manuales). |
+| 0 — Consolidar | `a6728e7`, `b587a99`, `2c888a8`, `3338cac` | Cerrada: código sin rastrear consolidado, tarjeta validada, versión alineada. |
+| 1 — `blacklist_entries` | `dd6ceb9` | Cerrada: columna en `agent_health`, contrato y UI. |
+| 2 — Refresco periódico | `b587a99`, `479dcee`, `8ec4f04`, `1775a48` | Cerrada: canal mpsc, cache atómico, `last_error` se limpia al éxito. |
+| 3 — Blacklist gestionada | `07e642f`, `e6e4dfc` | Cerrada: CRUD admin, endpoint del agente, poda de 90 días. |
+| 4 — Dashboard de estadísticas | `806be4a`, `e404679`, `43e433a` | Cerrada: `/api/blocklist-stats` y `/api/blocklist-history` con contrato de error único. |
+
+### Desviaciones respecto del plan
+
+- **Rendimiento del `lookup` (§14):** el índice CIDR no entró en `v0.1.16`; `lookup` recorría
+  las 4,05 M de entradas para toda IP sin coincidencia exacta. Corregido después del release
+  con un índice `(familia, prefijo, red)` y tests de precedencia (pendiente de publicar).
+- **Errores del cache (§4.7):** la escritura del cache ignoraba los fallos de `write`/`rename`;
+  ahora devuelve `Result`, se reporta en `/status` y hay test del fallo.
+- **Cache en el CWD (§4.7):** el default `./blacklist.cache.txt` sigue siendo relativo al
+  directorio de trabajo; se mitiga con `blacklist.cache*` en `.gitignore` y queda anotado como
+  deuda en `docs/runbooks/configure-blacklist.md`.
+- **Script de configuración (§17):** `scripts/configure-blacklist.ps1` se endureció
+  (`-DryRun`, validación de URL y rangos, backup, UTF-8 sin BOM) y se documentó en
+  `docs/runbooks/configure-blacklist.md`.
+
+### Decisiones que siguen abiertas
+
+- **B-01 (unidad de entrega):** las Fases 0–4 se publicaron juntas en `v0.1.16`; no hay
+  decisión escrita del propietario, solo el hecho consumado.
+- **M-24 (duplicación con el watchlist de Etapa 2):** sin resolver. La blacklist gestionada y
+  el watchlist siguen siendo dos mecanismos separados.
 
 ---
 
