@@ -16,6 +16,11 @@ describe('lib/cleanup/retention', () => {
       ingestBatches: 2,
       blacklistManaged: 90,
       securityAuthFailures: 7,
+      exportLogs: 90,
+      chatMessages: 30,
+      chatConversations: 30,
+      trustAccessLogs: 90,
+      securityAlertState: 90,
     });
   });
 

@@ -74,6 +74,12 @@ export async function GET(request: NextRequest) {
   if (check.auth.role === 'guest') {
     const limit = checkGuestRequestLimit(clientIp(request));
     if (!limit.allowed) return guestRateLimitResponse(limit.retryAfterSeconds);
+    // La demo pública no consulta el feed upstream: sin egress, sin depender
+    // de un tercero y sin gastar cuota del plan gratuito (auditoría 0.1.16, L3).
+    return NextResponse.json(
+      { status: 'unavailable', reason: 'demo_mode', inbound: null, outbound: null },
+      { status: 200, headers: noStoreHeaders }
+    );
   }
 
   const sourceUrl = process.env.BLOCKLIST_STATS_URL ?? DEFAULT_SOURCE_URL;

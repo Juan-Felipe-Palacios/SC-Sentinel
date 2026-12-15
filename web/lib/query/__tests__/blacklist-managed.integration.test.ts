@@ -101,8 +101,8 @@ describe('blacklist_managed_entries · CRUD', () => {
     );
     if (outcome.status !== 'created') throw new Error('no se creó la entrada');
 
-    expect(await deleteManagedEntry(outcome.entry.id, queryDb)).toBe(true);
-    expect(await deleteManagedEntry(outcome.entry.id, queryDb)).toBe(false);
+    expect(await deleteManagedEntry(outcome.entry.id, DEVICE_ID, queryDb)).toBe(true);
+    expect(await deleteManagedEntry(outcome.entry.id, DEVICE_ID, queryDb)).toBe(false);
     expect(await listManagedEntries(DEVICE_ID, queryDb)).toHaveLength(0);
   });
 
@@ -149,7 +149,7 @@ describe('blacklist_managed_entries · endpoint del agente', () => {
     const same = managedBlacklistEtag(await managedEntriesMeta(DEVICE_ID, queryDb));
     expect(same).toBe(withEntry);
 
-    await deleteManagedEntry(outcome.entry.id, queryDb);
+    await deleteManagedEntry(outcome.entry.id, DEVICE_ID, queryDb);
     const afterDelete = managedBlacklistEtag(await managedEntriesMeta(DEVICE_ID, queryDb));
     expect(afterDelete).not.toBe(withEntry);
   });

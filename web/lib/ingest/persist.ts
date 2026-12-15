@@ -121,19 +121,31 @@ export function buildPersistStatements(sql: SqlTag, input: PersistInput): unknow
     RETURNING id`);
 
   // UNIQUE(device_id, start_at): otro window_id para el mismo intervalo no
-  // crea una ventana nueva, igual que antes del cambio.
+  // crea una ventana nueva, igual que antes del cambio. `RETURNING id` indica
+  // si esta petición insertó la ventana o si ya existía.
   statements.push(sql`
     INSERT INTO flow_windows (id, batch_id, device_id, window_id, start_at, end_at, sequence, snapshot_json)
     VALUES (${windowDbId}, ${batchId}, ${input.deviceId}, ${input.windowId},
             ${input.start.toISOString()}::timestamptz, ${input.end.toISOString()}::timestamptz,
             ${input.sequence}, ${JSON.stringify(input.snapshot)}::jsonb)
-    ON CONFLICT DO NOTHING`);
+    ON CONFLICT DO NOTHING
+    RETURNING id`);
+
+  // Las FK de host_stats, asn_stats y alerts apuntan al `window_id` canónico
+  // de flow_windows: si el intervalo ya estaba registrado con otro window_id,
+  // el insert de arriba no entra y hay que referenciar el existente. Sin esto
+  // la FK falla y el lote se pierde entero.
+  const canonicalWindowId = sql`(
+    SELECT fw.window_id FROM flow_windows AS fw
+    WHERE fw.device_id = ${input.deviceId}
+      AND fw.start_at = ${input.start.toISOString()}::timestamptz
+  )`;
 
   for (const host of input.hostStats) {
     statements.push(sql`
       INSERT INTO host_stats (id, window_id, host_key, ip_display, bytes_in, bytes_out, packets, country, risk_score)
       VALUES (${stableId('hst', input.windowId, host.hostKey, host.ipDisplay ?? '')},
-              ${input.windowId}, ${host.hostKey}, ${host.ipDisplay}, ${host.bytesIn}, ${host.bytesOut},
+              ${canonicalWindowId}, ${host.hostKey}, ${host.ipDisplay}, ${host.bytesIn}, ${host.bytesOut},
               ${host.packets}, ${host.country}, ${String(host.riskScore)})
       ON CONFLICT DO NOTHING`);
   }
@@ -145,7 +157,7 @@ export function buildPersistStatements(sql: SqlTag, input: PersistInput): unknow
     statements.push(sql`
       INSERT INTO asn_stats (id, window_id, asn, asn_org, bytes, hosts)
       VALUES (${stableId('asn', input.windowId, asn.asn)},
-              ${input.windowId}, ${asn.asn}, ${asn.asnOrg}, ${asn.bytes}, ${asn.hosts})
+              ${canonicalWindowId}, ${asn.asn}, ${asn.asnOrg}, ${asn.bytes}, ${asn.hosts})
       ON CONFLICT DO NOTHING`);
   }
 
@@ -154,7 +166,7 @@ export function buildPersistStatements(sql: SqlTag, input: PersistInput): unknow
     statements.push(sql`
       INSERT INTO alerts (id, window_id, rule_id, severity, title, description, evidence, sla_due_at, expires_at)
       VALUES (${stableId('alt', input.windowId, alert.ruleId, alert.title)},
-              ${input.windowId}, ${alert.ruleId}, ${alert.severity}, ${alert.title}, ${alert.description},
+              ${canonicalWindowId}, ${alert.ruleId}, ${alert.severity}, ${alert.title}, ${alert.description},
               ${JSON.stringify(alert.evidence ?? null)}::jsonb, ${deadlines.slaDueAt.toISOString()}::timestamptz,
               ${deadlines.expiresAt.toISOString()}::timestamptz)
       ON CONFLICT DO NOTHING`);
@@ -189,6 +201,17 @@ export function buildPersistStatements(sql: SqlTag, input: PersistInput): unknow
       ? sql`UPDATE devices SET last_seen_at = now(), status = 'active' WHERE id = ${input.deviceId}`
       : sql`UPDATE devices SET last_seen_at = now() WHERE id = ${input.deviceId}`
   );
+
+  // El batch se registra como `processed` o `duplicate` según si la ventana
+  // quedó asociada a él. Se decide al final, con la fila de flow_windows ya
+  // resuelta dentro de la misma transacción.
+  statements.push(sql`
+    UPDATE ingest_batches
+    SET status = CASE
+      WHEN EXISTS (SELECT 1 FROM flow_windows WHERE batch_id = ${batchId}) THEN 'processed'
+      ELSE 'duplicate'
+    END
+    WHERE id = ${batchId}`);
 
   return statements;
 }

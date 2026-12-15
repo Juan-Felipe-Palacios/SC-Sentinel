@@ -34,21 +34,37 @@ describe('DELETE /api/blacklist/[id]', () => {
     expect(mockedDelete).not.toHaveBeenCalled();
   });
 
-  it('borra la entrada', async () => {
+  it('borra la entrada del device indicado', async () => {
     mockedAuthorize.mockResolvedValue({ ok: true, auth: { role: 'admin' } });
     mockedDelete.mockResolvedValue(true);
 
-    const response = await DELETE(new NextRequest('http://localhost/api/blacklist/ble_1'), context());
+    const response = await DELETE(
+      new NextRequest('http://localhost/api/blacklist/ble_1?device_id=dev_1'),
+      context()
+    );
 
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ deleted: true, id: 'ble_1' });
+    expect(mockedDelete).toHaveBeenCalledWith('ble_1', 'dev_1');
+  });
+
+  it('exige device_id para acotar el borrado', async () => {
+    mockedAuthorize.mockResolvedValue({ ok: true, auth: { role: 'admin' } });
+
+    const response = await DELETE(new NextRequest('http://localhost/api/blacklist/ble_1'), context());
+
+    expect(response.status).toBe(400);
+    expect(mockedDelete).not.toHaveBeenCalled();
   });
 
   it('devuelve 404 si la entrada no existe', async () => {
     mockedAuthorize.mockResolvedValue({ ok: true, auth: { role: 'admin' } });
     mockedDelete.mockResolvedValue(false);
 
-    const response = await DELETE(new NextRequest('http://localhost/api/blacklist/ble_x'), context('ble_x'));
+    const response = await DELETE(
+      new NextRequest('http://localhost/api/blacklist/ble_x?device_id=dev_1'),
+      context('ble_x')
+    );
 
     expect(response.status).toBe(404);
   });

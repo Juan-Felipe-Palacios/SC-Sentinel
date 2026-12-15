@@ -91,7 +91,7 @@ export async function GET(request: NextRequest) {
         });
       }
       const filename = `sc-sentinel-${metric}-${range}.xlsx`;
-      void logExport({ role: auth.role, deviceId, metric, range, format, rowCount, bytes: 0 });
+      await logExport({ role: auth.role, deviceId, metric, range, format, rowCount, bytes: buffer.byteLength });
       return new NextResponse(new Uint8Array(buffer), {
         status: 200,
         headers: {
@@ -104,7 +104,8 @@ export async function GET(request: NextRequest) {
 
     if (metric === 'overview') {
       const csv = overviewToCsv(await queryOverview(range, deviceId, undefined, undefined, bounds));
-      void logExport({ role: auth.role, deviceId, metric, range, format, rowCount: 0, bytes: 0 });
+      const csvRows = csv.length === 0 ? 0 : Math.max(0, csv.split('\n').length - (csv.endsWith('\n') ? 1 : 0) - 1);
+      await logExport({ role: auth.role, deviceId, metric, range, format, rowCount: csvRows, bytes: Buffer.byteLength(csv, 'utf8') });
       return new NextResponse(csv, {
         status: 200,
         headers: {
@@ -130,7 +131,8 @@ export async function GET(request: NextRequest) {
       rows = result.alerts.map((a) => [a.id, a.window_id, a.rule_id, a.severity, a.title, a.created_at].map(escapeCsvCell).join(','));
     }
     const stream = csvStreamFromRows(header, rows);
-    void logExport({ role: auth.role, deviceId, metric, range, format, rowCount, bytes: 0 });
+    const csvBytes = Buffer.byteLength([header, ...rows].join('\n') + '\n', 'utf8');
+    await logExport({ role: auth.role, deviceId, metric, range, format, rowCount, bytes: csvBytes });
     return new NextResponse(stream, {
       status: 200,
       headers: {

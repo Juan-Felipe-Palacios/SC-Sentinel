@@ -1,7 +1,11 @@
 // Copyright (c) 2026 Strategic Connex. Todos los derechos reservados.
 // Guardas de destino para webhooks (AGENTS.md §8.3): solo HTTPS, sin
 // credenciales embebidas y sin loopback, privadas, link-local ni multicast.
-// No resuelve DNS: el host debe ser un nombre público o una IP pública literal.
+// `isAllowedWebhookUrl` valida la URL por sí sola (sin DNS); la entrega usa
+// además `resolvesToPublicAddress` para bloquear nombres que resuelven a una
+// dirección privada (SSRF por DNS rebinding).
+
+import { promises as dns } from 'node:dns';
 
 function isBlockedIPv4(host: string): boolean {
   const parts = host.split('.');
@@ -52,4 +56,39 @@ export function isAllowedWebhookUrl(raw: string): boolean {
   if (bare.includes(':')) return !isBlockedIPv6(host);
   if (/^\d{1,3}(\.\d{1,3}){3}$/.test(bare)) return !isBlockedIPv4(bare);
   return true;
+}
+
+export type HostLookup = (hostname: string) => Promise<Array<{ address: string }>>;
+
+const defaultLookup: HostLookup = (hostname) =>
+  dns.lookup(hostname, { all: true, verbatim: true });
+
+/**
+ * `true` solo si el host de la URL resuelve (por DNS) a direcciones públicas.
+ * Bloquea si la resolución falla o si cualquier dirección es privada,
+ * link-local o reservada. Una IP literal se valida sin consultar DNS.
+ */
+export async function resolvesToPublicAddress(
+  raw: string,
+  lookup: HostLookup = defaultLookup
+): Promise<boolean> {
+  let url: URL;
+  try {
+    url = new URL(raw);
+  } catch {
+    return false;
+  }
+  const bare = url.hostname.replace(/^\[|\]$/g, '');
+  if (bare.includes(':')) return !isBlockedIPv6(bare);
+  if (/^\d{1,3}(\.\d{1,3}){3}$/.test(bare)) return !isBlockedIPv4(bare);
+
+  try {
+    const records = await lookup(bare);
+    if (records.length === 0) return false;
+    return records.every(({ address }) =>
+      address.includes(':') ? !isBlockedIPv6(address) : !isBlockedIPv4(address)
+    );
+  } catch {
+    return false;
+  }
 }

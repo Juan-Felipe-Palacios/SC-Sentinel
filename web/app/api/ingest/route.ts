@@ -264,8 +264,10 @@ async function processOneWindow(
       queries: unknown[]
     ) => Promise<unknown[][]>;
     const results = await runTransaction(statements);
-    const batchInserted = Array.isArray(results?.[0]) && results[0].length > 0;
-    return { status: batchInserted ? 'processed' : 'duplicate', heuristicAdded };
+    // La sentencia 1 es el INSERT de flow_windows con RETURNING id: si insertó,
+    // la ventana es nueva; si no, ya existía para ese device+intervalo.
+    const windowInserted = Array.isArray(results?.[1]) && results[1].length > 0;
+    return { status: windowInserted ? 'processed' : 'duplicate', heuristicAdded };
   }
 
   // Development environment without DATABASE_URL
@@ -406,8 +408,12 @@ export async function POST(request: NextRequest) {
           continue;
         }
         logServerError('ingest_db_failed', err, { includeMessage: true });
+        // Error de base de datos transitorio: debe ser reintentable (500), no
+        // `rejected` (el agente lo manda a dead-letter). Los resultados de las
+        // ventanas ya persistidas viajan en el cuerpo para trazabilidad y el
+        // reintento es idempotente (constraints + ids estables ⇒ `duplicate`).
         return NextResponse.json(
-          { error: 'server_error', message: 'Failed to persist ingest batch' },
+          { error: 'server_error', message: 'Failed to persist ingest batch', results },
           { status: 500 }
         );
       }

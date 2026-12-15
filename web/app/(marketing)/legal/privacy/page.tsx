@@ -29,9 +29,12 @@ const retention = [
   ["Salud del agente (agent_health)", "7 días"],
   ["Insights de IA", "15 días"],
   ["Registro de batches (idempotencia)", "2 días"],
-  ["Blacklist gestionada (reglas del operador)", "Mientras exista el dispositivo"],
-  ["Fallos de autenticación (security_auth_failures)", "Según política de alertas (dedup y poda)"],
-  ["Estado de alertas (security_alert_state)", "Según política de alertas (dedup y poda)"],
+  ["Blacklist gestionada (reglas del operador)", "90 días"],
+  ["Fallos de autenticación (security_auth_failures)", "7 días"],
+  ["Estado de alertas (security_alert_state)", "90 días sin actualizar"],
+  ["Auditoría de exportaciones (export_logs)", "90 días"],
+  ["Conversaciones y mensajes de chat (chat_conversations, chat_messages)", "30 días"],
+  ["Accesos a páginas de confianza (trust_page_access_logs)", "90 días"],
 ];
 
 const terceros = [

@@ -59,24 +59,34 @@ describe('buildPersistStatements', () => {
     const { sql, captured } = fakeSql();
     const statements = buildPersistStatements(sql, baseInput());
 
-    expect(statements).toHaveLength(4);
+    expect(statements).toHaveLength(5);
     expect(captured[0].text).toContain('INSERT INTO ingest_batches');
     expect(captured[0].text).toContain('ON CONFLICT DO NOTHING');
-    // El route decide `processed` vs `duplicate` con el RETURNING del batch.
     expect(captured[0].text).toContain('RETURNING id');
     expect(captured[1].text).toContain('INSERT INTO flow_windows');
+    // El RETURNING de la ventana decide `processed` vs `duplicate` en el route.
+    expect(captured[1].text).toContain('RETURNING id');
     // agent_health siempre se escribe: era el insert que fallaba y dejaba la
     // ventana huérfana con un 500 en cada intento.
-    expect(captured[2].text).toContain('INSERT INTO agent_health');
-    expect(captured[2].text).toContain('blacklist_entries');
-    expect(captured[3].text).toContain('UPDATE devices SET last_seen_at = now()');
-    expect(captured[3].text).not.toContain('status');
+    const healthInsert = captured.find((s) => s.text.includes('INSERT INTO agent_health'));
+    expect(healthInsert?.text).toContain('blacklist_entries');
+    const devicesUpdate = captured.find((s) =>
+      s.text.includes('UPDATE devices SET last_seen_at = now()')
+    );
+    expect(devicesUpdate?.text).not.toContain('status');
+    // El ledger del batch se cierra con `processed` o `duplicate` (M1).
+    const batchUpdate = captured.find((s) => s.text.includes('UPDATE ingest_batches'));
+    expect(batchUpdate?.text).toContain("'duplicate'");
+    expect(batchUpdate?.text).toContain("'processed'");
   });
 
   it('promueve el device a active solo en el primer ingest', () => {
     const { sql, captured } = fakeSql();
     buildPersistStatements(sql, baseInput({ promoteToActive: true }));
-    expect(captured.at(-1)?.text).toContain("status = 'active'");
+    const devicesUpdate = captured.find((s) =>
+      s.text.includes('UPDATE devices SET last_seen_at = now()')
+    );
+    expect(devicesUpdate?.text).toContain("status = 'active'");
   });
 
   it('usa ids deterministas: la misma ventana reenviada es un no-op', () => {
@@ -140,7 +150,10 @@ describe('buildPersistStatements', () => {
     const asnInserts = captured.filter((s) => s.text.includes('INSERT INTO asn_stats'));
     expect(asnInserts).toHaveLength(2);
     expect(asnInserts[0].values[0]).toBe(stableId('asn', 'win_1', 15169));
-    expect(asnInserts[0].values[1]).toBe('win_1');
+    // window_id es la subconsulta al window_id canónico de flow_windows (H1).
+    expect(asnInserts[0].values[1]).toMatchObject({
+      text: expect.stringContaining('SELECT fw.window_id FROM flow_windows'),
+    });
     expect(asnInserts[0].values[2]).toBe(15169);
     expect(asnInserts[0].values[3]).toBe('Google LLC');
     expect(asnInserts[0].text).toContain('ON CONFLICT DO NOTHING');

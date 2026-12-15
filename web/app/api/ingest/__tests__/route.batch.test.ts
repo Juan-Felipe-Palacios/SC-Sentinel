@@ -20,7 +20,7 @@ const h = vi.hoisted(() => {
   const sql = Object.assign(sqlTag, {
     transaction: async (queries: unknown[]) => {
       state.statements = queries as { text: string; values: unknown[] }[];
-      return [[{ id: 'bat_test' }]];
+      return [[{ id: 'bat_test' }], [{ id: 'win_test' }]];
     },
   });
   return { state, sql, counters };

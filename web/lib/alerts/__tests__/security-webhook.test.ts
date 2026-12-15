@@ -41,6 +41,8 @@ function deps(overrides: Partial<DeliverDeps> = {}): DeliverDeps {
     sleep: vi.fn().mockResolvedValue(undefined),
     readState: vi.fn().mockResolvedValue(null),
     saveState: vi.fn().mockResolvedValue(undefined),
+    // Resolución pública por defecto: los tests no deben salir a la red.
+    lookupHost: vi.fn().mockResolvedValue([{ address: '203.0.113.10' }]),
     ...overrides,
   };
 }
@@ -180,6 +182,20 @@ describe('deliverSecurityAlert · entrega best-effort', () => {
   it('una URL bloqueada no dispara la petición', async () => {
     const d = deps({
       env: { [SECURITY_ALERT_WEBHOOK_ENV]: 'http://169.254.169.254/x' } as unknown as NodeJS.ProcessEnv,
+    });
+
+    const result = await deliverSecurityAlert('auth_failure_burst', {}, d);
+
+    expect(result.outcome).toBe('blocked');
+    expect(vi.mocked(d.fetchImpl!)).not.toHaveBeenCalled();
+  });
+
+  it('bloquea un host que resuelve a una dirección privada (SSRF por DNS)', async () => {
+    const d = deps({
+      env: {
+        [SECURITY_ALERT_WEBHOOK_ENV]: 'https://rebind.example.com/x',
+      } as unknown as NodeJS.ProcessEnv,
+      lookupHost: vi.fn().mockResolvedValue([{ address: '10.0.0.7' }]),
     });
 
     const result = await deliverSecurityAlert('auth_failure_burst', {}, d);

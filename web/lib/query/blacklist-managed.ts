@@ -112,14 +112,17 @@ export async function createManagedEntry(
   return { status: 'limit' };
 }
 
-/** Borra una entrada del dashboard. `false` si no existe. */
+/** Borra una entrada del dashboard, acotada al device. `false` si no existe. */
 export async function deleteManagedEntry(
   id: string,
+  deviceId: string,
   database: QueryDb = defaultQueryDb
 ): Promise<boolean> {
   const rows = await queryRows<{ id: string }>(
     database,
-    sql`DELETE FROM blacklist_managed_entries WHERE id = ${id} RETURNING id`
+    sql`DELETE FROM blacklist_managed_entries
+        WHERE id = ${id} AND device_id = ${deviceId}
+        RETURNING id`
   );
   return rows.length > 0;
 }

@@ -20,12 +20,13 @@ export async function DELETE(
   if (!check.ok) return check.response;
 
   const { id } = await params;
-  if (!id || id.length > 128) {
+  const deviceId = request.nextUrl.searchParams.get('device_id')?.trim() ?? '';
+  if (!id || id.length > 128 || !deviceId || deviceId.length > 128) {
     return NextResponse.json({ error: 'bad_request' }, { status: 400, headers: noStoreHeaders });
   }
 
   try {
-    const deleted = await deleteManagedEntry(id);
+    const deleted = await deleteManagedEntry(id, deviceId);
     if (!deleted) {
       return NextResponse.json({ error: 'not_found' }, { status: 404, headers: noStoreHeaders });
     }

@@ -16,7 +16,11 @@
 import { randomUUID } from 'node:crypto';
 import { sql } from 'drizzle-orm';
 import { defaultQueryDb, isoOrNull, queryRows, type QueryDb } from '@/lib/query/db-rows';
-import { isAllowedWebhookUrl } from './webhook-url';
+import {
+  isAllowedWebhookUrl,
+  resolvesToPublicAddress,
+  type HostLookup,
+} from './webhook-url';
 
 export { isAllowedWebhookUrl };
 
@@ -222,6 +226,8 @@ export interface DeliverDeps {
   sleep: (ms: number) => Promise<void>;
   readState: (eventType: SecurityEventType) => Promise<SecurityAlertState | null>;
   saveState: (state: SecurityAlertState) => Promise<void>;
+  /** Resolución DNS del host del webhook; inyectable en tests. */
+  lookupHost?: HostLookup;
 }
 
 export interface DeliverResult {
@@ -260,6 +266,10 @@ export async function deliverSecurityAlert(
   const url = (deps.env[SECURITY_ALERT_WEBHOOK_ENV] ?? '').trim();
   if (!url) return { outcome: 'not_configured', attempts: 0 };
   if (!isAllowedWebhookUrl(url)) return { outcome: 'blocked', attempts: 0 };
+  // SSRF por DNS: un nombre público puede resolver a 10.x/127.x/link-local.
+  if (!(await resolvesToPublicAddress(url, deps.lookupHost))) {
+    return { outcome: 'blocked', attempts: 0 };
+  }
 
   const now = deps.now();
   const previous = await deps.readState(eventType);

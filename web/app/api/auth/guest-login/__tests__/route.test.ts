@@ -64,7 +64,7 @@ describe('POST /api/auth/guest-login', () => {
     else process.env.TRUST_PROXY = previousTrustProxy;
   });
 
-  it('sin SC_GUEST_DEVICE_ID usa DEFAULT_DEVICE_ID (demo sin configuración)', async () => {
+  it('sin SC_GUEST_DEVICE_ID ignora DEFAULT_DEVICE_ID y usa el dataset sintético', async () => {
     delete process.env.SC_GUEST_DEVICE_ID;
     process.env.DEFAULT_DEVICE_ID = 'dev_default';
     mockedGetDevice.mockResolvedValue({ ...device, id: 'dev_default' });
@@ -72,7 +72,10 @@ describe('POST /api/auth/guest-login', () => {
     const response = await POST(guestRequest({}, '203.0.113.11'));
 
     expect(response.status).toBe(200);
-    expect(mockedGetDevice).toHaveBeenCalledWith('dev_default');
+    expect(mockedGetDevice).not.toHaveBeenCalled();
+    const token = response.cookies.get('sc_guest')?.value;
+    const session = await verifyGuestToken(token ?? '');
+    expect(session?.deviceId).toBe(SYNTHETIC_DEMO_DEVICE_ID);
   });
 
   it('sin ninguna variable usa el dataset sintético sin consultar la base', async () => {

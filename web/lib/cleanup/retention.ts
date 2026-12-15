@@ -20,6 +20,12 @@ import { db } from '@/lib/db';
  *   Decisión del propietario 2026-12-11 (cambio de ADR-0027: añade poda por edad).
  * - security_auth_failures: 7 días (conteo para `auth_failure_burst`; solo razón
  *   e instante, sin IP ni token — clase B).
+ * - export_logs:  90 días (auditoría de exportaciones admin/guest).
+ * - chat_messages: 30 días; chat_conversations: 30 días por updated_at
+ *   (el borrado de la conversación arrastra sus mensajes por FK).
+ * - trust_page_access_logs: 90 días (accesos a páginas de confianza).
+ * - security_alert_state: 90 días sin actualizar (estado de episodio del webhook;
+ *   una fila por tipo de evento, no crece con el tráfico).
  *
  * `devices` y `settings` NUNCA se tocan (runbook: prohibido TRUNCATE sobre ellos).
  * `ot_assets` está FUERA de RETENTION_DAYS: poda propia según ADR-0021.
@@ -39,6 +45,11 @@ export const RETENTION_DAYS = {
   ingestBatches: 2,
   blacklistManaged: 90,
   securityAuthFailures: 7,
+  exportLogs: 90,
+  chatMessages: 30,
+  chatConversations: 30,
+  trustAccessLogs: 90,
+  securityAlertState: 90,
 } as const;
 
 export type RetentionTable = keyof typeof RETENTION_DAYS;
@@ -76,6 +87,11 @@ export async function runRetentionCleanup(now: Date = new Date()): Promise<Clean
     ingestBatches: retentionCutoff(RETENTION_DAYS.ingestBatches, now),
     blacklistManaged: retentionCutoff(RETENTION_DAYS.blacklistManaged, now),
     securityAuthFailures: retentionCutoff(RETENTION_DAYS.securityAuthFailures, now),
+    exportLogs: retentionCutoff(RETENTION_DAYS.exportLogs, now),
+    chatMessages: retentionCutoff(RETENTION_DAYS.chatMessages, now),
+    chatConversations: retentionCutoff(RETENTION_DAYS.chatConversations, now),
+    trustAccessLogs: retentionCutoff(RETENTION_DAYS.trustAccessLogs, now),
+    securityAlertState: retentionCutoff(RETENTION_DAYS.securityAlertState, now),
   };
 
   // 1. Alertas colgadas de ventanas más viejas que 30 días.
@@ -168,6 +184,40 @@ export async function runRetentionCleanup(now: Date = new Date()): Promise<Clean
     RETURNING id
   `);
 
+  // 8c. Auditoría de exportaciones (90 días).
+  const exportLogsResult = await db.execute(sql`
+    DELETE FROM export_logs
+    WHERE created_at < ${cutoffs.exportLogs}
+    RETURNING id
+  `);
+
+  // 8d. Conversaciones de chat (30 días): primero mensajes sueltos viejos y
+  // luego conversaciones inactivas (la FK ON DELETE CASCADE limpia el resto).
+  const chatMessagesResult = await db.execute(sql`
+    DELETE FROM chat_messages
+    WHERE created_at < ${cutoffs.chatMessages}
+    RETURNING id
+  `);
+  const chatConversationsResult = await db.execute(sql`
+    DELETE FROM chat_conversations
+    WHERE updated_at < ${cutoffs.chatConversations}
+    RETURNING id
+  `);
+
+  // 8e. Accesos a páginas de confianza (90 días).
+  const trustAccessResult = await db.execute(sql`
+    DELETE FROM trust_page_access_logs
+    WHERE created_at < ${cutoffs.trustAccessLogs}
+    RETURNING id
+  `);
+
+  // 8f. Estado de alertas de seguridad sin actualizar (90 días).
+  const securityAlertStateResult = await db.execute(sql`
+    DELETE FROM security_alert_state
+    WHERE updated_at < ${cutoffs.securityAlertState}
+    RETURNING event_type
+  `);
+
   // 9. Tamaño total de la DB para el umbral de 400 MB (spec §12.4). No crítico si falla.
   let databaseBytes: number | null = null;
   try {
@@ -192,6 +242,11 @@ export async function runRetentionCleanup(now: Date = new Date()): Promise<Clean
       ingestBatches: batchesResult.rows.length,
       blacklistManaged: blacklistManagedResult.rows.length,
       securityAuthFailures: authFailuresResult.rows.length,
+      exportLogs: exportLogsResult.rows.length,
+      chatMessages: chatMessagesResult.rows.length,
+      chatConversations: chatConversationsResult.rows.length,
+      trustAccessLogs: trustAccessResult.rows.length,
+      securityAlertState: securityAlertStateResult.rows.length,
     },
     keptWindowsDueToAlerts: Number(keptResult.rows[0]?.kept ?? 0),
     durationMs: Date.now() - started,

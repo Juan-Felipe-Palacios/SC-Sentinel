@@ -67,6 +67,10 @@ function writeCache(ip: string, hostname: string | null, now: number): void {
 /** Nombre de host de una IP, o null si no se puede resolver. Nunca lanza. */
 export async function reverseHostname(ip: string | null | undefined): Promise<string | null> {
   if (!ip) return null;
+  // El DNS inverso sale del proceso (resolver del sistema/ISP). Por privacidad
+  // (clase C: IP real del host), queda desactivado salvo opt-in explícito con
+  // QUERY_REVERSE_DNS=1. Auditoría 0.1.16, M5.
+  if (process.env.QUERY_REVERSE_DNS !== '1') return null;
   const trimmed = ip.trim();
   if (!trimmed || !isPublicIp(trimmed)) return null;
 
