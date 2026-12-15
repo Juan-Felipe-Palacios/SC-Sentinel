@@ -68,6 +68,8 @@ agent/resources/geolite2/GeoLite2-City.mmdb
 .agents/
 opencode.jsonc
 skills-lock.json
+.claude/
+.tools/
 
 # Docs sueltos en raíz (movidos a docs/ o borradores)
 doc/
@@ -78,3 +80,13 @@ goldfish_round*_report.md
 comprehension_report.md
 critic_report.md
 zoom_out_report.md
+design_draft.md
+implementation_readiness_report.md
+intermediate_zoom_out_report.md
+consolidated_review_report.md
+.review-2026-12-08/
+
+# Cache del feed de blacklist: datos de terceros, nunca se versionan
+# (default `./blacklist.cache.txt` y `./blacklist.cache.managed.txt` relativos
+# al CWD; ver ADR-0027)
+blacklist.cache*
