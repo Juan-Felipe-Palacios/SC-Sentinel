@@ -49,7 +49,14 @@ pub fn classify(data: &[u8]) -> Verdict {
         });
     }
     if data.len() > total {
-        return Verdict::Reject;
+        // La misma ADU repetida en el segmento es una retransmisión
+        // (fixture `neg_tcp_retransmission.bin`): se rechaza. Dos ADU
+        // distintas concatenadas por Nagle son tráfico legítimo: se
+        // clasifica la primera y el sobrante no invalida el veredicto.
+        let trailing = &data[total..];
+        if trailing.len() >= total && trailing[..total] == data[..total] {
+            return Verdict::Reject;
+        }
     }
 
     // Offset 7: primer byte de la PDU después de unit id.
@@ -118,10 +125,32 @@ mod tests {
     }
 
     #[test]
-    fn reject_con_bytes_de_mas() {
+    fn acepta_dos_adu_en_el_mismo_segmento() {
+        // Dos peticiones Modbus/TCP concatenadas en un mismo segmento TCP:
+        // se clasifica la primera y no se rechaza el sobrante.
+        let mut data = frame(0x03, 2, &[]);
+        data.extend_from_slice(&frame(0x04, 2, &[]));
+        assert_eq!(
+            classify(&data),
+            Verdict::Confirmed(Parsed {
+                protocol: Protocol::Modbus,
+                fn_code: Some(0x03),
+            })
+        );
+    }
+
+    #[test]
+    fn acepta_un_byte_de_relleno_tras_la_adu() {
+        // Un byte extra no convierte una ADU válida en tráfico ajeno.
         let mut data = frame(0x03, 2, &[]);
         data.push(0x00);
-        assert_eq!(classify(&data), Verdict::Reject);
+        assert_eq!(
+            classify(&data),
+            Verdict::Confirmed(Parsed {
+                protocol: Protocol::Modbus,
+                fn_code: Some(0x03),
+            })
+        );
     }
 
     #[test]

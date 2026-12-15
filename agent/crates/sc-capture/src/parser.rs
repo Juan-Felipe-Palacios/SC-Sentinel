@@ -38,6 +38,9 @@ struct Ipv4Header {
     protocol: u8,
     /// Desplazamiento del transporte desde el inicio de la trama.
     transport_start: usize,
+    /// Fin del datagrama IPv4 (`total_length`) acotado a la trama capturada.
+    /// El relleno Ethernet o los bytes posteriores no son carga del datagrama.
+    datagram_end: usize,
     /// `true` para datagramas fragmentados: sin estado no se pueden
     /// reensamblar, así que se ignoran.
     fragment: bool,
@@ -117,6 +120,14 @@ fn read_ipv4(packet: &[u8]) -> Result<Option<Ipv4Header>, ParseError> {
     let flags_frag = u16::from_be_bytes([packet[ip_start + 6], packet[ip_start + 7]]);
     let fragment = (flags_frag & 0x2000) != 0 || (flags_frag & 0x1fff) != 0;
 
+    // `total_length` incluye el encabezado IP. Si la captura viene truncada
+    // (`snaplen`), se acota a lo realmente capturado.
+    let total_length = u16::from_be_bytes([packet[ip_start + 2], packet[ip_start + 3]]) as usize;
+    if total_length < ihl {
+        return Err(ParseError::IpMalformed);
+    }
+    let datagram_end = (ip_start + total_length).min(packet.len());
+
     Ok(Some(Ipv4Header {
         src: ip_to_u128_v4([
             packet[ip_start + 12],
@@ -132,6 +143,7 @@ fn read_ipv4(packet: &[u8]) -> Result<Option<Ipv4Header>, ParseError> {
         ]),
         protocol: packet[ip_start + 9],
         transport_start: ip_start + ihl,
+        datagram_end,
         fragment,
     }))
 }
@@ -382,19 +394,17 @@ fn flow_tcp(
         return Err(ParseError::TransportMalformed);
     }
 
-    // Si la captura trunca el paquete tras el encabezado, el payload visible
-    // es 0 (pasa igual con capturas cortas); no es un error.
+    // La carga termina en el fin del datagrama IP: el relleno Ethernet y los
+    // bytes posteriores no cuentan. Si la captura truncó el datagrama, se usa
+    // lo capturado; si no hay carga visible, es 0 y no es un error.
     let payload_start = start + data_offset;
-    let payload_len = if packet.len() >= payload_start {
-        packet.len() - payload_start
-    } else {
-        0
-    };
-    let payload = if packet.len() >= payload_start {
-        &packet[payload_start..]
+    let payload_end = header.datagram_end.min(packet.len());
+    let payload = if payload_end > payload_start {
+        &packet[payload_start..payload_end]
     } else {
         &[]
     };
+    let payload_len = payload.len();
 
     let src_port = u16::from_be_bytes([packet[start], packet[start + 1]]);
     let dst_port = u16::from_be_bytes([packet[start + 2], packet[start + 3]]);
@@ -489,15 +499,17 @@ fn flow_udp(
     let dst_port = u16::from_be_bytes([packet[start + 2], packet[start + 3]]);
     let datagram_len = u16::from_be_bytes([packet[start + 4], packet[start + 5]]);
     // La longitud del datagrama incluye los 8 bytes del encabezado UDP.
-    let payload_len = (datagram_len as usize).saturating_sub(UDP_HEADER_LEN);
+    let udp_payload_len = (datagram_len as usize).saturating_sub(UDP_HEADER_LEN);
     let payload_start = start + UDP_HEADER_LEN;
-    let payload = if packet.len() >= payload_start + payload_len {
-        &packet[payload_start..payload_start + payload_len]
-    } else if packet.len() > payload_start {
-        &packet[payload_start..]
+    let payload_end = header
+        .datagram_end
+        .min(payload_start.saturating_add(udp_payload_len));
+    let payload = if payload_end > payload_start {
+        &packet[payload_start..payload_end]
     } else {
         &[]
     };
+    let payload_len = payload.len();
 
     let ot = ot_observation_from_payload(
         ot_hmac_key,
@@ -562,7 +574,15 @@ fn ot_observation_from_payload(
     if payload.is_empty() || ctx.duplicate {
         return None;
     }
-    let (_offset, verdict) = sc_ot::classify_aligned(payload);
+    // El disector solo necesita cabeceras y PDU cortas: se acota la ventana
+    // para que una trama GSO o jumbo no encarezca la ruta caliente.
+    const MAX_INSPECT: usize = 512;
+    let segment = if payload.len() > MAX_INSPECT {
+        &payload[..MAX_INSPECT]
+    } else {
+        payload
+    };
+    let (_offset, verdict) = sc_ot::classify_aligned(segment);
     let parsed = verdict.parsed()?;
     let protocol = parsed.protocol;
     let canonical = protocol.canonical_port();
@@ -1169,5 +1189,35 @@ mod tests {
             )
             .expect("sin error");
         assert!(ot.is_none(), "un flujo expirado no conserva orientacion");
+    }
+
+    #[test]
+    fn el_relleno_ethernet_no_cuenta_como_carga() {
+        let syn = tcp_seq(49152, 502, 0x02, 1, &[]);
+        let data = tcp_seq(49152, 502, 0x18, 2, b"hola");
+        let mut frame = ipv4(LOCAL, REMOTE, 6, 0x4000, &data);
+        // Relleno Ethernet hasta la trama mínima: queda fuera del datagrama IP.
+        frame.extend_from_slice(&[0u8; 20]);
+        let mut parser = PacketParser::new(None);
+        parser
+            .parse(&local(LOCAL), &ipv4(LOCAL, REMOTE, 6, 0x4000, &syn), 0)
+            .expect("sin error");
+        let (flow, _) = parser.parse(&local(LOCAL), &frame, 1).expect("sin error");
+        let flow = flow.expect("flujo local");
+        assert_eq!(flow.bytes, 4, "solo la carga TCP, no el relleno");
+    }
+
+    proptest::proptest! {
+        #![proptest_config(proptest::prelude::ProptestConfig::with_cases(512))]
+
+        /// Una trama arbitraria nunca debe provocar un pánico: el parser
+        /// devuelve error, `None` o un flujo (auditoría 0.1.16, H-15).
+        #[test]
+        fn ninguna_trama_arbitraria_provoca_panico(
+            bytes in proptest::collection::vec(proptest::prelude::any::<u8>(), 0..1600)
+        ) {
+            let local = LocalIpSet(HashSet::new());
+            let _ = parse_packet(&local, &bytes, 0, Some(b"clave-de-prueba"));
+        }
     }
 }

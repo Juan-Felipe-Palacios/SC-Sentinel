@@ -286,6 +286,18 @@ impl WindowAggregator {
             );
             *last_dropped = dropped;
         }
+        let (hosts_dropped, local_hosts_dropped, port_connections_dropped) =
+            accumulator.dropped_counters();
+        if hosts_dropped > 0 || local_hosts_dropped > 0 || port_connections_dropped > 0 {
+            tracing::warn!(
+                event = "aggregate_drops",
+                window_start = bounds.start,
+                hosts_dropped,
+                local_hosts_dropped,
+                port_connections_dropped,
+                "cotas del acumulador alcanzadas: entradas descartadas en la ventana"
+            );
+        }
         let window = Window {
             id: format!("win_{}", bounds.id_counter),
             start: chrono::DateTime::<chrono::Utc>::from_timestamp(bounds.start, 0).unwrap(),
@@ -300,7 +312,15 @@ impl WindowAggregator {
             window,
             bounds.id_counter,
         );
-        let _ = snapshots.send(aggregated).await;
+        if snapshots.send(aggregated).await.is_err() {
+            // El canal de snapshots está cerrado: la ventana se pierde y debe
+            // quedar registrado en vez de desaparecer en silencio.
+            tracing::warn!(
+                event = "snapshot_dropped",
+                window = %bounds.start,
+                "canal de snapshots cerrado: ventana no entregada al spooler"
+            );
+        }
     }
 }
 

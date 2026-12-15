@@ -427,7 +427,9 @@ pub fn build_ot_block(
         .collect();
     OtBlock {
         engine: "passive".to_string(),
-        capture_mode: "span".to_string(),
+        // SPAN es captura en vivo; el contrato solo admite `live` u `offline`
+        // (`docs/contracts/window-snapshot.v1.schema.json:105`).
+        capture_mode: "live".to_string(),
         truncated: false,
         events,
         protocols,

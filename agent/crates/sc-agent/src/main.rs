@@ -11,7 +11,7 @@ use sc_collector::{
     Collector, CollectorConfig, CollectorHandle, CollectorMetrics, ListenerConfig, ProtocolFilter,
 };
 use sc_config::{AgentConfig, CollectorSection};
-use sc_detect::{Allowlist, Blacklist, DetectorConfig, OtConfig, OtDetector};
+use sc_detect::{Allowlist, Blacklist, BlacklistError, DetectorConfig, OtConfig, OtDetector};
 use sc_geo::{GeoLite2Asn, GeoLite2Country, NoLookup};
 use sc_sync::{
     build_envelope, rebase_device_id, Applied, DeviceInfo, IngestClient, Spool, SpoolConfig,
@@ -31,7 +31,11 @@ use tokio::sync::{mpsc, watch, Mutex};
 #[cfg(windows)]
 mod service;
 
-/// Tope para drenar ventana activa, cola de sync y spool antes de salir.
+/// Tope para drenar la ventana activa del aggregator al apagar. Es más largo
+/// que el de sync porque una ventana en curso puede estar escribiendo en el
+/// spool y abortarla pierde hasta 30 s de captura (auditoría 0.1.16, H-16).
+const WINDOW_DRAIN_TIMEOUT: Duration = Duration::from_secs(15);
+/// Tope para drenar la cola de sync y el spool antes de salir.
 const DRAIN_TIMEOUT: Duration = Duration::from_secs(5);
 /// Vueltas máximas del drenaje final de sync (un batch de 10 por vuelta).
 const DRAIN_ATTEMPTS: usize = 5;
@@ -190,38 +194,81 @@ fn derive_ot_host_key(args: &Args, ip: Ipv4Addr) -> i32 {
     }
 }
 
+/// Tope de la descarga del feed upstream: el archivo real ronda 60 MB; por
+/// encima de esto se rechaza para no llenar memoria con una respuesta hostil.
+const MAX_BLACKLIST_BYTES: usize = 64 * 1024 * 1024;
+/// Tope por página de la blacklist gestionada (el servidor limita a 10 000
+/// entradas; 8 MiB deja margen para notas largas).
+const MAX_MANAGED_PAGE_BYTES: usize = 8 * 1024 * 1024;
+
+/// Lee el cuerpo con tope de tamaño. Un `Content-Length` mentiroso no basta:
+/// se acumula lo recibido y se corta al superar el tope.
+async fn read_limited_text(resp: reqwest::Response, max_bytes: usize) -> Result<String, String> {
+    if let Some(len) = resp.content_length() {
+        if len > max_bytes as u64 {
+            return Err(format!(
+                "respuesta demasiado grande ({len} bytes; tope {max_bytes})"
+            ));
+        }
+    }
+    let mut body: Vec<u8> = Vec::new();
+    let mut resp = resp;
+    while let Some(chunk) = resp.chunk().await.map_err(|e| e.to_string())? {
+        if body.len() + chunk.len() > max_bytes {
+            return Err(format!("respuesta supera el tope de {max_bytes} bytes"));
+        }
+        body.extend_from_slice(&chunk);
+    }
+    String::from_utf8(body).map_err(|e| format!("respuesta no UTF-8: {e}"))
+}
+
 /// Descarga el texto de una blacklist desde una URL (sin imprimir secretos).
 async fn fetch_blacklist_text(url: &str) -> Result<String, String> {
+    // Sin redirects: la validación del config solo vio la URL configurada y un
+    // 3xx podría apuntar a loopback o a un rango privado (SSRF).
     let client = reqwest::Client::builder()
         .timeout(std::time::Duration::from_secs(60))
+        .redirect(reqwest::redirect::Policy::none())
         .build()
         .map_err(|e| e.to_string())?;
     let resp = client.get(url).send().await.map_err(|e| e.to_string())?;
     if !resp.status().is_success() {
         return Err(format!("HTTP {}", resp.status()));
     }
-    resp.text().await.map_err(|e| e.to_string())
+    read_limited_text(resp, MAX_BLACKLIST_BYTES).await
 }
 
 /// Escribe el cache de forma atómica y solo si la lista tiene entradas válidas.
 /// Una descarga corrupta no debe contaminar el cache offline del próximo arranque.
-fn write_blacklist_cache_atomically(cache_path: &std::path::Path, text: &str, list: &Blacklist) {
+/// El fallo se devuelve para exponerlo: perder el cache en silencio deja al
+/// próximo arranque con una lista vieja o sin lista.
+fn write_blacklist_cache_atomically(
+    cache_path: &std::path::Path,
+    text: &str,
+    list: &Blacklist,
+) -> Result<(), String> {
     if list.is_empty() {
-        return;
+        return Ok(());
     }
-    let tmp = PathBuf::from(format!("{}.tmp", cache_path.display()));
-    if std::fs::write(&tmp, text).is_ok() && std::fs::rename(&tmp, cache_path).is_err() {
-        let _ = std::fs::remove_file(&tmp);
-    }
+    write_atomically(cache_path, text)
 }
 
 /// Cache de la blacklist gestionada. A diferencia del cache upstream, una
 /// lista vacía sí se escribe: el operador puede borrar todas sus entradas.
-fn write_managed_cache_atomically(cache_path: &std::path::Path, text: &str) {
+fn write_managed_cache_atomically(cache_path: &std::path::Path, text: &str) -> Result<(), String> {
+    write_atomically(cache_path, text)
+}
+
+/// `write` a `.tmp` + `rename` sobre el destino. Devuelve el motivo del fallo
+/// con las dos rutas para que `/status` y el log lo identifiquen.
+fn write_atomically(cache_path: &std::path::Path, text: &str) -> Result<(), String> {
     let tmp = PathBuf::from(format!("{}.tmp", cache_path.display()));
-    if std::fs::write(&tmp, text).is_ok() && std::fs::rename(&tmp, cache_path).is_err() {
+    std::fs::write(&tmp, text).map_err(|e| format!("escritura {}: {e}", tmp.display()))?;
+    if let Err(e) = std::fs::rename(&tmp, cache_path) {
         let _ = std::fs::remove_file(&tmp);
+        return Err(format!("renombrado a {}: {e}", cache_path.display()));
     }
+    Ok(())
 }
 
 /// Capas de la blacklist aplicada (§8.7 del plan blacklist-bitwire):
@@ -274,6 +321,9 @@ async fn fetch_managed_blacklist(
 ) -> Result<FetchedManagedBlacklist, String> {
     let client = reqwest::Client::builder()
         .timeout(std::time::Duration::from_secs(30))
+        // Sin redirects: el host configurado ya se validó; un 3xx podría
+        // redirigir a loopback o a la red privada del nodo.
+        .redirect(reqwest::redirect::Policy::none())
         .build()
         .map_err(|e| e.to_string())?;
 
@@ -311,7 +361,7 @@ async fn fetch_managed_blacklist(
                 .map(str::to_string);
         }
 
-        let body = response.text().await.map_err(|e| e.to_string())?;
+        let body = read_limited_text(response, MAX_MANAGED_PAGE_BYTES).await?;
         let page: ManagedBlacklistResponse =
             serde_json::from_str(&body).map_err(|e| format!("respuesta inválida: {e}"))?;
         entries.extend(page.entries);
@@ -344,14 +394,28 @@ mod blacklist_cache_tests {
         let (list, discarded) = Blacklist::from_lines_lenient("203.0.113.5\nno-es-una-ip\n");
         assert_eq!(list.len(), 1);
         assert_eq!(discarded, 1);
-        write_blacklist_cache_atomically(&cache, "203.0.113.5\n", &list);
+        write_blacklist_cache_atomically(&cache, "203.0.113.5\n", &list).expect("cache escribible");
         assert_eq!(std::fs::read_to_string(&cache).unwrap(), "203.0.113.5\n");
 
         // Una lista vacía no sobreescribe el cache previo.
-        write_blacklist_cache_atomically(&cache, "", &Blacklist::default());
+        write_blacklist_cache_atomically(&cache, "", &Blacklist::default())
+            .expect("lista vacía es un no-op correcto");
         assert_eq!(std::fs::read_to_string(&cache).unwrap(), "203.0.113.5\n");
 
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn el_fallo_de_escritura_del_cache_se_reporta() {
+        let dir = std::env::temp_dir().join(format!("sc-bl-err-{}", std::process::id()));
+        let cache = dir
+            .join("subdirectorio-inexistente")
+            .join("blacklist.cache.txt");
+        let list = Blacklist::from_lines("203.0.113.5\n").expect("lista valida");
+
+        let error = write_blacklist_cache_atomically(&cache, "203.0.113.5\n", &list)
+            .expect_err("el destino no existe");
+        assert!(error.contains("escritura"), "mensaje inesperado: {error}");
     }
 }
 
@@ -661,7 +725,13 @@ pub(crate) async fn run_agent(args: Args) -> i32 {
                         eprintln!("sc-sentinel-agent: blacklist descargada con {discarded} líneas descartadas");
                     }
                     // Escritura atómica y solo con al menos una entrada válida.
-                    write_blacklist_cache_atomically(&cache_path, &text, &list);
+                    if let Err(error) = write_blacklist_cache_atomically(&cache_path, &text, &list)
+                    {
+                        health.note_error(format!("cache de blacklist: {error}"));
+                        eprintln!(
+                            "sc-sentinel-agent: no se pudo escribir el cache de blacklist ({error})"
+                        );
+                    }
                     (Blacklist::default(), list, "url".to_string())
                 }
             }
@@ -706,7 +776,22 @@ pub(crate) async fn run_agent(args: Args) -> i32 {
         .map(|path| PathBuf::from(format!("{}.managed", path.display())))
         .unwrap_or_else(|| PathBuf::from("./blacklist.cache.managed.txt"));
     let managed_blacklist = if config.detection.managed_blacklist_url.is_some() {
-        Blacklist::from_path(&managed_cache_path).unwrap_or_default()
+        match Blacklist::from_path(&managed_cache_path) {
+            Ok(list) => list,
+            // Primer arranque: no hay cache todavía, no es un error.
+            Err(BlacklistError::Io { source, .. })
+                if source.kind() == std::io::ErrorKind::NotFound =>
+            {
+                Blacklist::default()
+            }
+            Err(error) => {
+                // Un cache ilegible o corrupto no debe pasar inadvertido: el
+                // agente arrancaría sin las entradas gestionadas sin decirlo.
+                eprintln!("sc-sentinel-agent: cache de blacklist gestionada ilegible: {error}");
+                health.note_error(format!("cache de blacklist gestionada: {error}"));
+                Blacklist::default()
+            }
+        }
     } else {
         Blacklist::default()
     };
@@ -1347,7 +1432,14 @@ pub(crate) async fn run_agent(args: Args) -> i32 {
                                     "blacklist: {discarded} líneas descartadas"
                                 ));
                             }
-                            write_blacklist_cache_atomically(&cache_path, &text, &list);
+                            if let Err(error) =
+                                write_blacklist_cache_atomically(&cache_path, &text, &list)
+                            {
+                                health_refresh.note_error(format!("cache de blacklist: {error}"));
+                                eprintln!(
+                                    "sc-sentinel-agent: no se pudo escribir el cache de blacklist ({error})"
+                                );
+                            }
                             let merged = {
                                 let mut guard = lock_layers(&layers_refresh);
                                 guard.upstream = list;
@@ -1403,7 +1495,12 @@ pub(crate) async fn run_agent(args: Args) -> i32 {
                                 "blacklist gestionada: {discarded} entradas descartadas"
                             ));
                         }
-                        write_managed_cache_atomically(&cache_path, &text);
+                        if let Err(error) = write_managed_cache_atomically(&cache_path, &text) {
+                            health_managed.note_error(format!("cache de blacklist: {error}"));
+                            eprintln!(
+                                "sc-sentinel-agent: no se pudo escribir el cache de blacklist gestionada ({error})"
+                            );
+                        }
                         let merged = {
                             let mut guard = lock_layers(&layers_managed);
                             guard.managed = list;
@@ -1458,7 +1555,7 @@ pub(crate) async fn run_agent(args: Args) -> i32 {
     #[cfg(windows)]
     {
         // SCM Stop: informa StopPending antes del drenaje (puede tardar hasta
-        // DRAIN_TIMEOUT + sync) para que el SCM no declare timeout.
+        // WINDOW_DRAIN_TIMEOUT + DRAIN_TIMEOUT) para que el SCM no declare timeout.
         crate::service::report_stop_pending();
     }
 
@@ -1476,7 +1573,7 @@ pub(crate) async fn run_agent(args: Args) -> i32 {
 
     // 1) Ventana activa: se emite cuando el aggregator cierra el canal de snapshots.
     if !aggregator_done
-        && tokio::time::timeout(DRAIN_TIMEOUT, &mut aggregator_handle)
+        && tokio::time::timeout(WINDOW_DRAIN_TIMEOUT, &mut aggregator_handle)
             .await
             .is_err()
     {
@@ -1484,6 +1581,8 @@ pub(crate) async fn run_agent(args: Args) -> i32 {
             event = "window_dropped",
             "drenaje agotado: se descarta la ventana en curso"
         );
+        // Pérdida de datos: además del log, queda visible en `/status`.
+        health.note_error("drenaje agotado: ventana de captura descartada".to_string());
         aggregator_handle.abort();
     }
     let _ = spooler_handle.await;
@@ -1737,7 +1836,19 @@ async fn sync_pass(
     loop {
         let batches = {
             let mut s = spool.lock().await;
-            s.next_batch(10).unwrap_or_default()
+            match s.next_batch(10) {
+                Ok(batches) => batches,
+                Err(error) => {
+                    // Un fallo de lectura no significa spool vacío: reintentar
+                    // con backoff en vez de dar la pasada por drenada.
+                    tracing::error!(
+                        event = "spool_read_failed",
+                        %error,
+                        "no se pudo leer el spool; se reintentará"
+                    );
+                    return SyncOutcome::Retry;
+                }
+            }
         };
 
         if batches.is_empty() {

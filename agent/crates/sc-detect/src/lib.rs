@@ -108,11 +108,11 @@ pub fn detect(window: &Window, input: &DetectionInput, config: &DetectorConfig) 
         // Un host en la allowlist no genera alertas deterministas.
         if let Some(ip) = host.ip_display.as_deref() {
             if ip.parse::<std::net::IpAddr>().ok().map(|a| {
-                let u = match a {
-                    std::net::IpAddr::V4(v) => u32::from(v) as u128,
-                    std::net::IpAddr::V6(v) => u128::from_be_bytes(v.octets()),
+                let (u, v6) = match a {
+                    std::net::IpAddr::V4(v) => (u32::from(v) as u128, false),
+                    std::net::IpAddr::V6(v) => (u128::from_be_bytes(v.octets()), true),
                 };
-                config.allowlist.lookup(u).is_some()
+                config.allowlist.lookup_with_family(u, v6).is_some()
             }) == Some(true)
             {
                 continue;

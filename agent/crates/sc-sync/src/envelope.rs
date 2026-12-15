@@ -215,7 +215,7 @@ mod tests {
         ot_evidence.insert("client".to_string(), "fe80::1".to_string());
         snap.ot = Some(OtBlock {
             engine: "sc-ot".to_string(),
-            capture_mode: "passive".to_string(),
+            capture_mode: "live".to_string(),
             truncated: false,
             events: vec![OtEvent {
                 rule: "ot_new_master".to_string(),

@@ -18,6 +18,12 @@ const MAX_TRACKED_DESTINATIONS: usize = 4096;
 /// entera (se recalienta sola): acota la memoria sin lógica de desalojo.
 const KEY_CACHE_MAX: usize = 16_384;
 
+/// Cota de hosts distintos por mapa (`hosts`, `local_hosts`) en una ventana.
+/// Un escaneo horizontal o tráfico spoofeado no debe convertir el acumulador
+/// en un mapa sin límite; los hosts por encima del tope se descartan y se
+/// cuentan para reportarlo en `/status` (auditoría 0.1.16, H-02).
+const MAX_TRACKED_HOSTS: usize = 65_536;
+
 #[derive(Clone)]
 struct HostAccum {
     bytes_in: u64,
@@ -72,6 +78,11 @@ pub struct Accumulator {
     /// Caché `ip → clave del host`. Elimina los dos HMAC-SHA256 por flujo: se
     /// paga uno por IP distinta, y sobrevive a la rotación de ventana.
     key_cache: HashMap<u128, u128>,
+    /// Flujos descartados por superar `MAX_TRACKED_HOSTS` (hosts o locales).
+    hosts_dropped: u64,
+    local_hosts_dropped: u64,
+    /// Conexiones de puerto descartadas por superar el tope por puerto.
+    port_connections_dropped: u64,
     /// Observaciones OT normalizadas capturadas en esta ventana.
     pub ot_observations: Vec<OtObservation>,
 }
@@ -94,8 +105,21 @@ impl Accumulator {
             countries: HashMap::new(),
             asns: HashMap::new(),
             key_cache: HashMap::new(),
+            hosts_dropped: 0,
+            local_hosts_dropped: 0,
+            port_connections_dropped: 0,
             ot_observations: Vec::new(),
         }
+    }
+
+    /// Descarte acumulado en la ventana: hosts/remotos, locales y conexiones de
+    /// puerto que no entraron por superar las cotas de memoria.
+    pub fn dropped_counters(&self) -> (u64, u64, u64) {
+        (
+            self.hosts_dropped,
+            self.local_hosts_dropped,
+            self.port_connections_dropped,
+        )
     }
 
     /// Cierra la ventana: devuelve un acumulador vacío que hereda la caché
@@ -169,40 +193,48 @@ impl Accumulator {
         };
 
         let host_key_value = self.host_key_cached(host_ip);
-        let entry = self
-            .hosts
-            .entry(host_key_value)
-            .or_insert_with(|| HostAccum::new(host_ip));
-        entry.packets += packets;
-        if is_in {
-            entry.bytes_in += bytes;
-            // Señales de escaneo entrante: el peer remoto toca puertos del
-            // extremo local. Se cuentan intentos y puertos distintos por peer.
-            entry.inbound_connections = entry.inbound_connections.saturating_add(1);
-            if entry.inbound_ports.len() < MAX_TRACKED_DESTINATIONS {
-                entry.inbound_ports.insert(flow.dst_port);
-            }
-            // El peer remoto también necesita sus destinos para blacklist:
-            // en un flujo entrante el remoto es el origen.
-            if entry.destinations.len() < MAX_TRACKED_DESTINATIONS {
-                entry.destinations.insert(flow.src_ip);
-            }
+        let track_host =
+            self.hosts.contains_key(&host_key_value) || self.hosts.len() < MAX_TRACKED_HOSTS;
+        if !track_host {
+            self.hosts_dropped = self.hosts_dropped.saturating_add(1);
         } else {
-            entry.bytes_out += bytes;
-            // Señales de detección: solo flujos salientes. Se acotan para que
-            // una ventana con un escaneo no haga crecer el estado sin límite.
-            entry.dst_ports.insert(flow.dst_port);
-            if entry.destinations.len() < MAX_TRACKED_DESTINATIONS {
-                entry.destinations.insert(flow.dst_ip);
-            }
-            if entry.outbound_targets.len() < MAX_TRACKED_DESTINATIONS {
-                entry.outbound_targets.insert((flow.dst_ip, flow.dst_port));
-            }
-            if flow.protocol == Protocol::Udp && flow.dst_port == 53 {
-                if entry.dns_targets.len() < MAX_TRACKED_DESTINATIONS {
-                    entry.dns_targets.insert((flow.dst_ip, flow.src_port));
+            let entry = self
+                .hosts
+                .entry(host_key_value)
+                .or_insert_with(|| HostAccum::new(host_ip));
+            entry.packets += packets;
+            if is_in {
+                entry.bytes_in += bytes;
+                // Señales de escaneo entrante: el peer remoto toca puertos del
+                // extremo local. Se cuentan intentos y puertos distintos por peer.
+                entry.inbound_connections = entry.inbound_connections.saturating_add(1);
+                if entry.inbound_ports.len() < MAX_TRACKED_DESTINATIONS {
+                    entry.inbound_ports.insert(flow.dst_port);
                 }
-                entry.dns_bytes = entry.dns_bytes.saturating_add(bytes);
+                // El peer remoto también necesita sus destinos para blacklist:
+                // en un flujo entrante el remoto es el origen.
+                if entry.destinations.len() < MAX_TRACKED_DESTINATIONS {
+                    entry.destinations.insert(flow.src_ip);
+                }
+            } else {
+                entry.bytes_out += bytes;
+                // Señales de detección: solo flujos salientes. Se acotan para que
+                // una ventana con un escaneo no haga crecer el estado sin límite.
+                if entry.dst_ports.len() < MAX_TRACKED_DESTINATIONS {
+                    entry.dst_ports.insert(flow.dst_port);
+                }
+                if entry.destinations.len() < MAX_TRACKED_DESTINATIONS {
+                    entry.destinations.insert(flow.dst_ip);
+                }
+                if entry.outbound_targets.len() < MAX_TRACKED_DESTINATIONS {
+                    entry.outbound_targets.insert((flow.dst_ip, flow.dst_port));
+                }
+                if flow.protocol == Protocol::Udp && flow.dst_port == 53 {
+                    if entry.dns_targets.len() < MAX_TRACKED_DESTINATIONS {
+                        entry.dns_targets.insert((flow.dst_ip, flow.src_port));
+                    }
+                    entry.dns_bytes = entry.dns_bytes.saturating_add(bytes);
+                }
             }
         }
 
@@ -214,30 +246,38 @@ impl Accumulator {
             Direction::Out => flow.src_ip,
         };
         let local_key = self.host_key_cached(local_ip);
-        let local = self
-            .local_hosts
-            .entry(local_key)
-            .or_insert_with(|| HostAccum::new(local_ip));
-        local.packets += packets;
-        if is_in {
-            local.bytes_in += bytes;
+        let track_local =
+            self.local_hosts.contains_key(&local_key) || self.local_hosts.len() < MAX_TRACKED_HOSTS;
+        if !track_local {
+            self.local_hosts_dropped = self.local_hosts_dropped.saturating_add(1);
         } else {
-            local.bytes_out += bytes;
-        }
-        local.dst_ports.insert(flow.dst_port);
-        let remote_ip = if is_in { flow.src_ip } else { flow.dst_ip };
-        if local.destinations.len() < MAX_TRACKED_DESTINATIONS {
-            local.destinations.insert(remote_ip);
-        }
-        if !is_in {
-            if local.outbound_targets.len() < MAX_TRACKED_DESTINATIONS {
-                local.outbound_targets.insert((flow.dst_ip, flow.dst_port));
+            let local = self
+                .local_hosts
+                .entry(local_key)
+                .or_insert_with(|| HostAccum::new(local_ip));
+            local.packets += packets;
+            if is_in {
+                local.bytes_in += bytes;
+            } else {
+                local.bytes_out += bytes;
             }
-            if flow.protocol == Protocol::Udp && flow.dst_port == 53 {
-                if local.dns_targets.len() < MAX_TRACKED_DESTINATIONS {
-                    local.dns_targets.insert((flow.dst_ip, flow.src_port));
+            if local.dst_ports.len() < MAX_TRACKED_DESTINATIONS {
+                local.dst_ports.insert(flow.dst_port);
+            }
+            let remote_ip = if is_in { flow.src_ip } else { flow.dst_ip };
+            if local.destinations.len() < MAX_TRACKED_DESTINATIONS {
+                local.destinations.insert(remote_ip);
+            }
+            if !is_in {
+                if local.outbound_targets.len() < MAX_TRACKED_DESTINATIONS {
+                    local.outbound_targets.insert((flow.dst_ip, flow.dst_port));
                 }
-                local.dns_bytes = local.dns_bytes.saturating_add(bytes);
+                if flow.protocol == Protocol::Udp && flow.dst_port == 53 {
+                    if local.dns_targets.len() < MAX_TRACKED_DESTINATIONS {
+                        local.dns_targets.insert((flow.dst_ip, flow.src_port));
+                    }
+                    local.dns_bytes = local.dns_bytes.saturating_add(bytes);
+                }
             }
         }
 
@@ -249,9 +289,13 @@ impl Accumulator {
         let port_key = (port, proto);
         let pentry = self.ports.entry(port_key).or_default();
         pentry.bytes += bytes;
-        pentry
-            .connections
-            .insert((flow.src_ip, flow.dst_ip, flow.src_port, flow.dst_port));
+        if pentry.connections.len() < MAX_TRACKED_DESTINATIONS {
+            pentry
+                .connections
+                .insert((flow.src_ip, flow.dst_ip, flow.src_port, flow.dst_port));
+        } else {
+            self.port_connections_dropped = self.port_connections_dropped.saturating_add(1);
+        }
 
         if let Some(obs) = &update.ot {
             self.ot_observations.push(obs.clone());

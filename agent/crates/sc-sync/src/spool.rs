@@ -45,6 +45,10 @@ pub struct BatchRow {
 pub struct RetentionReport {
     pub dropped_bytes: u64,
     pub dropped_windows: u64,
+    /// Operaciones de retención que fallaron (lectura o borrado). Se reporta
+    /// para que el daemon lo registre: silenciar un DELETE fallido deja crecer
+    /// el spool sin que nadie lo note.
+    pub errors: u64,
 }
 
 pub struct Spool {
@@ -156,45 +160,66 @@ impl Spool {
 
         let max_age_secs = i64::from(self.config.max_age_days) * 24 * 3600;
         let cutoff = now_s - max_age_secs;
-        let expired = self.collect_rows(
+        match self.collect_rows(
             "SELECT id, length(payload) FROM batches WHERE created_at < ?1 ORDER BY id ASC",
             params![cutoff],
-        );
-        self.drop_rows(&expired, &mut report);
+        ) {
+            Ok(expired) => self.drop_rows(&expired, &mut report),
+            Err(error) => {
+                report.errors += 1;
+                tracing::error!(event = "spool_retention_failed", %error, "no se pudieron leer las filas vencidas");
+            }
+        }
 
         let max_bytes = self.config.max_bytes;
         if max_bytes == 0 {
             return report;
         }
-        let total: i64 = self
-            .conn
-            .query_row(
-                "SELECT COALESCE(SUM(length(payload)), 0) FROM batches",
-                [],
-                |row| row.get(0),
-            )
-            .unwrap_or(0);
+        let total: i64 = match self.conn.query_row(
+            "SELECT COALESCE(SUM(length(payload)), 0) FROM batches",
+            [],
+            |row| row.get(0),
+        ) {
+            Ok(total) => total,
+            Err(error) => {
+                report.errors += 1;
+                tracing::error!(event = "spool_retention_failed", %error, "no se pudo medir el spool");
+                return report;
+            }
+        };
         if (total as u64) <= max_bytes {
             return report;
         }
         let mut excess = total as u64 - max_bytes;
-        let oldest = self.collect_rows(
+        let oldest = match self.collect_rows(
             "SELECT id, length(payload) FROM batches ORDER BY id ASC",
             [],
-        );
+        ) {
+            Ok(oldest) => oldest,
+            Err(error) => {
+                report.errors += 1;
+                tracing::error!(event = "spool_retention_failed", %error, "no se pudo listar el spool");
+                return report;
+            }
+        };
         for (row_id, bytes) in oldest {
             if excess == 0 {
                 break;
             }
-            if self
+            match self
                 .conn
                 .execute("DELETE FROM batches WHERE id = ?1", params![row_id])
-                .is_ok()
             {
-                let bytes = bytes.max(0) as u64;
-                report.dropped_bytes += bytes;
-                report.dropped_windows += 1;
-                excess = excess.saturating_sub(bytes);
+                Ok(_) => {
+                    let bytes = bytes.max(0) as u64;
+                    report.dropped_bytes += bytes;
+                    report.dropped_windows += 1;
+                    excess = excess.saturating_sub(bytes);
+                }
+                Err(error) => {
+                    report.errors += 1;
+                    tracing::error!(event = "spool_retention_failed", %error, "no se pudo borrar una fila vencida");
+                }
             }
         }
         report
@@ -202,27 +227,36 @@ impl Spool {
 
     /// Materializa las filas a borrar antes de mutar la tabla (no se itera el
     /// statement mientras se ejecutan DELETE sobre las mismas filas).
-    fn collect_rows(&self, sql: &str, params: impl rusqlite::Params) -> Vec<(i64, i64)> {
+    fn collect_rows(
+        &self,
+        sql: &str,
+        params: impl rusqlite::Params,
+    ) -> Result<Vec<(i64, i64)>, SpoolError> {
+        let mut stmt = self.conn.prepare(sql)?;
+        let mapped = stmt.query_map(params, |row| {
+            Ok((row.get::<_, i64>(0)?, row.get::<_, i64>(1)?))
+        })?;
         let mut rows = Vec::new();
-        if let Ok(mut stmt) = self.conn.prepare(sql) {
-            if let Ok(mapped) = stmt.query_map(params, |row| {
-                Ok((row.get::<_, i64>(0)?, row.get::<_, i64>(1)?))
-            }) {
-                rows.extend(mapped.flatten());
-            }
+        for row in mapped {
+            rows.push(row?);
         }
-        rows
+        Ok(rows)
     }
 
     fn drop_rows(&mut self, rows: &[(i64, i64)], report: &mut RetentionReport) {
         for (row_id, bytes) in rows {
-            if self
+            match self
                 .conn
                 .execute("DELETE FROM batches WHERE id = ?1", params![row_id])
-                .is_ok()
             {
-                report.dropped_bytes += (*bytes).max(0) as u64;
-                report.dropped_windows += 1;
+                Ok(_) => {
+                    report.dropped_bytes += (*bytes).max(0) as u64;
+                    report.dropped_windows += 1;
+                }
+                Err(error) => {
+                    report.errors += 1;
+                    tracing::error!(event = "spool_retention_failed", %error, "no se pudo borrar una fila vencida");
+                }
             }
         }
     }

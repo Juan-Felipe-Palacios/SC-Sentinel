@@ -334,8 +334,13 @@ impl AgentConfig {
         // Las rutas relativas del config se resuelven contra el directorio del
         // propio archivo: como servicio el CWD es `C:\Windows\System32` y una
         // ruta relativa apuntaría a un lugar inesperado (o a nowhere).
-        config.resolve_paths_relative_to(path.parent().unwrap_or(Path::new(".")));
         config.with_env()?;
+        // Las rutas del archivo y las que llegan por entorno (`SC_SPOOL_PATH`,
+        // `SC_OT_ALLOWLIST_FILE`) se resuelven contra el directorio del config:
+        // como servicio el CWD es `C:\Windows\System32` y una ruta relativa
+        // apuntaría a un lugar inesperado. El orden importa: primero los
+        // overrides, para que también ellos queden absolutos.
+        config.resolve_paths_relative_to(path.parent().unwrap_or(Path::new(".")));
         Ok(config)
     }
 
@@ -623,115 +628,12 @@ impl AgentConfig {
                 expected: "0 (solo al arrancar) o al menos 2 horas",
             });
         }
-        // blacklist_url: solo HTTPS, sin userinfo ni host loopback/privado.
+        // blacklist_url y managed_blacklist_url: solo HTTPS y host público.
         if let Some(url) = &self.detection.blacklist_url {
-            let url = url.trim();
-            if !url.starts_with("https://") {
-                return Err(ConfigError::Invalid {
-                    field: "detection.blacklist_url",
-                    value: url.to_string(),
-                    expected: "URL https:// (sin loopback ni direcciones privadas)",
-                });
-            }
-            let authority = url
-                .strip_prefix("https://")
-                .unwrap_or(url)
-                .split(['/', '?', '#'])
-                .next()
-                .unwrap_or("");
-            if authority.contains('@') {
-                return Err(ConfigError::Invalid {
-                    field: "detection.blacklist_url",
-                    value: url.to_string(),
-                    expected: "URL sin userinfo (user:pass@host)",
-                });
-            }
-            let host = if let Some(bracketed) = authority.strip_prefix('[') {
-                bracketed.split(']').next().unwrap_or("")
-            } else {
-                authority.split(':').next().unwrap_or("")
-            };
-            if host.eq_ignore_ascii_case("localhost") {
-                return Err(ConfigError::Invalid {
-                    field: "detection.blacklist_url",
-                    value: url.to_string(),
-                    expected: "host público (no loopback)",
-                });
-            }
-            if let Ok(ip) = host.parse::<IpAddr>() {
-                if ip.is_loopback() || ip.is_unspecified() {
-                    return Err(ConfigError::Invalid {
-                        field: "detection.blacklist_url",
-                        value: url.to_string(),
-                        expected: "host público (no loopback ni unspecified)",
-                    });
-                }
-                let private = match ip {
-                    IpAddr::V4(v4) => v4.is_private(),
-                    IpAddr::V6(v6) => {
-                        // fc00::/7 (unique local) — equivalente a is_unique_local,
-                        // disponible solo desde Rust 1.84; se comprueba a mano.
-                        (u128::from_be_bytes(v6.octets()) >> 121) == 0b1111110
-                    }
-                };
-                if private {
-                    return Err(ConfigError::Invalid {
-                        field: "detection.blacklist_url",
-                        value: url.to_string(),
-                        expected: "host público (no dirección privada)",
-                    });
-                }
-            }
+            validate_public_https_url("detection.blacklist_url", url)?;
         }
-        // managed_blacklist_url: mismo criterio que blacklist_url.
         if let Some(url) = &self.detection.managed_blacklist_url {
-            let url = url.trim();
-            if !url.starts_with("https://") {
-                return Err(ConfigError::Invalid {
-                    field: "detection.managed_blacklist_url",
-                    value: url.to_string(),
-                    expected: "URL https:// (sin loopback ni direcciones privadas)",
-                });
-            }
-            let authority = url
-                .strip_prefix("https://")
-                .unwrap_or(url)
-                .split(['/', '?', '#'])
-                .next()
-                .unwrap_or("");
-            if authority.contains('@') {
-                return Err(ConfigError::Invalid {
-                    field: "detection.managed_blacklist_url",
-                    value: url.to_string(),
-                    expected: "URL sin userinfo (user:pass@host)",
-                });
-            }
-            let host = if let Some(bracketed) = authority.strip_prefix('[') {
-                bracketed.split(']').next().unwrap_or("")
-            } else {
-                authority.split(':').next().unwrap_or("")
-            };
-            let invalid_host = host.eq_ignore_ascii_case("localhost")
-                || host
-                    .parse::<IpAddr>()
-                    .map(|ip| match ip {
-                        IpAddr::V4(v4) => {
-                            v4.is_loopback() || v4.is_unspecified() || v4.is_private()
-                        }
-                        IpAddr::V6(v6) => {
-                            v6.is_loopback()
-                                || v6.is_unspecified()
-                                || (u128::from_be_bytes(v6.octets()) >> 121) == 0b1111110
-                        }
-                    })
-                    .unwrap_or(false);
-            if invalid_host {
-                return Err(ConfigError::Invalid {
-                    field: "detection.managed_blacklist_url",
-                    value: url.to_string(),
-                    expected: "host público (no loopback ni dirección privada)",
-                });
-            }
+            validate_public_https_url("detection.managed_blacklist_url", url)?;
         }
         Ok(())
     }
@@ -908,6 +810,94 @@ fn is_loopback_http(url: &str) -> bool {
     host.parse::<IpAddr>()
         .map(|address| address.is_loopback())
         .unwrap_or(false)
+}
+
+/// `true` si la dirección no es enrutable públicamente: loopback, privada,
+/// link-local, CGNAT (100.64.0.0/10), multicast, reservada, o una IPv6
+/// única/link-local/mapeada a una de esas. Se usa para descargar feeds y para
+/// el webhook: un host que resuelve aquí apuntaría a la red del propio nodo.
+fn is_non_public_ip(ip: IpAddr) -> bool {
+    match ip {
+        IpAddr::V4(v4) => {
+            let octets = v4.octets();
+            v4.is_loopback()
+                || v4.is_private()
+                || v4.is_link_local()
+                || v4.is_unspecified()
+                || v4.is_broadcast()
+                || v4.is_multicast()
+                || octets[0] == 0
+                || (octets[0] == 100 && (octets[1] & 0b1100_0000) == 64)
+                || octets[0] >= 240
+        }
+        IpAddr::V6(v6) => {
+            let segments = v6.segments();
+            v6.is_loopback()
+                || v6.is_unspecified()
+                || v6.is_multicast()
+                // fc00::/7 (unique local) y fe80::/10 (link-local).
+                || (segments[0] & 0xfe00) == 0xfc00
+                || (segments[0] & 0xffc0) == 0xfe80
+                || v6.to_ipv4_mapped()
+                    .is_some_and(|v4| is_non_public_ip(IpAddr::V4(v4)))
+        }
+    }
+}
+
+/// Exige `https://`, sin userinfo y con un host que no sea loopback, ni un
+/// rango privado, link-local, CGNAT, multicast o reservado. No resuelve DNS:
+/// el redirect y la resolución se controlan en la descarga (`main.rs`).
+fn validate_public_https_url(field: &'static str, url: &str) -> Result<(), ConfigError> {
+    let url = url.trim();
+    if !url.starts_with("https://") {
+        return Err(ConfigError::Invalid {
+            field,
+            value: url.to_string(),
+            expected: "URL https:// (sin loopback ni direcciones privadas)",
+        });
+    }
+    let authority = url
+        .strip_prefix("https://")
+        .unwrap_or(url)
+        .split(['/', '?', '#'])
+        .next()
+        .unwrap_or("");
+    if authority.contains('@') {
+        return Err(ConfigError::Invalid {
+            field,
+            value: url.to_string(),
+            expected: "URL sin userinfo (user:pass@host)",
+        });
+    }
+    let host = if let Some(bracketed) = authority.strip_prefix('[') {
+        bracketed.split(']').next().unwrap_or("")
+    } else {
+        authority.split(':').next().unwrap_or("")
+    };
+    if host.is_empty() {
+        return Err(ConfigError::Invalid {
+            field,
+            value: url.to_string(),
+            expected: "URL con host explícito",
+        });
+    }
+    if host.eq_ignore_ascii_case("localhost") || host.ends_with(".localhost") {
+        return Err(ConfigError::Invalid {
+            field,
+            value: url.to_string(),
+            expected: "host público (no loopback)",
+        });
+    }
+    if let Ok(ip) = host.parse::<IpAddr>() {
+        if is_non_public_ip(ip) {
+            return Err(ConfigError::Invalid {
+                field,
+                value: url.to_string(),
+                expected: "host público (no loopback, privado, link-local ni reservado)",
+            });
+        }
+    }
+    Ok(())
 }
 
 fn parse_bool(field: &'static str, raw: &str) -> Result<bool, ConfigError> {

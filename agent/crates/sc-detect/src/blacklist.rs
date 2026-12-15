@@ -35,8 +35,8 @@ pub enum BlacklistError {
 /// Una entrada de la blacklist, con su etiqueta original para la evidencia.
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Entry {
-    /// IP exacta.
-    Exact(u128),
+    /// IP exacta, con su familia (baja IPv6 puede valer lo mismo que una IPv4).
+    Exact { address: u128, v6: bool },
     /// Rango CIDR: red + prefijo + familia.
     Cidr { network: u128, prefix: u8, v6: bool },
 }
@@ -46,8 +46,15 @@ enum Entry {
 pub struct Blacklist {
     /// Etiquetas por entrada, en el mismo orden que `entries`.
     entries: Vec<(Entry, String)>,
-    /// Índice auxiliar para búsqueda exacta O(log n).
-    exact_index: BTreeMap<u128, usize>,
+    /// Índice auxiliar para búsqueda exacta O(log n), por familia e IP.
+    exact_index: BTreeMap<(bool, u128), usize>,
+    /// Índice de rangos CIDR por (familia, prefijo, red enmascarada).
+    ///
+    /// Evita recorrer todas las entradas en la ruta caliente: una IP solo puede
+    /// caer en un rango si coincide con su red enmascarada para ese prefijo. El
+    /// valor guarda el índice de la primera entrada con esa red, para conservar
+    /// la semántica de "primera coincidencia en orden de archivo".
+    cidr_index: BTreeMap<(bool, u8, u128), usize>,
 }
 
 impl Blacklist {
@@ -77,7 +84,8 @@ impl Blacklist {
 
     fn parse(raw: &str, strict: bool) -> Result<(Self, usize), BlacklistError> {
         let mut entries: Vec<(Entry, String)> = Vec::new();
-        let mut exact_index: BTreeMap<u128, usize> = BTreeMap::new();
+        let mut exact_index: BTreeMap<(bool, u128), usize> = BTreeMap::new();
+        let mut cidr_index: BTreeMap<(bool, u8, u128), usize> = BTreeMap::new();
         let mut discarded = 0usize;
 
         for (index, line) in raw.lines().enumerate() {
@@ -130,19 +138,23 @@ impl Blacklist {
                     },
                     value.to_string(),
                 ));
+                cidr_index
+                    .entry((v6, prefix, mask_network(network, prefix, v6)))
+                    .or_insert(idx);
                 // Si el prefijo es el máximo, también indexar como exacta.
                 if prefix == max_prefix {
-                    exact_index.insert(network, idx);
+                    exact_index.insert((v6, network), idx);
                 }
                 continue;
             }
 
             // IP exacta.
             if let Ok(ip) = value.parse::<IpAddr>() {
+                let v6 = matches!(ip, IpAddr::V6(_));
                 let u = ip_to_u128(ip);
                 let idx = entries.len();
-                entries.push((Entry::Exact(u), value.to_string()));
-                exact_index.insert(u, idx);
+                entries.push((Entry::Exact { address: u, v6 }, value.to_string()));
+                exact_index.insert((v6, u), idx);
                 continue;
             }
 
@@ -160,6 +172,7 @@ impl Blacklist {
             Self {
                 entries,
                 exact_index,
+                cidr_index,
             },
             discarded,
         ))
@@ -175,37 +188,48 @@ impl Blacklist {
 
     /// Cantidad de entradas que son rangos CIDR.
     pub fn cidr_count(&self) -> usize {
-        self.entries
-            .iter()
-            .filter(|(e, _)| matches!(e, Entry::Cidr { .. }))
-            .count()
+        self.cidr_index.len()
     }
 
     /// Busca una IP. Devuelve la etiqueta de la primera entrada que coincide
     /// (exacta o CIDR). Las entradas exactas tienen prioridad sobre los CIDR.
+    ///
+    /// Coste: O(log n) para la exacta y, si no hay, una búsqueda por cada
+    /// prefijo posible (33 para IPv4, 129 para IPv6). No recorre las entradas.
     pub fn lookup(&self, ip: u128) -> Option<&str> {
-        // Exacta primero.
-        if let Some(&idx) = self.exact_index.get(&ip) {
+        // La familia no se puede deducir de la magnitud: `::1` vale 1, igual
+        // que `0.0.0.1`. Quien conozca la familia debe usar
+        // `lookup_with_family`.
+        self.lookup_with_family(ip, ip > u32::MAX as u128)
+    }
+
+    /// Busca una IP con su familia explícita. Es la forma correcta cuando la
+    /// dirección viene de un `IpAddr` y puede ser IPv6 baja (`::1`, `::ffff:*`).
+    ///
+    /// Coste: O(log n) para la exacta y, si no hay, una búsqueda por cada
+    /// prefijo posible (33 para IPv4, 129 para IPv6). No recorre las entradas.
+    pub fn lookup_with_family(&self, ip: u128, is_v6: bool) -> Option<&str> {
+        // Exacta primero, por familia.
+        if let Some(&idx) = self.exact_index.get(&(is_v6, ip)) {
             return Some(self.entries[idx].1.as_str());
         }
-        // CIDR.
-        let is_v6 = ip > u32::MAX as u128;
-        for (entry, label) in &self.entries {
-            if let Entry::Cidr {
-                network,
-                prefix,
-                v6,
-            } = entry
-            {
-                if *v6 != is_v6 {
-                    continue;
-                }
-                if cidr_contains(*network, *prefix, ip, *v6) {
-                    return Some(label.as_str());
+        // CIDR: solo puede coincidir un rango que contenga la IP, así que se
+        // consultan las redes enmascaradas de cada prefijo.
+        let max_prefix: u8 = if is_v6 { 128 } else { 32 };
+        let mut first: Option<usize> = None;
+        for prefix in 0..=max_prefix {
+            let network = mask_network(ip, prefix, is_v6);
+            if let Some(&idx) = self.cidr_index.get(&(is_v6, prefix, network)) {
+                let better = match first {
+                    None => true,
+                    Some(current) => idx < current,
+                };
+                if better {
+                    first = Some(idx);
                 }
             }
         }
-        None
+        first.map(|idx| self.entries[idx].1.as_str())
     }
 
     /// Itera las etiquetas de todas las entradas (para reporte al dashboard).
@@ -217,7 +241,7 @@ impl Blacklist {
 /// Clave de deduplicación de una entrada, independiente de su etiqueta.
 fn entry_key(entry: &Entry) -> (u8, u128, u16) {
     match entry {
-        Entry::Exact(address) => (0, *address, 0),
+        Entry::Exact { address, v6 } => (0, *address, u16::from(*v6)),
         Entry::Cidr {
             network,
             prefix,
@@ -251,17 +275,21 @@ pub fn merge_blacklists(local: &Blacklist, upstream: &Blacklist, managed: &Black
             }
             let idx = merged.entries.len();
             match entry {
-                Entry::Exact(address) => {
-                    merged.exact_index.insert(*address, idx);
+                Entry::Exact { address, v6 } => {
+                    merged.exact_index.insert((*v6, *address), idx);
                 }
                 Entry::Cidr {
                     network,
                     prefix,
                     v6,
                 } => {
+                    merged
+                        .cidr_index
+                        .entry((*v6, *prefix, mask_network(*network, *prefix, *v6)))
+                        .or_insert(idx);
                     let max_prefix = if *v6 { 128 } else { 32 };
                     if *prefix == max_prefix {
-                        merged.exact_index.entry(*network).or_insert(idx);
+                        merged.exact_index.entry((*v6, *network)).or_insert(idx);
                     }
                 }
             }
@@ -279,16 +307,28 @@ fn ip_to_u128(ip: IpAddr) -> u128 {
     }
 }
 
-fn cidr_contains(network: u128, prefix: u8, ip: u128, v6: bool) -> bool {
-    let max = if v6 { 128 } else { 32 };
+/// Red enmascarada de una dirección para un prefijo dado (familia incluida).
+///
+/// `prefix == 0` devuelve 0 (cualquier IP coincide) y el prefijo máximo
+/// devuelve la dirección sin cambios.
+fn mask_network(address: u128, prefix: u8, v6: bool) -> u128 {
     if prefix == 0 {
-        return true;
+        return 0;
     }
-    if prefix >= max {
-        return network == ip;
+    if v6 {
+        if prefix >= 128 {
+            address
+        } else {
+            address & (u128::MAX << (128 - u32::from(prefix)))
+        }
+    } else {
+        let address = address as u32;
+        if prefix >= 32 {
+            u128::from(address)
+        } else {
+            u128::from(address & (u32::MAX << (32 - u32::from(prefix))))
+        }
     }
-    let shift = max - prefix;
-    (network >> shift) == (ip >> shift)
 }
 
 #[cfg(test)]
@@ -424,5 +464,59 @@ mod tests {
         assert!(list
             .lookup(u128::from(Ipv6Addr::new(0x2001, 0xdb9, 0, 0, 0, 0, 0, 1)))
             .is_none());
+    }
+
+    #[test]
+    fn el_indice_cidr_enmascara_la_red() {
+        // La red escrita no está alineada al prefijo: el índice debe enmascarar.
+        let list = Blacklist::from_lines("10.1.2.3/8\n").expect("lista");
+        assert_eq!(
+            list.lookup(u32::from(Ipv4Addr::new(10, 9, 9, 9)) as u128),
+            Some("10.1.2.3/8")
+        );
+        assert!(list
+            .lookup(u32::from(Ipv4Addr::new(11, 0, 0, 1)) as u128)
+            .is_none());
+    }
+
+    #[test]
+    fn gana_el_cidr_que_aparece_primero_en_el_archivo() {
+        // Semántica previa: primera coincidencia en orden de archivo, sin
+        // importar que el prefijo sea más o menos específico.
+        let list = Blacklist::from_lines("10.1.0.0/16\n10.0.0.0/8\n").expect("lista");
+        assert_eq!(
+            list.lookup(u32::from(Ipv4Addr::new(10, 1, 2, 3)) as u128),
+            Some("10.1.0.0/16")
+        );
+
+        let list = Blacklist::from_lines("10.0.0.0/8\n10.1.0.0/16\n").expect("lista");
+        assert_eq!(
+            list.lookup(u32::from(Ipv4Addr::new(10, 1, 2, 3)) as u128),
+            Some("10.0.0.0/8")
+        );
+    }
+
+    #[test]
+    fn un_cidr_de_prefijo_maximo_coincide_como_exacta() {
+        let list = Blacklist::from_lines("203.0.113.5/32\n").expect("lista");
+        assert_eq!(
+            list.lookup(u32::from(Ipv4Addr::new(203, 0, 113, 5)) as u128),
+            Some("203.0.113.5/32")
+        );
+        assert_eq!(list.cidr_count(), 1);
+    }
+
+    #[test]
+    fn la_familia_distingue_ipv4_de_ipv6_baja() {
+        // `0.0.0.1` y `::1` valen 1 como u128: la familia no se deduce del valor.
+        let list = Blacklist::from_lines("0.0.0.1\n::1\n").expect("lista");
+        assert_eq!(list.lookup_with_family(1, false), Some("0.0.0.1"));
+        assert_eq!(list.lookup_with_family(1, true), Some("::1"));
+        // Sin familia explícita, `lookup` infiere por magnitud: 1 no supera u32::MAX.
+        assert_eq!(list.lookup(1), Some("0.0.0.1"));
+
+        let list = Blacklist::from_lines("0.0.0.1\n").expect("lista");
+        assert_eq!(list.lookup_with_family(1, false), Some("0.0.0.1"));
+        assert_eq!(list.lookup_with_family(1, true), None);
     }
 }

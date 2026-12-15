@@ -193,8 +193,14 @@ pub async fn serve(
                             .flows_normalized
                             .fetch_add(flows.len() as u64, Ordering::Relaxed);
                         for flow in flows {
+                            // El contador del contrato es de paquetes: un
+                            // `FlowUpdate` descartado representa `flow.packets`
+                            // paquetes, no uno.
+                            let dropped_packets = flow.packets.max(1);
                             if producer.try_push(flow).is_err() {
-                                metrics.packets_dropped.fetch_add(1, Ordering::Relaxed);
+                                metrics
+                                    .packets_dropped
+                                    .fetch_add(dropped_packets, Ordering::Relaxed);
                             }
                         }
                     }
