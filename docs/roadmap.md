@@ -1,4 +1,4 @@
-# Roadmap SC-Sentinel — decisiones del propietario (2026-11-15, actualizado 2026-11-25)
+# Roadmap SC-Sentinel — decisiones del propietario (2026-11-15, actualizado 2026-12-16)
 
 > Documento de planificación. **Solo documentación**: no cambia código, contratos ni
 > despliegues. Las piezas citadas son el estado del árbol actual; las líneas pueden
@@ -6,6 +6,8 @@
 >
 > Fecha de redacción de esta versión: 2026-11-15. Los límites de proveedores se
 > verificaron en las URLs indicadas en §7.
+>
+> **Actualización 2026-12-16:** se agrega PD-17 (Opción A para PD-16 y aprobación del presupuesto de Neon).
 >
 > **Actualización 2026-11-30:** se agrega D8 (aprobación de la Fase 2 de instaladores: D14/B1/N6).
 >
@@ -53,6 +55,7 @@ Decisiones del propietario para el programa de once mejoras. Los ADR de superses
 | PD-14 | Línea base local; LLM en la nube solo sobre candidatos. | El LLM no ve clase C; sin presupuesto, la alerta determinista se emite igual. |
 | PD-15 | PDF con librería JS pura, sin Chromium. | `pdf-lib` se verifica por licencia y engines antes de instalar. |
 | PD-16 | Reducir el consumo base de Neon antes de abrir la fase 1 de v0.1.18 (2026-12-15). | El plan v5.0 fija fases y alcance, pero no agrega features hasta que el consumo quede por debajo del 70 % del límite Free; el presupuesto se reescribe con el modelo medido (despertares × 5 min × CU). |
+| PD-17 | **Opción A para PD-16 y aprobación del presupuesto de Neon (2026-12-16).** Se aprueba el presupuesto del plan v0.1.18 (`docs/plans/plan-release-v0.1.18.md`, sección «Gobierno del programa → 1»): techo mensual de trabajo ≤70 CU-h, objetivo operable ≤45 CU-h/30 días (≤1,5 CU-h/día) y costo incremental de fases 1–11 de ≈1,4–2,4 CU-h/mes. PD-16 se cumple con el criterio medible: 7 días con ritmo ≤1,5 CU-h/día, proyección mensual ≤70 CU-h con el costo de las fases y aprobación del propietario de la remedición. | La fase 1 sigue bloqueada hasta completar la remedición de 7 días (~2026-12-22) posterior a las acciones R-1 y R-2; el acumulado de diciembre (74,89 CU-h) no bloquea bajo este criterio. La aprobación del presupuesto no autoriza ejecutar R-1 ni R-2 (N3): eso requiere un «dale» explícito en el mensaje que nombre la acción. |
 
 ### 1.1.1 ADR del programa (2026-12-16)
 
