@@ -31,6 +31,47 @@
 | D11 | **Sin licencia verificada para capturas DEFCON ICS CTF (2026-12-11).** Solo se usan pcaps sintéticos propios y fixtures generadas internamente para M6/M7/M8. | Cierra P11. Si en el futuro se obtiene la licencia real del dataset, se documenta en `THIRD_PARTY_NOTICES.md` antes de usarlo. |
 | D12 | **Piso de producción Neon en plan Free (2026-12-11).** Se mantiene el plan Free (Hobby) y se revisa si el consumo supera el 70 % del límite (70 CU-h/mes) antes de considerar Launch. | Cierra P12. La medición manual de CU-horas (antes/después del commit `879c9a6`) sigue pendiente de los números del propietario. |
 
+### 1.1 Decisiones del programa v0.1.18 (2026-12-14)
+
+Decisiones del propietario para el programa de once mejoras. Los ADR de supersesión se numeran desde 0028 y se registran en `docs/plans/plan-release-v0.1.18.md`.
+
+| ID | Decisión | Consecuencia directa |
+|---|---|---|
+| PD-01 | Las once mejoras se publican en v0.1.18. | Release única con trece fases internas y gates; no hay v0.1.19 planificada. |
+| PD-02 | Operadores existentes `admin`; cuentas nuevas `operator`. | No se degrada el acceso actual; el mínimo privilegio aplica a cuentas nuevas. |
+| PD-03 | Sesiones previas sin `access` se resuelven con `operators.role`. | El rol se lee en cada request; un cambio surte efecto sin esperar el token. |
+| PD-04 | Matriz: operator alertas y lecturas; admin devices, trust, operadores, configuración y mutaciones. | El operador no administra dispositivos ni identidades. |
+| PD-05 | Slack y Teams simultáneos, con dedup por canal. | Estado por canal en `security_alert_state`; un canal caído no bloquea al otro. |
+| PD-06 | Totales reales de bytes y paquetes en el snapshot. | Campo `totals` opcional; despliegue web antes que agente. |
+| PD-07 | Tendencias con retención de 90 días. | La serie no cubre un año; menos storage y costo. |
+| PD-08 | OpenAPI con YAML, `GET /api/openapi` y visor admin-only. | Sin API abierta ni CDN hasta que exista consumidor externo. |
+| PD-09 | Multi-dispositivo de un solo propietario, sin multi-tenant. | Selector y agregación para 2–20 devices; sin cuentas ni organizaciones. |
+| PD-10 | Auto-update con URL estable del manifiesto y SHA256. | Sin firma offline; el origen comprometido es un riesgo documentado. |
+| PD-11 | SIEM por HTTPS y syslog TCP/TLS, con allowlist. | Red privada solo desde el agente y con `SIEM_ALLOW_PRIVATE=1`. |
+| PD-12 | Motor híbrido: piso determinista local y reglas configurables en la nube. | El agente sigue alertando sin presupuesto de nube. |
+| PD-13 | Retención configurable por variables de entorno, sin cobro. | Sin tabla de planes ni tiers comerciales. |
+| PD-14 | Línea base local; LLM en la nube solo sobre candidatos. | El LLM no ve clase C; sin presupuesto, la alerta determinista se emite igual. |
+| PD-15 | PDF con librería JS pura, sin Chromium. | `pdf-lib` se verifica por licencia y engines antes de instalar. |
+| PD-16 | Reducir el consumo base de Neon antes de abrir la fase 1 de v0.1.18 (2026-12-15). | El plan v5.0 fija fases y alcance, pero no agrega features hasta que el consumo quede por debajo del 70 % del límite Free; el presupuesto se reescribe con el modelo medido (despertares × 5 min × CU). |
+
+### 1.1.1 ADR del programa (2026-12-16)
+
+Los once ADR se crearon en la Fase 0 del plan de release v0.1.18 con el mapeo PD→ADR de la tabla 4.1:
+
+| ADR | Decisión(es) |
+|---|---|
+| [ADR-0028](../adr/0028-supersesion-alcance-v1.md) | Supersesión del alcance v1 (marco) |
+| [ADR-0029](../adr/0029-rbac-admin-operator.md) | PD-02, PD-03, PD-04 (roles y RBAC) |
+| [ADR-0030](../adr/0030-alertas-por-canal-y-device.md) | PD-05 (alertas por canal y device) |
+| [ADR-0031](../adr/0031-totales-reales.md) | PD-06 (totales reales) |
+| [ADR-0032](../adr/0032-retencion-tendencias.md) | PD-07 (retención de tendencias) |
+| [ADR-0033](../adr/0033-openapi-y-visor.md) | PD-08 (OpenAPI y visor) |
+| [ADR-0034](../adr/0034-multi-dispositivo.md) | PD-09 (multi-dispositivo) |
+| [ADR-0035](../adr/0035-auto-update.md) | PD-10 (confianza de auto-update) |
+| [ADR-0036](../adr/0036-siem.md) | PD-11 (SIEM) |
+| [ADR-0037](../adr/0037-motor-de-alertas.md) | PD-12 (motor de alertas) |
+| [ADR-0038](../adr/0038-planes-ml-pdf.md) | PD-13, PD-14, PD-15 (planes, ML y PDF) |
+
 ## 2. SYNC-30 — Sync cada 30 minutos
 
 ### 2.1 Objetivo
