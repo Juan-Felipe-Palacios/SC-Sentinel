@@ -637,8 +637,34 @@ La fuente única de inclusiones y exclusiones es la extensión raíz `x-sc-inter
 
 ### 1. Presupuesto y costo
 
-- **Umbral de revisión:** 70 % del límite mensual del plan gratuito de Neon (70 CU-horas) y de Vercel. Al llegar, se revisa el diseño antes de seguir, no se cambia de plan por defecto.
-- **Línea base medida (2026-12-15, fuente `review-v0.1.18-2026-12-14/phase0_report.md`):** 73,0 CU-horas en el mes en curso al día 15; tope del proyecto 90 CU-horas; límite Free 100 CU-horas; storage lógico 313,8 MB (límite 1 GB); egress 162,7 MB (límite 5 GB); active_time 145,5 h. El consumo ya superaba el 70 % antes de aplicar la reducción base (autoscaling mínimo 0,25 CU, cron externo cada 60 min y sync del agente a 3600 s). El presupuesto de v0.1.18 se recalcula con el modelo `despertares × 5 min × CU` y las mediciones a 24 h y 7 días; no se abre la fase 1 hasta que el consumo quede por debajo del 70 % (70 CU-horas) con margen (PD-16).
+- **Umbral de revisión:** 70 % del límite mensual del plan gratuito de Neon (70 CU-horas) y de Vercel. Al llegar, se revisa el diseño antes de seguir, no se cambia de plan por defecto. El tope operativo del proyecto es 90 CU-horas (`settings.quota.compute_time_seconds = 324 000`); al alcanzarlo, el compute se suspende hasta el próximo ciclo.
+- **Modelo medido (2026-12-16, fuente `review-v0.1.18-2026-12-14/phase0_report.md`):** el costo no depende del volumen de datos. Depende de la cantidad de despertares, porque Neon Free aplica scale-to-zero a los 5 min y no se puede desactivar. Cada despertar cuesta `max(5 min, duración activa) × CU`:
+  - `costo_por_despertar = max(5, duración_min) × min_cu / 60` CU-horas.
+  - A 0,25 CU, el piso de 5 min es **0,0208 CU-h** y el promedio medido de 6,43 min es **0,0268 CU-h**.
+  - Pasar de 0,5 a 0,25 CU redujo a la mitad el costo por despertar; el endpoint quedó en `min_cu=0.25`, `max_cu=1` el 2026-12-15 06:52 UTC.
+  - Un despertar extra por día cuesta ≈**0,6–0,8 CU-h/mes** (0,63 al piso de 5 min, 0,80 al promedio de 6,43 min).
+- **Medición de 24 h (2026-12-15T04:10:45Z → 2026-12-16T04:10:45Z):** 70 `start_compute`, 7,50 h activas, despertar promedio 6,43 min (mín. 5,2; máx. 12,8), **≈2,22 CU-h**. La ventana mezcla 0,5 CU (11 despertares, 1,392 h → 0,696 CU-h) y 0,25 CU (59 despertares, 6,107 h → 1,527 CU-h). El acumulado del mes al corte es **74,89 CU-h** (269 609 CU-s), con ratio acumulado 0,4928; storage lógico 313,8 MB (límite 1 GB) y egress 173,4 MB (límite 5 GB) no son el cuello de botella.
+- **Ritmo y proyección (estimado, con supuestos):** desde las 12:12 UTC del 2026-12-15, cuando ya estaba aplicada la reducción a 0,25 CU, el ritmo es **1,36–1,43 CU-h/día**. Eso equivale a **41–44 CU-h por 30 días** en estado estable, todavía por encima de lo esperado porque tras la acción 5 (`SC_SYNC_INTERVAL_SECS=3600`) persisten dos despertares por hora (`:00:33` sync del agente y `:24:50` sin identificar) más despertares sueltos. Al ritmo actual, el cierre del 2026-12-31 queda en **96,4–97,5 CU-h** y la cuota de 90 CU-h se alcanza entre el **2026-12-26 y el 2026-12-27**. Supuestos: se mantiene la cadencia y el mínimo de 0,25 CU; no se suma consumo de dashboard, pruebas o despliegues.
+- **Presupuesto de v0.1.18 (estimado con el modelo medido):** techo mensual de trabajo **≤70 CU-h** y objetivo operable **≤45 CU-h/30 días (≤1,5 CU-h/día)**, para dejar ≥25 CU-h de margen antes del umbral y ≥45 CU-h antes de la cuota del proyecto. Con despertares diarios, el costo incremental de cada fase es:
+
+| Fase | Despertares nuevos | Costo estimado | Supuesto |
+|---|---|---|---|
+| 1 RBAC | 0 | ≈0 CU-h/mes | Una columna; sin cómputo nuevo |
+| 2 PDF | 0 | ≈0 CU-h/mes | CPU de Vercel; sin BD nueva |
+| 3 Teams/Slack | 0 | ≈0 CU-h/mes | Se ejecuta dentro del sync del ingest |
+| 4 Tendencias | 1/día (rollup) | ≈0,6–0,8 CU-h/mes | Si el rollup no se agrega a un despertar existente |
+| 5 Multi-dispositivo | 0 | ≈0 CU-h/mes | Sin migración nueva (usa `0026`) |
+| 6 SIEM | 0–1/día | 0–0,8 CU-h/mes | Drenaje dentro del sync del agente; extra si tiene poll propio |
+| 7 Auto-update | 0 | ≈0 CU-h/mes | Manifiesto estático |
+| 8 Alertas | 0 | ≈0 CU-h/mes | Evaluación dentro del ingest aceptado |
+| 9 Planes | 0 | ≈0 CU-h/mes | Solo variables de entorno |
+| 10 ML | 0 | ≈0 CU-h/mes | Candidatos dentro del ingest; el LLM no toca Neon |
+| 11 OpenAPI | 0 | ≈0 CU-h/mes | Sin DB |
+| 12 Release | Medir aparte | Medir antes/después | Migraciones en rama, previews y CI |
+
+  Total incremental de fases 1–11: **≈1,4–2,4 CU-h/mes** si no se agregan disparadores horarios nuevos. Cada fase con tablas o cómputo diario se mide en rama Neon y en producción antes y después; no se abre una fase que empuje el ritmo por encima de 1,5 CU-h/día.
+- **Criterio de salida de PD-16 (medible):** no se abre la fase 1 hasta que se cumplan los tres puntos: (1) medición de 7 días completos que confirme un ritmo ≤1,5 CU-h/día (proyección ≤45 CU-h/30 días); (2) presupuesto mensual ene-2027 proyectado ≤70 CU-h con los despertares nuevos de las fases; (3) aprobación del propietario del criterio y de la remedición. El acumulado de diciembre (74,89 CU-h) ya supera 70 CU-h y no puede bajar; el contador se reinicia el 2027-01-01 00:00 UTC. Ver la propuesta de reducción en la subsección siguiente.
+
 - **Límites de Vercel Hobby (verificados 2026-12-15, `https://vercel.com/pricing`):** $0, 4 h de Fluid Active CPU/mes, 1M invocaciones, 100 GB de Fast Data Transfer, 1 GB de Blob, 200 CPU-min de CI y cron incluido; uso no comercial.
 - **Horas por fase (estimado, no comprometido):** rangos con supuesto de un desarrollador senior, sin contar esperas de revisión ni ventanas de medición de 24 h/7 días. Se actualizan con el tiempo real si el propietario lo pide.
 
@@ -662,6 +688,24 @@ La fuente única de inclusiones y exclusiones es la extensión raíz `x-sc-inter
 - **Medición por fase:** antes y después de cada fase con tablas o cómputo diario, registrar CU-horas, storage y tamaño de la base. Las cifras van en rangos con supuestos, nunca como un número único.
 - **Costo de release:** el presupuesto incluye migraciones en rama Neon, previews de Vercel, ejecuciones de CI y el almacenamiento de artefactos. No incluye compras ni planes de pago.
 - **Sin presupuesto no hay fase:** si una fase no puede medirse en el plan gratuito, se reduce el alcance o se difiere; no se asume que “va a entrar”.
+
+### 1.1 Propuesta de reducción para cumplir PD-16 (sin ejecutar)
+
+Nada de esta subsección se aplica hasta que el propietario lo autorice (N3 para Neon o servicios externos). Techo de referencia: 70 CU-h/mes; cuota del proyecto: 90 CU-h; cierre proyectado actual: 96,4–97,5 CU-h.
+
+| # | Acción propuesta | Nivel | Efecto estimado | Reversión |
+|---|---|---|---|---|
+| R-1 | Identificar el despertar horario `:24:50` (probable job externo de 60 min a `/api/ai/cron`). Si es cron-job.org, desactivarlo, bajarlo a cada 6–12 h o alinearlo al minuto siguiente del sync del agente (`:00:33`) para compartir la ventana de 5 min. | N3 (externo, lo confirma y aplica el propietario) | −≈24 despertares/día → −0,64 CU-h/día | Restaurar la cadencia anterior |
+| R-2 | Revisar los despertares sueltos (`13:37`, `01:28`, `01:43`, `02:28`, `03:28`, `03:37`, `03:46`): visitas al dashboard, health checks o workflow `ai-cron`. Mover el `schedule` de GitHub Actions a una vez al día y espaciar health checks. | N1 + N2 para el workflow | −3 a −7 despertares/día → −0,08 a −0,19 CU-h/día | Revertir el cambio |
+| R-3 | Mantener `min_cu=0.25` y no subir la cadencia del sync por encima de 3600 s; no agregar crons nuevos en Vercel que consulten la base. | N3 | Evita volver a 0,5 CU o a la grilla de 15 min | Volver a la configuración anterior |
+
+Resultado esperado si se aplican R-1 y R-2: **24–31 despertares/día → 0,64–0,83 CU-h/día → 19–25 CU-h/30 días**, por debajo de 45 CU-h y de 70 CU-h con margen amplio.
+
+- **Diciembre de 2026:** desde 74,89 CU-h al corte y 15,83 días restantes, para no alcanzar la cuota de 90 CU-h el ritmo debe ser ≤**0,95 CU-h/día**. Con R-1 y R-2 (0,64–0,83 CU-h/día) el cierre queda en **≈85–88 CU-h**: por debajo de 90, pero aún por encima de 70. Sin R-1, la cuota de 90 se alcanza el 2026-12-26/27 y el proyecto queda suspendido hasta el 2027-01-01.
+- **Enero de 2027 (reinicio del contador):** con el estado estable de 0,64–0,83 CU-h/día y el costo incremental de fases 1–11 (≈1,4–2,4 CU-h/mes), la proyección mensual queda en **≈21–27 CU-h**, muy por debajo de 70 CU-h.
+- **Opción A (recomendada):** definir PD-16 con el criterio medible de esta sección (ritmo ≤1,5 CU-h/día durante 7 días + proyección mensual ≤70 CU-h + aprobación del propietario). Si la remedición a 7 días (~2026-12-22) confirma el ritmo, la fase 1 se abre en enero con el contador nuevo bajo el umbral.
+- **Opción B:** mantener la lectura literal de PD-16 (acumulado mensual <70 CU-h) y abrir la fase 1 solo cuando el acumulado de enero esté medido y proyectado ≤70 CU-h. Esto agrega ≈1–2 semanas de espera a la fase 1, pero da la evidencia más directa.
+- **Medición requerida antes de abrir la fase 1:** 7 días completos posteriores a R-1 y R-2: `compute_time_seconds`, `active_time_seconds`, despertares/día y ratio; la ventana de 24 h completas tras la acción 5 vence el 2026-12-16 12:36 UTC y la de 7 días el 2026-12-22.
 
 ### 2. Dependencias y orden
 
