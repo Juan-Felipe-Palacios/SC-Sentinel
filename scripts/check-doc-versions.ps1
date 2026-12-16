@@ -153,6 +153,16 @@ if (Test-Path $webReleases) {
     $problems += "web/lib/releases.ts no empieza por la version vigente (se esperaba $Version)"
   }
 }
+$webPackage = Join-Path $repo 'web/package.json'
+if (Test-Path $webPackage) {
+  $text = Get-Content $webPackage -Raw
+  $m = [regex]::Match($text, '"version"\s*:\s*"([0-9]+\.[0-9]+\.[0-9]+)"')
+  if (-not $m.Success) {
+    $problems += "web/package.json no contiene una version legible (se esperaba $Version)"
+  } elseif ($m.Groups[1].Value -ne $Version) {
+    $problems += "web/package.json cita la version $($m.Groups[1].Value) (se esperaba $Version)"
+  }
+}
 $readme = Join-Path $repo 'README.md'
 if (Test-Path $readme) {
   $text = Get-Content $readme -Raw

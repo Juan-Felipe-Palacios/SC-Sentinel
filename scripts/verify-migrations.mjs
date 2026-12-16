@@ -1,4 +1,9 @@
 // scripts/verify-migrations.mjs — verifica tablas 0008-0011 en Neon (solo lectura)
+//
+// Uso:
+//   node scripts/verify-migrations.mjs
+//   node scripts/verify-migrations.mjs --env-file web/.env.local
+//   DATABASE_URL=postgres://... node scripts/verify-migrations.mjs
 import { createRequire } from 'node:module';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -7,9 +12,37 @@ import { resolve } from 'node:path';
 const require = createRequire(resolve('web/package.json'));
 const { neon } = require('@neondatabase/serverless');
 
-const envText = readFileSync(resolve('web/.env.local'), 'utf8');
-const url = envText.match(/^DATABASE_URL=(.+)$/m)?.[1]?.trim();
-if (!url) { console.error('DATABASE_URL no encontrado en web/.env.local'); process.exit(1); }
+function arg(name, fallback = null) {
+  const index = process.argv.indexOf(name);
+  return index === -1 ? fallback : process.argv[index + 1] ?? fallback;
+}
+
+const envFile = arg('--env-file', 'web/.env.local');
+
+let url = process.env.DATABASE_URL;
+if (!url) {
+  let envText;
+  try {
+    envText = readFileSync(resolve(envFile), 'utf8');
+  } catch {
+    console.error(`No se pudo leer --env-file ${envFile}`);
+    process.exit(1);
+  }
+  url = envText.match(/^\s*DATABASE_URL\s*=\s*["']?([^"'\n]+)/m)?.[1]?.trim();
+}
+if (!url) {
+  console.error(`DATABASE_URL no encontrada (${envFile} o entorno)`);
+  process.exit(1);
+}
+
+// Sólo el host: nunca el usuario, la contraseña ni la query del DSN.
+let host = 'desconocido';
+try {
+  host = new URL(url).host || 'desconocido';
+} catch {
+  // DSN no parseable: se informa como desconocido, sin volcar la URL.
+}
+console.log(`destino: ${host} (sólo lectura)`);
 
 const sql = neon(url);
 const [tables, cols] = await Promise.all([
