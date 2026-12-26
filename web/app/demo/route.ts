@@ -5,6 +5,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { GUEST_COOKIE, createGuestToken, guestCookieOptions } from '@/lib/auth/guest';
 import { resolveGuestDevice } from '@/lib/auth/guest-device';
+import { isFeatureEnabled } from '@/lib/config/flags';
 import { clientIp } from '@/lib/auth/resolve';
 import { checkGuestDemoLimit } from '@/lib/rate-limit/guest';
 
@@ -35,7 +36,9 @@ export async function GET(request: NextRequest) {
   }
 
   try {
-    const demo = await resolveGuestDevice();
+    const demo = await resolveGuestDevice(undefined, {
+      requireConfigured: isFeatureEnabled('FEATURE_RBAC'),
+    });
     if (!demo.deviceId) {
       return redirectTo(request, '/login?demo=unavailable');
     }
