@@ -119,6 +119,11 @@ hasta el paso 7; el rollback de Vercel sigue siendo viable durante la verificaci
   historial ni en `.env` versionado.
 - Efecto: el login viejo deja de servir cuando el nuevo deployment arranca. No
   afecta al agente.
+- Cada uso de `ADMIN_SECRET` (login o header/Bearer) emite un log estructurado
+  `admin_secret_used` con `event`, `actor: 'admin_secret'`, `route`, `method`,
+  `outcome: 'allowed' | 'denied'` y `at`; el valor del secreto nunca se incluye.
+  Es acceso de emergencia sin identidad de operador (`operatorId: null`) y no usa
+  tabla nueva.
 
 ### 3.2 `SC_SESSION_SECRET`
 
