@@ -31,7 +31,7 @@ const retention = [
   ["Registro de batches (idempotencia)", "2 días"],
   ["Blacklist gestionada (reglas del operador)", "90 días"],
   ["Fallos de autenticación (security_auth_failures)", "7 días"],
-  ["Estado de alertas (security_alert_state)", "90 días sin actualizar"],
+  ["Estado de alertas y entregas por canal (security_alert_state)", "90 días sin actualizar"],
   ["Auditoría de exportaciones (export_logs; CSV, XLSX y PDF)", "90 días"],
   ["Conversaciones y mensajes de chat (chat_conversations, chat_messages)", "30 días"],
   ["Accesos a páginas de confianza (trust_page_access_logs)", "90 días"],
@@ -119,6 +119,12 @@ export default function Privacy() {
         <p className="text-sm leading-relaxed text-sc-text-muted">
           La exportación en PDF solo incluye agregados de resumen y alertas (fecha, severidad, regla, título y
           estado); no incluye nombres de host, IP, MAC ni identificadores del dispositivo.
+        </p>
+        <p className="text-sm leading-relaxed text-sc-text-muted">
+          Para las alertas de seguridad enviadas a Slack o Teams se conserva por 90 días el estado de entrega
+          por canal (estado, intentos, último error y fecha), asociado al identificador técnico del dispositivo.
+          Los mensajes enviados solo incluyen tipo de evento, severidad, detalle y ventana temporal; nunca IP,
+          host, MAC ni el identificador del dispositivo.
         </p>
       </section>
 

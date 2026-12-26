@@ -12,7 +12,7 @@ La misma alerta se entrega a Slack y Teams de forma simultánea, con deduplicaci
 
 `device_id` es un identificador interno de control, no dato de clase C. No se incluye en los payloads de alertas ni de SIEM; los payloads solo llevan tipo, severidad, detalle y ventana.
 
-Para Teams se envía Adaptive Card; para Slack, el formato actual. La verificación de la documentación oficial de Teams (URL y fecha) se registra en Fase 3, antes de implementar.
+Para Teams se envía Adaptive Card; para Slack, el formato actual. La documentación oficial de Microsoft Teams se verificó el 2026-12-26 (ver §5): el envío usa Workflows webhook con `type: "message"`, `attachments` y `contentType: "application/vnd.microsoft.card.adaptive"`; `AdaptiveCard` versión `1.4` con `TextBlock` y `FactSet`.
 
 ## 2. Exclusión y consumidor
 
@@ -21,10 +21,12 @@ Para Teams se envía Adaptive Card; para Slack, el formato actual. La verificaci
 
 ## 3. Consecuencias
 
-1. La migración `0026` cambia la PK de `security_alert_state` a `(event_type, device_id)` y agrega `device_id` a `alerts` con relleno `'global'`.
+1. La migración `0026` cambia la PK de `security_alert_state` a `(event_type, device_id)`, agrega `channels` jsonb y agrega `device_id` a `alerts` con relleno `'global'`.
 2. `0026` es la excepción de compatibilidad hacia atrás: tras aplicarla no se despliega una web anterior a la Fase 3.
-3. Retención existente de 90 días y entrada en `/legal/privacy`.
-4. Límite de 4 KB por canal con JSON válido y guardas SSRF existentes.
+3. La tabla `alerts` no tiene `created_at`: la fecha de creación real es `flow_windows.start_at` y la API la expone desde ahí. Por eso el índice de `0026` es `alerts_device_window_idx` sobre `alerts (device_id, window_id)`, que sirve al filtrado por dispositivo y al join por ventana sin duplicar el timestamp. No se agrega una columna `created_at` redundante.
+4. Retención existente de 90 días y entrada en `/legal/privacy`.
+5. Límite de 4 KB por canal con JSON válido y guardas SSRF existentes.
+6. El estado por canal vive en `security_alert_state.channels` con clave `(event_type, device_id)` y no se expone en `/api/alerts` ni en la UI de alertas: los eventos de seguridad no se insertan como filas en `alerts`, por lo que un join por `rule_id` nunca tendría datos. Si se necesita mostrarlo, va por un endpoint de seguridad dedicado.
 
 ## 4. Rollback
 
@@ -34,4 +36,6 @@ La web de la Fase 3 con `FEATURE_TEAMS` apagada conserva el canal único y el fo
 
 - `docs/plans/plan-release-v0.1.18.md` Fase 3 y tabla 4.1.
 - ADR-0028.
-- Documentación oficial de Microsoft Teams Adaptive Cards y de Slack Incoming Webhooks (verificación pendiente en Fase 3).
+- Microsoft Teams — Adaptive Cards reference: `https://learn.microsoft.com/en-us/microsoftteams/platform/task-modules-and-cards/cards/cards-reference` (actualizado 2026-12-22; consultado 2026-12-26).
+- Microsoft Teams — Create incoming webhooks / Workflows webhooks: `https://learn.microsoft.com/en-us/microsoftteams/platform/webhooks-and-connectors/how-to/connectors-using` (actualizado 2026-12-14; consultado 2026-12-26).
+- Slack Incoming Webhooks: formato existente de `formatWebhookBody` (sin cambio en Fase 3).

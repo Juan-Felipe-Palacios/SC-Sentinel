@@ -183,6 +183,13 @@
       "when": 1796600000000,
       "tag": "0025_operators_role",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1796700000000,
+      "tag": "0026_alert_devices_and_channels",
+      "breakpoints": true
     }
   ]
 }

@@ -77,26 +77,30 @@ async function trackAuthFailure(reason: string | undefined): Promise<void> {
   try {
     const total = await countAuthFailuresSince(Date.now() - AUTH_FAILURE_WINDOW_MS);
     if (total >= AUTH_FAILURE_THRESHOLD) {
-      scheduleSecurityAlert('auth_failure_burst', { failures_10m: total });
+      scheduleSecurityAlert('auth_failure_burst', { failures_10m: total }, 'global');
     }
   } catch {
     // best-effort
   }
 }
 
-function scheduleSpoolAlert(spoolBytes: number | null): void {
+function scheduleSpoolAlert(spoolBytes: number | null, deviceId: string): void {
   if (spoolBytes === null) return;
   if (spoolBytes >= SPOOL_OVERFLOW_BYTES) {
-    scheduleSecurityAlert('spool_overflow', {
-      spool_bytes: spoolBytes,
-      spool_mb: Math.round(spoolBytes / (1024 * 1024)),
-      spool_percent: Math.round((spoolBytes / SPOOL_MAX_BYTES) * 100),
-    });
+    scheduleSecurityAlert(
+      'spool_overflow',
+      {
+        spool_bytes: spoolBytes,
+        spool_mb: Math.round(spoolBytes / (1024 * 1024)),
+        spool_percent: Math.round((spoolBytes / SPOOL_MAX_BYTES) * 100),
+      },
+      deviceId
+    );
     return;
   }
   // Por debajo del 25 % el incidente se considera resuelto: una recaída llega
   // con la marca `reopened` (roadmap §3.3).
-  if (spoolBytes < SPOOL_MAX_BYTES * 0.25) scheduleSecurityRecovery('spool_overflow');
+  if (spoolBytes < SPOOL_MAX_BYTES * 0.25) scheduleSecurityRecovery('spool_overflow', deviceId);
 }
 
 /**
@@ -287,7 +291,7 @@ export async function POST(request: NextRequest) {
       );
     }
     if (auth.error === 'forbidden') {
-      scheduleSecurityAlert('device_reenrollment_required', {});
+      scheduleSecurityAlert('device_reenrollment_required', {}, 'global');
       return NextResponse.json(
         { error: 'forbidden', message: 'Device is inactive or token revoked' },
         { status: 403 }
@@ -421,7 +425,7 @@ export async function POST(request: NextRequest) {
     // Disparo principal del análisis IA; el cron externo queda de respaldo.
     if (processedAny && sql) {
       scheduleAiAfterIngest(authenticatedDeviceId);
-      scheduleSpoolAlert(maxSpoolBytes);
+      scheduleSpoolAlert(maxSpoolBytes, authenticatedDeviceId);
     }
     return NextResponse.json({ results }, { status: 200 });
   }
@@ -459,7 +463,7 @@ export async function POST(request: NextRequest) {
     );
     if (outcome.status === 'processed' && sql) {
       scheduleAiAfterIngest(authenticatedDeviceId);
-      scheduleSpoolAlert(envelope.snapshot.health.spool_bytes ?? null);
+      scheduleSpoolAlert(envelope.snapshot.health.spool_bytes ?? null, authenticatedDeviceId);
     }
     return NextResponse.json({ status: outcome.status }, { status: 200 });
   } catch (err) {

@@ -133,6 +133,8 @@ describe('buildPersistStatements', () => {
 
     const alertInsert = captured.find((s) => s.text.includes('INSERT INTO alerts'));
     expect(alertInsert?.values[0]).toBe(stableId('alt', 'win_1', 'cloud_heuristic', 'Riesgo alto'));
+    expect(alertInsert?.text).toContain('device_id');
+    expect(alertInsert?.values[2]).toBe('dev_1');
     // SLA desde el inicio de la ventana: 4 h para severidad high.
     expect(alertInsert?.values).toContain(new Date('2026-11-13T00:00:00.000Z').toISOString());
     expect(alertInsert?.text).toContain('ON CONFLICT DO NOTHING');

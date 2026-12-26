@@ -164,9 +164,9 @@ export function buildPersistStatements(sql: SqlTag, input: PersistInput): unknow
   for (const alert of input.alerts) {
     const deadlines = alertDeadlines(alert.severity, input.start);
     statements.push(sql`
-      INSERT INTO alerts (id, window_id, rule_id, severity, title, description, evidence, sla_due_at, expires_at)
+      INSERT INTO alerts (id, window_id, device_id, rule_id, severity, title, description, evidence, sla_due_at, expires_at)
       VALUES (${stableId('alt', input.windowId, alert.ruleId, alert.title)},
-              ${canonicalWindowId}, ${alert.ruleId}, ${alert.severity}, ${alert.title}, ${alert.description},
+              ${canonicalWindowId}, ${input.deviceId}, ${alert.ruleId}, ${alert.severity}, ${alert.title}, ${alert.description},
               ${JSON.stringify(alert.evidence ?? null)}::jsonb, ${deadlines.slaDueAt.toISOString()}::timestamptz,
               ${deadlines.expiresAt.toISOString()}::timestamptz)
       ON CONFLICT DO NOTHING`);

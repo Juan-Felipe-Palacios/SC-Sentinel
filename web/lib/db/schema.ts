@@ -1,4 +1,4 @@
-import { pgTable, text, timestamp, bigint, boolean, jsonb, uniqueIndex, index, integer, smallint, numeric } from 'drizzle-orm/pg-core';
+import { pgTable, text, timestamp, bigint, boolean, jsonb, uniqueIndex, index, integer, smallint, numeric, primaryKey } from 'drizzle-orm/pg-core';
 
 export const devices = pgTable('devices', {
   id: text('id').primaryKey(),
@@ -92,6 +92,8 @@ export const operators = pgTable('operators', {
 export const alerts = pgTable('alerts', {
   id: text('id').primaryKey(),
   windowId: text('window_id').notNull(),
+  /** Device dueño de la ventana; identifica el ámbito de la alerta (ADR-0030). */
+  deviceId: text('device_id').default('global').notNull(),
   ruleId: text('rule_id').notNull(),
   severity: text('severity').notNull(),
   title: text('title').notNull(),
@@ -112,6 +114,7 @@ export const alerts = pgTable('alerts', {
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
 }, (table) => ({
   windowIdx: index('alerts_window_idx').on(table.windowId),
+  deviceWindowIdx: index('alerts_device_window_idx').on(table.deviceId, table.windowId),
   statusIdx: index('alerts_status_idx').on(table.status),
   assigneeOperatorIdx: index('alerts_assignee_operator_idx').on(table.assigneeOperatorId),
   expiresAtIdx: index('alerts_expires_at_idx').on(table.expiresAt),
@@ -299,8 +302,13 @@ export const securityAuthFailures = pgTable('security_auth_failures', {
 }));
 
 export const securityAlertState = pgTable('security_alert_state', {
-  eventType: text('event_type').primaryKey(),
+  eventType: text('event_type').notNull(),
+  deviceId: text('device_id').default('global').notNull(),
   lastSentAt: timestamp('last_sent_at', { withTimezone: true }),
   incidentOpen: boolean('incident_open').default(false).notNull(),
+  /** Estado por canal: { slack: { status, attempts, last_error, last_sent_at }, ... }. */
+  channels: jsonb('channels').default({}).notNull(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
-});
+}, (table) => ({
+  pk: primaryKey({ columns: [table.eventType, table.deviceId], name: 'security_alert_state_pkey' }),
+}));
