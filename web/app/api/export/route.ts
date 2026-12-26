@@ -1,25 +1,35 @@
 // web/app/api/export/route.ts
 // Copyright (c) 2026 Strategic Connex. Todos los derechos reservados.
-// GET /api/export?metric=hosts|overview|alerts&range=1h&format=csv|xlsx
-// CSV con ReadableStream (límite 10000), XLSX multi-sheet. Auth como /api/query.
+// GET /api/export?metric=hosts|overview|alerts&range=1h&format=csv|xlsx|pdf
+// CSV con ReadableStream (límite 10000), XLSX multi-sheet, PDF con pdf-lib (límite 2000).
+// Auth como /api/query.
 import { NextRequest, NextResponse } from 'next/server';
 import { ExportParamsSchema } from '@/lib/schemas/export';
 import { authorize, clientIp } from '@/lib/auth/resolve';
+import { featureNotFoundResponse, isFeatureEnabled } from '@/lib/config/flags';
 import { checkGuestRequestLimit, guestRateLimitResponse } from '@/lib/rate-limit/guest';
 import { resolveDeviceId } from '@/lib/query/device';
 import { queryOverview } from '@/lib/query/overview';
 import { resolveQueryBounds } from '@/lib/query/range';
-import { queryAlertsExport, queryHostsExport, queryWindowsExport, ExportTooLargeError } from '@/lib/query/export';
+import { EXPORT_PDF_ROW_LIMIT, EXPORT_ROW_LIMIT, queryAlertsExport, queryHostsExport, queryWindowsExport, ExportTooLargeError } from '@/lib/query/export';
 import { escapeCsvCell, overviewToCsv } from '@/lib/export/csv';
 import { csvStreamFromRows } from '@/lib/export/stream';
 import { buildXlsxBufferMulti, rowsFromAlerts, rowsFromHosts, rowsFromOverview, rowsFromWindows } from '@/lib/export/xlsx';
 import { logExport } from '@/lib/export/log';
+import { renderPdf } from '@/lib/export/pdf';
 import { logServerError } from '@/lib/logging/error';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
+// Límite de Hobby con Fluid compute: 300 s como máximo; 60 s es holgado para el tope de 2 000 filas.
+export const maxDuration = 60;
 
 const noStoreHeaders = { 'Cache-Control': 'no-store, max-age=0' };
+
+function utcFilenameStamp(date: Date): string {
+  const iso = date.toISOString();
+  return `${iso.slice(0, 10).replace(/-/g, '')}-${iso.slice(11, 16).replace(':', '')}`;
+}
 
 export async function GET(request: NextRequest) {
   const check = await authorize(request, { requiredRole: 'operator', allowGuest: true });
@@ -42,6 +52,16 @@ export async function GET(request: NextRequest) {
     );
   }
   const { metric, range, format, device_id } = parsed.data;
+
+  if (format === 'pdf') {
+    if (!isFeatureEnabled('FEATURE_PDF')) return featureNotFoundResponse('FEATURE_PDF');
+    if (metric === 'hosts') {
+      return NextResponse.json(
+        { error: 'bad_request', message: 'El PDF no exporta nombres de host; usa CSV o XLSX.' },
+        { status: 400, headers: noStoreHeaders }
+      );
+    }
+  }
 
   const window = resolveQueryBounds(range, parsed.data.start, parsed.data.end);
   if (!window.ok) {
@@ -67,6 +87,69 @@ export async function GET(request: NextRequest) {
 
   try {
     const deviceId = auth.role === 'guest' ? guestDeviceId : await resolveDeviceId(device_id);
+
+    if (format === 'pdf') {
+      const generatedAt = new Date();
+      let pdfBytes: Uint8Array;
+      let rowCount: number;
+      if (metric === 'alerts') {
+        const result = await queryAlertsExport(range, deviceId, undefined, undefined, bounds, EXPORT_PDF_ROW_LIMIT);
+        rowCount = result.rows;
+        pdfBytes = await renderPdf({
+          title: `SC-Sentinel — Alertas (${range})`,
+          columns: [
+            { key: 'created_at', label: 'Creado (UTC)', width: 130 },
+            { key: 'severity', label: 'Severidad', width: 70 },
+            { key: 'rule_id', label: 'Regla', width: 150 },
+            { key: 'title', label: 'Título', width: 320 },
+            { key: 'status', label: 'Estado', width: 90 },
+          ],
+          rows: result.alerts.map((alert) => ({
+            created_at: alert.created_at ?? '',
+            severity: alert.severity,
+            rule_id: alert.rule_id,
+            title: alert.title,
+            status: alert.status,
+          })),
+          generatedAt,
+        });
+      } else {
+        const overview = await queryOverview(range, deviceId, undefined, undefined, bounds);
+        rowCount = 1;
+        pdfBytes = await renderPdf({
+          title: `SC-Sentinel — Resumen (${range})`,
+          columns: [
+            { key: 'period', label: 'Periodo (UTC)', width: 300 },
+            { key: 'bytes_in', label: 'Bytes in', width: 90, align: 'right' },
+            { key: 'bytes_out', label: 'Bytes out', width: 90, align: 'right' },
+            { key: 'packets_in', label: 'Paquetes in', width: 90, align: 'right' },
+            { key: 'packets_out', label: 'Paquetes out', width: 90, align: 'right' },
+            { key: 'hosts_count', label: 'Hosts', width: 70, align: 'right' },
+            { key: 'alerts_count', label: 'Alertas', width: 70, align: 'right' },
+          ],
+          rows: [{
+            period: `${overview.period.start} a ${overview.period.end}`,
+            bytes_in: overview.totals.bytes_in,
+            bytes_out: overview.totals.bytes_out,
+            packets_in: overview.totals.packets_in,
+            packets_out: overview.totals.packets_out,
+            hosts_count: overview.totals.hosts_count,
+            alerts_count: overview.totals.alerts_count,
+          }],
+          generatedAt,
+        });
+      }
+      const filename = `sc-sentinel-${metric}-${utcFilenameStamp(generatedAt)}.pdf`;
+      await logExport({ role: auth.role, deviceId, metric, range, format, rowCount, bytes: pdfBytes.byteLength });
+      return new NextResponse(Buffer.from(pdfBytes), {
+        status: 200,
+        headers: {
+          ...noStoreHeaders,
+          'Content-Type': 'application/pdf',
+          'Content-Disposition': `attachment; filename="${filename}"`,
+        },
+      });
+    }
 
     if (format === 'xlsx') {
       const windows = (await queryWindowsExport(range, deviceId, undefined, undefined, bounds)).windows;
@@ -143,8 +226,9 @@ export async function GET(request: NextRequest) {
     });
   } catch (error) {
     if (error instanceof ExportTooLargeError) {
+      const limit = format === 'pdf' ? EXPORT_PDF_ROW_LIMIT : EXPORT_ROW_LIMIT;
       return NextResponse.json(
-        { error: 'dataset_too_large', message: 'Dataset demasiado grande, filtra por fecha (limit 10000 filas).' },
+        { error: 'dataset_too_large', message: `Dataset demasiado grande, filtra por fecha (limit ${limit} filas).` },
         { status: 413, headers: noStoreHeaders }
       );
     }

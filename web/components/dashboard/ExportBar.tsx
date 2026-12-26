@@ -4,8 +4,10 @@
 
 import type { QueryRange } from '@/lib/schemas/query';
 import { zoomParams, type ZoomRange } from '@/lib/zoom';
+import { useDashboardRole } from './DashboardRoleContext';
 
 type ExportMetric = 'overview' | 'hosts' | 'alerts';
+type ExportFormat = 'csv' | 'xlsx' | 'pdf';
 
 const METRIC_LABELS: Record<ExportMetric, string> = {
   overview: 'Resumen',
@@ -16,13 +18,14 @@ const METRIC_LABELS: Record<ExportMetric, string> = {
 function hrefFor(
   metric: ExportMetric,
   range: QueryRange,
-  format: 'csv' | 'xlsx',
+  format: ExportFormat,
   zoom: ZoomRange | null
 ): string {
   return `/api/export?metric=${metric}&range=${range}&format=${format}${zoomParams(zoom)}`;
 }
 
 export function ExportBar({ range, zoom }: { range: QueryRange; zoom: ZoomRange | null }) {
+  const { pdfEnabled } = useDashboardRole();
   return (
     <div className="flex flex-wrap items-center gap-2" aria-label="Exportar datos">
       {(['overview', 'hosts', 'alerts'] as const).map((metric) => (
@@ -41,6 +44,15 @@ export function ExportBar({ range, zoom }: { range: QueryRange; zoom: ZoomRange 
           >
             {METRIC_LABELS[metric]} XLSX
           </a>
+          {pdfEnabled && metric !== 'hosts' ? (
+            <a
+              href={hrefFor(metric, range, 'pdf', zoom)}
+              className="inline-flex items-center rounded-md border border-slate-700 bg-slate-900/60 px-3 py-1.5 text-xs font-semibold text-slate-300 transition-colors hover:border-sky-400/40 hover:text-sky-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/50"
+              aria-label={`Exportar ${METRIC_LABELS[metric]} como PDF`}
+            >
+              {METRIC_LABELS[metric]} PDF
+            </a>
+          ) : null}
         </span>
       ))}
     </div>

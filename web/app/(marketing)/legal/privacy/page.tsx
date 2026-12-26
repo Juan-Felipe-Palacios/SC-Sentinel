@@ -32,7 +32,7 @@ const retention = [
   ["Blacklist gestionada (reglas del operador)", "90 días"],
   ["Fallos de autenticación (security_auth_failures)", "7 días"],
   ["Estado de alertas (security_alert_state)", "90 días sin actualizar"],
-  ["Auditoría de exportaciones (export_logs)", "90 días"],
+  ["Auditoría de exportaciones (export_logs; CSV, XLSX y PDF)", "90 días"],
   ["Conversaciones y mensajes de chat (chat_conversations, chat_messages)", "30 días"],
   ["Accesos a páginas de confianza (trust_page_access_logs)", "90 días"],
 ];
@@ -53,7 +53,7 @@ export default function Privacy() {
       <h1 className="mt-4 font-display text-3xl font-semibold leading-tight tracking-tight text-sc-text sm:text-4xl">
         Política de privacidad
       </h1>
-      <p className="mt-3 text-sm text-sc-text-muted">Última actualización: noviembre de 2026.</p>
+      <p className="mt-3 text-sm text-sc-text-muted">Última actualización: diciembre de 2026.</p>
 
       <section className="mt-10 space-y-3">
         <h2 className="font-display text-xl font-semibold tracking-tight text-sc-text">1. Qué datos recoge el sistema</h2>
@@ -115,6 +115,10 @@ export default function Privacy() {
           La purga es automática, todos los días a las 03:00 UTC. Si el spool local del agente supera su cota
           (500 MB / 7 días), se descartan primero los datos más antiguos (FIFO) y la pérdida queda reflejada
           en la salud del agente: nunca es una pérdida silenciosa.
+        </p>
+        <p className="text-sm leading-relaxed text-sc-text-muted">
+          La exportación en PDF solo incluye agregados de resumen y alertas (fecha, severidad, regla, título y
+          estado); no incluye nombres de host, IP, MAC ni identificadores del dispositivo.
         </p>
       </section>
 

@@ -64,7 +64,7 @@ export interface AlertItem {
 
 export type AlertExportItem = Pick<
   AlertItem,
-  'id' | 'window_id' | 'rule_id' | 'severity' | 'title' | 'description' | 'evidence' | 'created_at'
+  'id' | 'window_id' | 'rule_id' | 'severity' | 'title' | 'description' | 'evidence' | 'created_at' | 'status'
 >;
 
 export interface AlertNoteItem {

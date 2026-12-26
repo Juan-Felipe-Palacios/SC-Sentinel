@@ -44,7 +44,7 @@ describe('hostsToCsv', () => {
 
 describe('alertsToCsv', () => {
   it('sanitiza títulos que parecen fórmulas', () => {
-    const csv = alertsToCsv([{ id: 'a1', window_id: 'w1', rule_id: 'r1', severity: 'high', title: '=CMD(\'calc\')', description: null, evidence: null, created_at: '2026-01-01T00:00:00.000Z' }]);
+    const csv = alertsToCsv([{ id: 'a1', window_id: 'w1', rule_id: 'r1', severity: 'high', title: '=CMD(\'calc\')', description: null, evidence: null, created_at: '2026-01-01T00:00:00.000Z', status: 'open' }]);
     expect(csv).toContain("'=CMD('calc')");
   });
 });

@@ -6,7 +6,7 @@ import { queryRangeSchema } from './query';
 export const ExportParamsSchema = z.object({
   metric: z.enum(['overview', 'hosts', 'alerts']),
   range: queryRangeSchema,
-  format: z.enum(['csv', 'xlsx']).default('csv'),
+  format: z.enum(['csv', 'xlsx', 'pdf']).default('csv'),
   device_id: z.string().min(1).optional(),
   // Drill-down: exportar solo la ventana elegida con el zoom.
   start: z.iso.datetime({ offset: true }).optional(),

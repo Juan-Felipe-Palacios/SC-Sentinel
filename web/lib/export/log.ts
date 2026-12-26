@@ -9,7 +9,7 @@ export interface ExportLogInput {
   deviceId: string | null;
   metric: string;
   range: string;
-  format: 'csv' | 'xlsx';
+  format: 'csv' | 'xlsx' | 'pdf';
   rowCount: number;
   bytes: number;
 }

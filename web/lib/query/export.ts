@@ -12,7 +12,8 @@ import type { HostMetricItem } from './hosts';
 import type { AlertExportItem } from './alerts';
 
 export const EXPORT_ROW_LIMIT = 10_000;
-// LIMIT 10001: si el resultado trae 10001, hay más de 10000 y el route responde 413.
+export const EXPORT_PDF_ROW_LIMIT = 2_000;
+// LIMIT limit+1: si el resultado trae una fila extra, hay desborde y el route responde 413.
 const LIMIT_WITH_OVERFLOW = EXPORT_ROW_LIMIT + 1;
 
 export class ExportTooLargeError extends Error {
@@ -78,25 +79,26 @@ export async function queryHostsExport(range: QueryRange = '1h', deviceId?: stri
   return { rows: hosts.length, hosts };
 }
 
-export async function queryAlertsExport(range: QueryRange = '1h', deviceId?: string | null, database: QueryDb = defaultQueryDb, now: Date = new Date(), bounds?: RangeBounds): Promise<ExportAlertsResult> {
+export async function queryAlertsExport(range: QueryRange = '1h', deviceId?: string | null, database: QueryDb = defaultQueryDb, now: Date = new Date(), bounds?: RangeBounds, rowLimit: number = EXPORT_ROW_LIMIT): Promise<ExportAlertsResult> {
   if (!deviceId) return { rows: 0, alerts: [] };
   const { start, end } = bounds ?? getRangeBounds(range, now);
-  const rows = await queryRows<{ id: string; window_id: string; rule_id: string; severity: string; title: string; description: string | null; evidence: unknown; created_at: Date | string | null }>(
+  const rows = await queryRows<{ id: string; window_id: string; rule_id: string; severity: string; title: string; description: string | null; evidence: unknown; created_at: Date | string | null; status: string }>(
     database,
-    sql`SELECT a.id, a.window_id, a.rule_id, a.severity, a.title, a.description, a.evidence, fw.start_at AS created_at
+    sql`SELECT a.id, a.window_id, a.rule_id, a.severity, a.title, a.description, a.evidence, fw.start_at AS created_at, a.status
         FROM alerts a
         INNER JOIN flow_windows fw ON fw.window_id = a.window_id
         WHERE fw.device_id = ${deviceId}
           AND fw.start_at >= ${start.toISOString()}::timestamptz
           AND fw.start_at < ${end.toISOString()}::timestamptz
         ORDER BY fw.start_at DESC
-        LIMIT ${LIMIT_WITH_OVERFLOW}`
+        LIMIT ${rowLimit + 1}`
   );
   const alerts: AlertExportItem[] = rows.map((row) => ({
     id: row.id, window_id: row.window_id, rule_id: row.rule_id, severity: row.severity, title: row.title,
     description: row.description, evidence: null, created_at: isoOrNull(row.created_at),
+    status: row.status as AlertExportItem['status'],
   }));
-  if (alerts.length > EXPORT_ROW_LIMIT) throw new ExportTooLargeError();
+  if (alerts.length > rowLimit) throw new ExportTooLargeError();
   return { rows: alerts.length, alerts };
 }
 

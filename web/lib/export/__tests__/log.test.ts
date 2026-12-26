@@ -20,6 +20,31 @@ describe('logExport', () => {
     insertMock.mockClear();
   });
 
+  it('registra exportaciones PDF con bytes y filas reales', async () => {
+    await logExport({
+      role: 'admin',
+      deviceId: 'dev_1',
+      metric: 'overview',
+      range: '1h',
+      format: 'pdf',
+      rowCount: 1,
+      bytes: 4321,
+    });
+
+    expect(insertMock).toHaveBeenCalledTimes(1);
+    expect(valuesMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        role: 'admin',
+        deviceId: 'dev_1',
+        metric: 'overview',
+        range: '1h',
+        format: 'pdf',
+        rowCount: 1,
+        bytes: 4321,
+      })
+    );
+  });
+
   it('acepta role operator y registra la exportación', async () => {
     await logExport({
       role: 'operator',
