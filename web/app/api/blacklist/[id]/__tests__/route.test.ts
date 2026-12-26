@@ -35,7 +35,13 @@ describe('DELETE /api/blacklist/[id]', () => {
   });
 
   it('borra la entrada del device indicado', async () => {
-    mockedAuthorize.mockResolvedValue({ ok: true, auth: { role: 'admin' } });
+    mockedAuthorize.mockResolvedValue({
+      ok: true,
+      auth: {
+        role: 'admin',
+        principal: { kind: 'admin', operatorId: null, name: 'Administrador', email: null },
+      },
+    });
     mockedDelete.mockResolvedValue(true);
 
     const response = await DELETE(
@@ -49,7 +55,13 @@ describe('DELETE /api/blacklist/[id]', () => {
   });
 
   it('exige device_id para acotar el borrado', async () => {
-    mockedAuthorize.mockResolvedValue({ ok: true, auth: { role: 'admin' } });
+    mockedAuthorize.mockResolvedValue({
+      ok: true,
+      auth: {
+        role: 'admin',
+        principal: { kind: 'admin', operatorId: null, name: 'Administrador', email: null },
+      },
+    });
 
     const response = await DELETE(new NextRequest('http://localhost/api/blacklist/ble_1'), context());
 
@@ -58,7 +70,13 @@ describe('DELETE /api/blacklist/[id]', () => {
   });
 
   it('devuelve 404 si la entrada no existe', async () => {
-    mockedAuthorize.mockResolvedValue({ ok: true, auth: { role: 'admin' } });
+    mockedAuthorize.mockResolvedValue({
+      ok: true,
+      auth: {
+        role: 'admin',
+        principal: { kind: 'admin', operatorId: null, name: 'Administrador', email: null },
+      },
+    });
     mockedDelete.mockResolvedValue(false);
 
     const response = await DELETE(

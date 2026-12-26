@@ -64,7 +64,13 @@ function latest() {
 }
 
 function admin() {
-  mockedAuthorize.mockResolvedValue({ ok: true, auth: { role: 'admin' } });
+  mockedAuthorize.mockResolvedValue({
+    ok: true,
+    auth: {
+      role: 'admin',
+      principal: { kind: 'admin', operatorId: null, name: 'Administrador', email: null },
+    },
+  });
 }
 
 describe('GET /api/blocklist-stats', () => {

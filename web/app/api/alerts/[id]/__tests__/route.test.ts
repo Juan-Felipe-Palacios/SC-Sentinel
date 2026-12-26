@@ -71,7 +71,13 @@ function getRequest(): NextRequest {
 }
 
 function admin() {
-  mockedAuthorize.mockResolvedValue({ ok: true, auth: { role: 'admin' } });
+  mockedAuthorize.mockResolvedValue({
+    ok: true,
+    auth: {
+      role: 'admin',
+      principal: { kind: 'admin', operatorId: null, name: 'Administrador', email: null },
+    },
+  });
 }
 
 beforeEach(() => {

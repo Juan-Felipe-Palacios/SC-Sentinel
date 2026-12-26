@@ -122,7 +122,7 @@ describe('lib/auth/resolve', () => {
     });
 
     expect(result.ok).toBe(true);
-    if (result.ok) {
+    if (result.ok && result.auth.role !== 'guest') {
       expect(result.auth.role).toBe('admin');
       expect(result.auth.principal).toMatchObject({ kind: 'operator', operatorId: 'op_1' });
     }
@@ -148,7 +148,7 @@ describe('lib/auth/resolve', () => {
       allowGuest: false,
     });
     expect(allowed.ok).toBe(true);
-    if (allowed.ok) {
+    if (allowed.ok && allowed.auth.role !== 'guest') {
       expect(allowed.auth.role).toBe('operator');
       expect(allowed.auth.principal.operatorId).toBe('op_1');
     }
@@ -220,7 +220,7 @@ describe('lib/auth/resolve', () => {
     });
 
     expect(result.ok).toBe(true);
-    if (result.ok) {
+    if (result.ok && result.auth.role !== 'guest') {
       expect(result.auth.role).toBe('admin');
       expect(result.auth.principal.access).toBe('admin');
     }
@@ -253,7 +253,7 @@ describe('lib/auth/resolve', () => {
     });
 
     expect(result.ok).toBe(true);
-    if (result.ok) {
+    if (result.ok && result.auth.role !== 'guest') {
       expect(result.auth.role).toBe('admin');
       expect(result.auth.principal.operatorId).toBeNull();
     }

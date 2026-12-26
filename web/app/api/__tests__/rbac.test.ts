@@ -40,7 +40,10 @@ function deniedResponse() {
   return NextResponse.json({ error: 'unauthorized' }, { status: 401 });
 }
 
-function req(path: string, init?: RequestInit): NextRequest {
+function req(
+  path: string,
+  init?: ConstructorParameters<typeof NextRequest>[1]
+): NextRequest {
   return new NextRequest(`http://localhost${path}`, init);
 }
 

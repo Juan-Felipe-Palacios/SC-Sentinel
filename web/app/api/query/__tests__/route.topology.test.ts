@@ -90,7 +90,13 @@ const mockedAuthorize = vi.mocked(authorize);
 const mockedLimit = vi.mocked(checkGuestRequestLimit);
 
 function adminAuth() {
-  mockedAuthorize.mockResolvedValue({ ok: true, auth: { role: 'admin' } } as never);
+  mockedAuthorize.mockResolvedValue({
+    ok: true,
+    auth: {
+      role: 'admin',
+      principal: { kind: 'admin', operatorId: null, name: 'Administrador', email: null },
+    },
+  });
 }
 
 function guestAuth(deviceId: string) {

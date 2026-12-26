@@ -109,7 +109,13 @@ describe('GET /api/query?metric=evals', () => {
   });
 
   it('permite la consulta al admin', async () => {
-    mockedAuthorize.mockResolvedValue({ ok: true, auth: { role: 'admin' } });
+    mockedAuthorize.mockResolvedValue({
+      ok: true,
+      auth: {
+        role: 'admin',
+        principal: { kind: 'admin', operatorId: null, name: 'Administrador', email: null },
+      },
+    });
     mockedEvals.mockResolvedValue({
       success_rate: 1,
       total: 2,

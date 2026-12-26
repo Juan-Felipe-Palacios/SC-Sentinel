@@ -32,7 +32,13 @@ describe('POST /api/devices/[id]/rotate', () => {
   });
 
   it('rota el token para un admin y lo devuelve una vez', async () => {
-    mockedAuthorize.mockResolvedValue({ ok: true, auth: { role: 'admin' } });
+    mockedAuthorize.mockResolvedValue({
+      ok: true,
+      auth: {
+        role: 'admin',
+        principal: { kind: 'admin', operatorId: null, name: 'Administrador', email: null },
+      },
+    });
     mockedRotate.mockResolvedValue({ token: 'sc_dev_new' });
 
     const response = await POST(request(), context());
@@ -55,7 +61,13 @@ describe('POST /api/devices/[id]/rotate', () => {
   });
 
   it('devuelve 404 cuando el device no existe o está revocado', async () => {
-    mockedAuthorize.mockResolvedValue({ ok: true, auth: { role: 'admin' } });
+    mockedAuthorize.mockResolvedValue({
+      ok: true,
+      auth: {
+        role: 'admin',
+        principal: { kind: 'admin', operatorId: null, name: 'Administrador', email: null },
+      },
+    });
     mockedRotate.mockResolvedValue(null);
 
     const response = await POST(request(), context('dev_missing'));
