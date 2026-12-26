@@ -193,6 +193,7 @@ fn snapshot_con_clase_c() -> WindowSnapshot {
             evidence: Some(evidence),
         }],
         health: health(),
+        totals: None,
         ot: Some(ot_block),
     }
 }

@@ -190,6 +190,13 @@
       "when": 1796700000000,
       "tag": "0026_alert_devices_and_channels",
       "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1796800000000,
+      "tag": "0027_daily_trends",
+      "breakpoints": true
     }
   ]
 }

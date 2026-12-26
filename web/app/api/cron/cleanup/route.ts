@@ -2,6 +2,7 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { runRetentionCleanup } from '@/lib/cleanup/retention';
+import { rollupDailyTrends } from '@/lib/cleanup/rollup';
 import { expireAlerts } from '@/lib/query/alerts';
 import { safeEqual } from '@/lib/auth/secrets';
 
@@ -33,11 +34,13 @@ async function handleCron(request: NextRequest) {
 
   try {
     const expiredAlerts = await expireAlerts();
+    // El rollup diario corre antes de la limpieza y no escribe con la bandera apagada.
+    const rollup = await rollupDailyTrends();
     const report = await runRetentionCleanup();
     console.log(
-      JSON.stringify({ event: 'cron_cleanup', ...report, expiredAlerts })
+      JSON.stringify({ event: 'cron_cleanup', ...report, expiredAlerts, rollup })
     );
-    return NextResponse.json({ ...report, expiredAlerts }, { headers: noStoreHeaders });
+    return NextResponse.json({ ...report, expiredAlerts, rollup }, { headers: noStoreHeaders });
   } catch (error) {
     console.error(
       JSON.stringify({

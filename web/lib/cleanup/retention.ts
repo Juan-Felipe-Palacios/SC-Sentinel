@@ -26,6 +26,7 @@ import { db } from '@/lib/db';
  * - trust_page_access_logs: 90 días (accesos a páginas de confianza).
  * - security_alert_state: 90 días sin actualizar (estado de episodio del webhook;
  *   una fila por tipo de evento, no crece con el tráfico).
+ * - daily_trends: 90 días por `day` (serie diaria agregada de clase A/B, ADR-0032).
  *
  * `devices` y `settings` NUNCA se tocan (runbook: prohibido TRUNCATE sobre ellos).
  * `ot_assets` está FUERA de RETENTION_DAYS: poda propia según ADR-0021.
@@ -50,6 +51,7 @@ export const RETENTION_DAYS = {
   chatConversations: 30,
   trustAccessLogs: 90,
   securityAlertState: 90,
+  dailyTrends: 90,
 } as const;
 
 export type RetentionTable = keyof typeof RETENTION_DAYS;
@@ -92,6 +94,7 @@ export async function runRetentionCleanup(now: Date = new Date()): Promise<Clean
     chatConversations: retentionCutoff(RETENTION_DAYS.chatConversations, now),
     trustAccessLogs: retentionCutoff(RETENTION_DAYS.trustAccessLogs, now),
     securityAlertState: retentionCutoff(RETENTION_DAYS.securityAlertState, now),
+    dailyTrends: retentionCutoff(RETENTION_DAYS.dailyTrends, now),
   };
 
   // 1. Alertas colgadas de ventanas más viejas que 30 días.
@@ -218,6 +221,14 @@ export async function runRetentionCleanup(now: Date = new Date()): Promise<Clean
     RETURNING event_type
   `);
 
+  // 8g. Tendencias diarias más viejas que 90 días (por día UTC).
+  const dailyTrendsCutoffDay = cutoffs.dailyTrends.toISOString().slice(0, 10);
+  const dailyTrendsResult = await db.execute(sql`
+    DELETE FROM daily_trends
+    WHERE day < ${dailyTrendsCutoffDay}::date
+    RETURNING device_id
+  `);
+
   // 9. Tamaño total de la DB para el umbral de 400 MB (spec §12.4). No crítico si falla.
   let databaseBytes: number | null = null;
   try {
@@ -247,6 +258,7 @@ export async function runRetentionCleanup(now: Date = new Date()): Promise<Clean
       chatConversations: chatConversationsResult.rows.length,
       trustAccessLogs: trustAccessResult.rows.length,
       securityAlertState: securityAlertStateResult.rows.length,
+      dailyTrends: dailyTrendsResult.rows.length,
     },
     keptWindowsDueToAlerts: Number(keptResult.rows[0]?.kept ?? 0),
     durationMs: Date.now() - started,

@@ -14,6 +14,7 @@ import {
   Terminal,
   Activity,
   BarChart3,
+  TrendingUp,
 } from 'lucide-react';
 import { useDashboardRole } from './DashboardRoleContext';
 
@@ -31,6 +32,7 @@ const NAV_ITEMS: NavEntry[] = [
   { label: 'Conexiones', href: '/dashboard/connections', icon: Network },
   { label: 'OT', href: '/ot', icon: Network },
   { label: 'Alertas', href: '/dashboard/alerts', icon: ShieldAlert },
+  { label: 'Tendencias', href: '/trends', icon: TrendingUp },
   { label: 'Evals de IA', href: '/dashboard/evals', icon: BarChart3 },
   { label: 'Exports', href: '/dashboard/admin/exports', icon: BarChart3 },
   { label: 'Trust Access', href: '/dashboard/admin/trust-access', icon: ShieldCheck },
@@ -40,12 +42,13 @@ const NAV_ITEMS: NavEntry[] = [
 
 export function Sidebar() {
   const pathname = usePathname();
-  const { role } = useDashboardRole();
+  const { role, trendsEnabled } = useDashboardRole();
   const isGuest = role === 'guest';
   const isOperator = role === 'operator';
   // Configuración expone devices y tokens: solo administración. Con RBAC activo,
   // el rol operator tampoco ve gestión de devices, trust, operadores ni configuración.
   const navItems = NAV_ITEMS.filter((item) => {
+    if (item.href === '/trends' && (!trendsEnabled || isGuest)) return false;
     if (isGuest) return item.href !== '/dashboard/settings';
     if (isOperator) {
       return (

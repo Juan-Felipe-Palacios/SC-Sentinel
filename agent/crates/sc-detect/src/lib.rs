@@ -927,6 +927,7 @@ mod tests {
             top_asns: Vec::new(),
             alerts: Vec::new(),
             health: health(),
+            totals: None,
             ot: None,
         };
 

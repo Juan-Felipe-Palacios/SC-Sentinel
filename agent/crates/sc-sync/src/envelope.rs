@@ -125,6 +125,7 @@ mod tests {
             top_asns: vec![],
             alerts: vec![],
             health: bare_health(),
+            totals: None,
             ot: None,
         }
     }

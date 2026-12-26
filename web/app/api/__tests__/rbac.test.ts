@@ -205,6 +205,15 @@ const routeCases: RouteCase[] = [
     },
   },
   {
+    name: 'GET /api/trends',
+    expected: OPERATOR_GUEST,
+    call: async () => {
+      const { GET } = await import('../trends/route');
+      const request = req('/api/trends?range=30d');
+      return { request, response: await GET(request) };
+    },
+  },
+  {
     name: 'GET /api/export/stats',
     expected: OPERATOR_NO_GUEST,
     call: async () => {

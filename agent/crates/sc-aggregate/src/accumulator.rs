@@ -2,7 +2,7 @@
 
 use crate::host_mark::{host_key_hex, host_key_u128};
 use sc_capture::{Direction, FlowUpdate};
-use sc_core::AsnStat;
+use sc_core::{AsnStat, WindowTotals};
 use sc_core::{CountryStat, HostSignal, HostStats, PortStat, Protocol};
 use sc_geo::{AsnLookup, CountryLookup};
 use sc_ot::OtObservation;
@@ -85,6 +85,10 @@ pub struct Accumulator {
     port_connections_dropped: u64,
     /// Observaciones OT normalizadas capturadas en esta ventana.
     pub ot_observations: Vec<OtObservation>,
+    /// Totales reales de la ventana sobre todos los flujos (ADR-0031).
+    total_bytes_in: u64,
+    total_bytes_out: u64,
+    total_packets: u64,
 }
 
 impl Accumulator {
@@ -109,6 +113,9 @@ impl Accumulator {
             local_hosts_dropped: 0,
             port_connections_dropped: 0,
             ot_observations: Vec::new(),
+            total_bytes_in: 0,
+            total_bytes_out: 0,
+            total_packets: 0,
         }
     }
 
@@ -184,6 +191,15 @@ impl Accumulator {
         let flow = &update.flow;
         let bytes = update.bytes;
         let packets = update.packets;
+        match update.direction {
+            Direction::In => {
+                self.total_bytes_in = self.total_bytes_in.saturating_add(bytes);
+            }
+            Direction::Out => {
+                self.total_bytes_out = self.total_bytes_out.saturating_add(bytes);
+            }
+        }
+        self.total_packets = self.total_packets.saturating_add(packets);
 
         // Determine local/remote - for aggregation we need to track by host
         // Use src_ip as host context based on direction
@@ -322,6 +338,15 @@ impl Accumulator {
             }
             centry.1 += bytes;
             centry.2.insert(host_key_value);
+        }
+    }
+
+    /// Totales reales de la ventana sobre todos los flujos agregados.
+    pub fn build_totals(&self) -> WindowTotals {
+        WindowTotals {
+            bytes_in: self.total_bytes_in,
+            bytes_out: self.total_bytes_out,
+            packets: self.total_packets,
         }
     }
 

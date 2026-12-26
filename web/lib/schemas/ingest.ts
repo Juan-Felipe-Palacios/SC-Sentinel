@@ -40,7 +40,7 @@ export function containsClassC(value: string): boolean {
     IPV6_RE.lastIndex = 0;
   HOSTNAME_RE.lastIndex = 0;
   SINGLE_LABEL_HOST_RE.lastIndex = 0;
-  if (
+  if (
     MAC_RE.test(value) ||
     IPV4_RE.test(value) ||
     HOSTNAME_RE.test(value) ||
@@ -97,6 +97,13 @@ function logClassCSanitized(field: string, ruleId?: string): void {
 }
 
 export const CounterSchema = z.number().int().min(0);
+
+/** Totales reales de la ventana (ADR-0031); opcional para agentes anteriores. */
+export const TotalsSchema = z.object({
+  bytes_in: CounterSchema,
+  bytes_out: CounterSchema,
+  packets: CounterSchema,
+});
 
 export const HostStatsSchema = z
   .object({
@@ -293,6 +300,7 @@ export const WindowSnapshotSchema = z.object({
   top_ports: z.array(PortStatSchema).max(50),
   top_countries: z.array(CountryStatSchema).max(30),
   top_asns: z.array(AsnStatSchema).max(30).optional(),
+  totals: TotalsSchema.optional(),
   alerts: z.array(AlertSchema).max(50),
   health: AgentHealthSchema,
   ot: z.unknown().optional(),
@@ -334,6 +342,7 @@ export type HostStats = z.infer<typeof HostStatsSchema>;
 export type PortStat = z.infer<typeof PortStatSchema>;
 export type CountryStat = z.infer<typeof CountryStatSchema>;
 export type AsnStat = z.infer<typeof AsnStatSchema>;
+export type Totals = z.infer<typeof TotalsSchema>;
 export type Alert = z.infer<typeof AlertSchema>;
 export type AgentHealth = z.infer<typeof AgentHealthSchema>;
 

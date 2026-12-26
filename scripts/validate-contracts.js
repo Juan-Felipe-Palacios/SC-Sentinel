@@ -112,6 +112,9 @@ validateValid("snapshot-with-alerts", "window-snapshot.v1.schema.json", "example
 // Contrato `ot` (M6, E2): compatibilidad 0.1.8, bloque válido y sus dos rechazos.
 validateValid("snapshot-0.1.8-no-ot", "window-snapshot.v1.schema.json", "examples/snapshot-0.1.8-no-ot.json");
 validateValid("snapshot-ot-valid", "window-snapshot.v1.schema.json", "examples/snapshot-ot-valid.json");
+// Contrato `totals` (Fase 4, ADR-0031): con y sin totales son válidos.
+validateValid("snapshot-with-totals", "window-snapshot.v1.schema.json", "examples/snapshot-with-totals.json");
+validateValid("snapshot-without-totals", "window-snapshot.v1.schema.json", "examples/snapshot-without-totals.json");
 validateInvalid("snapshot-ot-malformed", "window-snapshot.v1.schema.json", "examples/snapshot-ot-malformed.json");
 validateInvalid("snapshot-ot-oversize", "window-snapshot.v1.schema.json", "examples/snapshot-ot-oversize.json");
 // El envelope completo de /api/ingest (§5.1) se valida desde M2 con ajv.

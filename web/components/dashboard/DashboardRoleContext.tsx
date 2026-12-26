@@ -9,21 +9,24 @@ export interface DashboardRoleValue {
   role: 'admin' | 'operator' | 'guest';
   guestExpiresAt?: number;
   pdfEnabled?: boolean;
+  trendsEnabled?: boolean;
 }
 
 const DashboardRoleContext = createContext<DashboardRoleValue>({
   role: 'admin',
   pdfEnabled: false,
+  trendsEnabled: false,
 });
 
 export function DashboardRoleProvider({
   role,
   guestExpiresAt,
   pdfEnabled = false,
+  trendsEnabled = false,
   children,
 }: DashboardRoleValue & { children: ReactNode }) {
   return (
-    <DashboardRoleContext.Provider value={{ role, guestExpiresAt, pdfEnabled }}>
+    <DashboardRoleContext.Provider value={{ role, guestExpiresAt, pdfEnabled, trendsEnabled }}>
       {children}
     </DashboardRoleContext.Provider>
   );

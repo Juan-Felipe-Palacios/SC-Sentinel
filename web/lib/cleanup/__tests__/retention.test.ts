@@ -21,6 +21,7 @@ describe('lib/cleanup/retention', () => {
       chatConversations: 30,
       trustAccessLogs: 90,
       securityAlertState: 90,
+      dailyTrends: 90,
     });
   });
 

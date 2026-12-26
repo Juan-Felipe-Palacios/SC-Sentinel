@@ -107,6 +107,7 @@ fn sample_envelope() -> IngestEnvelope {
             blacklist_entries: None,
             last_error: None,
         },
+        totals: None,
         ot: None,
     };
     build_envelope(

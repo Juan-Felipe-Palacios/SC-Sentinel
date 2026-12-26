@@ -1,4 +1,4 @@
-import { pgTable, text, timestamp, bigint, boolean, jsonb, uniqueIndex, index, integer, smallint, numeric, primaryKey } from 'drizzle-orm/pg-core';
+import { pgTable, text, timestamp, bigint, boolean, jsonb, uniqueIndex, index, integer, smallint, numeric, primaryKey, date } from 'drizzle-orm/pg-core';
 
 export const devices = pgTable('devices', {
   id: text('id').primaryKey(),
@@ -311,4 +311,25 @@ export const securityAlertState = pgTable('security_alert_state', {
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
 }, (table) => ({
   pk: primaryKey({ columns: [table.eventType, table.deviceId], name: 'security_alert_state_pkey' }),
+}));
+
+// Serie diaria agregada por device (Fase 4, ADR-0032). Solo clase A/B.
+export const dailyTrends = pgTable('daily_trends', {
+  deviceId: text('device_id')
+    .notNull()
+    .references(() => devices.id, { onDelete: 'restrict' }),
+  day: date('day').notNull(),
+  bytesIn: bigint('bytes_in', { mode: 'number' }).default(0).notNull(),
+  bytesOut: bigint('bytes_out', { mode: 'number' }).default(0).notNull(),
+  packets: bigint('packets', { mode: 'number' }).default(0).notNull(),
+  hostsObserved: integer('hosts_observed').default(0).notNull(),
+  windowsCount: integer('windows_count').default(0).notNull(),
+  alertsCritical: integer('alerts_critical').default(0).notNull(),
+  alertsHigh: integer('alerts_high').default(0).notNull(),
+  alertsMedium: integer('alerts_medium').default(0).notNull(),
+  alertsLow: integer('alerts_low').default(0).notNull(),
+  totalsComplete: boolean('totals_complete').default(false).notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+}, (table) => ({
+  pk: primaryKey({ columns: [table.deviceId, table.day] }),
 }));

@@ -86,6 +86,16 @@
         }
       }
     },
+    "totals": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["bytes_in", "bytes_out", "packets"],
+      "properties": {
+        "bytes_in": { "type": "integer", "minimum": 0 },
+        "bytes_out": { "type": "integer", "minimum": 0 },
+        "packets": { "type": "integer", "minimum": 0 }
+      }
+    },
     "alerts": {
       "type": "array",
       "maxItems": 50,

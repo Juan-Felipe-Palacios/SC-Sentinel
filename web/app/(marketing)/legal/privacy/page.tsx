@@ -35,6 +35,7 @@ const retention = [
   ["Auditoría de exportaciones (export_logs; CSV, XLSX y PDF)", "90 días"],
   ["Conversaciones y mensajes de chat (chat_conversations, chat_messages)", "30 días"],
   ["Accesos a páginas de confianza (trust_page_access_logs)", "90 días"],
+  ["Tendencias diarias agregadas (daily_trends)", "90 días"],
 ];
 
 const terceros = [
@@ -119,6 +120,11 @@ export default function Privacy() {
         <p className="text-sm leading-relaxed text-sc-text-muted">
           La exportación en PDF solo incluye agregados de resumen y alertas (fecha, severidad, regla, título y
           estado); no incluye nombres de host, IP, MAC ni identificadores del dispositivo.
+        </p>
+        <p className="text-sm leading-relaxed text-sc-text-muted">
+          Las tendencias diarias (daily_trends) son agregados de clase A/B por día y dispositivo: bytes,
+          paquetes, cantidad de hosts observados, ventanas, alertas por severidad y una marca de totales
+          completos. No guardan nombres de host, IP, MAC ni contenido de tráfico.
         </p>
         <p className="text-sm leading-relaxed text-sc-text-muted">
           Para las alertas de seguridad enviadas a Slack o Teams se conserva por 90 días el estado de entrega

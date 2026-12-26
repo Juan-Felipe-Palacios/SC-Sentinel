@@ -97,6 +97,32 @@ const readExample = (name) =>
   JSON.parse(fs.readFileSync(path.join(examplesDir, name), 'utf8'));
 const issuePaths = (result) => result.error.issues.map((i) => i.path.join('.'));
 
+test('Contrato totals (Fase 4, ADR-0031): opcional y compatible', async (t) => {
+  const { WindowSnapshotSchema } = await import('../web/lib/schemas/ingest.ts');
+
+  await t.test('snapshot con totals valida', () => {
+    const result = WindowSnapshotSchema.safeParse(readExample('snapshot-with-totals.json'));
+    assert.equal(result.success, true, JSON.stringify(result.error?.issues));
+    assert.deepEqual(result.data.totals, { bytes_in: 1500, bytes_out: 700, packets: 42 });
+  });
+
+  await t.test('snapshot sin totals sigue validando (agente anterior)', () => {
+    const result = WindowSnapshotSchema.safeParse(readExample('snapshot-without-totals.json'));
+    assert.equal(result.success, true, JSON.stringify(result.error?.issues));
+    assert.equal(result.data.totals, undefined);
+  });
+
+  await t.test('totals rechaza negativos y campos faltantes', () => {
+    const negative = readExample('snapshot-with-totals.json');
+    negative.totals.bytes_in = -1;
+    assert.equal(WindowSnapshotSchema.safeParse(negative).success, false);
+
+    const missing = readExample('snapshot-with-totals.json');
+    delete missing.totals.packets;
+    assert.equal(WindowSnapshotSchema.safeParse(missing).success, false);
+  });
+});
+
 test('Contrato ot (M6 E2): fixtures contra WindowSnapshotSchema', async (t) => {
   const { WindowSnapshotSchema, OtBlockSchema } = await import('../web/lib/schemas/ingest.ts');
 

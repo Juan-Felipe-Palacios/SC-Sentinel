@@ -19,6 +19,7 @@ export default async function DashboardLayout({ children }: { children: ReactNod
       role={auth.role}
       guestExpiresAt={auth.role === 'guest' ? auth.guest.expiresAt : undefined}
       pdfEnabled={isFeatureEnabled('FEATURE_PDF')}
+      trendsEnabled={isFeatureEnabled('FEATURE_TRENDS')}
     >
       <div className="sc-grid-bg relative flex min-h-dvh bg-[#050a14] text-slate-100 antialiased selection:bg-sky-500/25 selection:text-sky-200">
         {/* Glows ambientales sutiles (Raycast/Cloudflare dark SOC) */}

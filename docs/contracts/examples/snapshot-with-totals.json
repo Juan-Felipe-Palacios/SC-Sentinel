@@ -1,0 +1,22 @@
+{
+  "top_hosts": [],
+  "top_ports": [],
+  "top_countries": [],
+  "totals": {
+    "bytes_in": 1500,
+    "bytes_out": 700,
+    "packets": 42
+  },
+  "alerts": [],
+  "health": {
+    "capture_status": "ok",
+    "packets_seen": 42,
+    "packets_dropped": 0,
+    "parse_errors": 0,
+    "queue_depth": 0,
+    "spool_bytes": 0,
+    "cpu_percent": 0,
+    "memory_bytes": 0,
+    "last_error": null
+  }
+}

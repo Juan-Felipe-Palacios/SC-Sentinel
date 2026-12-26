@@ -251,6 +251,14 @@ pub struct OtBlock {
     pub endpoints: Vec<OtEndpoint>,
 }
 
+/// Totales reales de la ventana (ADR-0031): bytes y paquetes de todos los flujos.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WindowTotals {
+    pub bytes_in: u64,
+    pub bytes_out: u64,
+    pub packets: u64,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct WindowSnapshot {
     pub top_hosts: Vec<HostStats>,
@@ -260,6 +268,8 @@ pub struct WindowSnapshot {
     pub top_asns: Vec<AsnStat>,
     pub alerts: Vec<Alert>,
     pub health: AgentHealth,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub totals: Option<WindowTotals>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ot: Option<OtBlock>,
 }
@@ -360,6 +370,7 @@ mod tests {
             top_asns: vec![],
             alerts: vec![],
             health: sample_health(),
+            totals: None,
             ot: None,
         }
     }
