@@ -23,7 +23,7 @@ const HistoryEntrySchema = z.object({
 const HistorySchema = z.array(HistoryEntrySchema).min(1);
 
 export async function GET(request: NextRequest) {
-  const check = await authorize(request, { allowGuest: true });
+  const check = await authorize(request, { requiredRole: 'operator', allowGuest: true });
   if (!check.ok) return check.response;
 
   if (check.auth.role === 'guest') {

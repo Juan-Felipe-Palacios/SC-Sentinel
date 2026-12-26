@@ -24,7 +24,7 @@ export default async function OtPage({ searchParams }: OtPageProps) {
   let deviceId: string | null = null;
   if (auth?.role === 'guest') {
     deviceId = auth.guest.deviceId;
-  } else if (auth?.role === 'admin') {
+  } else if (auth?.role === 'admin' || auth?.role === 'operator') {
     deviceId = await resolveDeviceId();
   }
 

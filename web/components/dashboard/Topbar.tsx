@@ -4,7 +4,7 @@
 import { useState } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
-import { Eye, ShieldCheck, LogOut, Loader2 } from 'lucide-react';
+import { Eye, User, ShieldCheck, LogOut, Loader2 } from 'lucide-react';
 import useSWR from 'swr';
 import { fetcher } from '@/lib/swr';
 import type { HealthMetric } from '@/lib/api-types';
@@ -69,6 +69,11 @@ export function Topbar() {
               <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-amber-400/35 bg-amber-400/10 px-2 py-0.5 font-mono text-[10px] uppercase tracking-wider text-amber-300">
                 <Eye className="size-2.5" aria-hidden="true" />
                 Demo
+              </span>
+            ) : role === 'operator' ? (
+              <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-sky-400/35 bg-sky-400/10 px-2 py-0.5 font-mono text-[10px] uppercase tracking-wider text-sky-300">
+                <User className="size-2.5" aria-hidden="true" />
+                Operador
               </span>
             ) : null}
           </div>

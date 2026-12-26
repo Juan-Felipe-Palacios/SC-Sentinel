@@ -9,6 +9,7 @@ import {
 } from '@/lib/auth/session';
 import { safeEqual } from '@/lib/auth/secrets';
 import { GUEST_COOKIE } from '@/lib/auth/guest';
+import { recordAdminSecretUse } from '@/lib/auth/audit';
 
 export interface AdminAuthResult {
   authenticated: boolean;
@@ -17,21 +18,41 @@ export interface AdminAuthResult {
   error?: string;
 }
 
-export async function verifyAdminAuth(request: NextRequest): Promise<AdminAuthResult> {
+export interface AdminAuthContext {
+  route?: string;
+  method?: string;
+}
+
+export async function verifyAdminAuth(
+  request: NextRequest,
+  context: AdminAuthContext = {}
+): Promise<AdminAuthResult> {
   const adminSecret = process.env.ADMIN_SECRET;
+  const route = context.route ?? request.nextUrl.pathname;
+  const method = context.method ?? request.method;
 
   // 1. Header secret (llamadas directas / tooling)
   const headerSecret = request.headers.get('x-sc-admin-secret');
-  if (adminSecret && headerSecret && safeEqual(headerSecret, adminSecret)) {
-    return { authenticated: true, user: 'admin_secret', principal: LEGACY_ADMIN_PRINCIPAL };
+  if (headerSecret && adminSecret) {
+    const at = new Date().toISOString();
+    if (safeEqual(headerSecret, adminSecret)) {
+      recordAdminSecretUse({ route, method, outcome: 'allowed', at });
+      return { authenticated: true, user: 'admin_secret', principal: LEGACY_ADMIN_PRINCIPAL };
+    }
+    recordAdminSecretUse({ route, method, outcome: 'denied', at });
   }
 
   // 2. Authorization Bearer
   const authHeader = request.headers.get('authorization');
   if (adminSecret && authHeader?.startsWith('Bearer ')) {
     const token = authHeader.slice(7).trim();
-    if (token && safeEqual(token, adminSecret)) {
-      return { authenticated: true, user: 'bearer_admin', principal: LEGACY_ADMIN_PRINCIPAL };
+    if (token) {
+      const at = new Date().toISOString();
+      if (safeEqual(token, adminSecret)) {
+        recordAdminSecretUse({ route, method, outcome: 'allowed', at });
+        return { authenticated: true, user: 'bearer_admin', principal: LEGACY_ADMIN_PRINCIPAL };
+      }
+      recordAdminSecretUse({ route, method, outcome: 'denied', at });
     }
   }
 

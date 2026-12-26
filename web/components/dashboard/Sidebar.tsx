@@ -42,10 +42,20 @@ export function Sidebar() {
   const pathname = usePathname();
   const { role } = useDashboardRole();
   const isGuest = role === 'guest';
-  // Configuración expone devices y tokens: solo administración.
-  const navItems = isGuest
-    ? NAV_ITEMS.filter((item) => item.href !== '/dashboard/settings')
-    : NAV_ITEMS;
+  const isOperator = role === 'operator';
+  // Configuración expone devices y tokens: solo administración. Con RBAC activo,
+  // el rol operator tampoco ve gestión de devices, trust, operadores ni configuración.
+  const navItems = NAV_ITEMS.filter((item) => {
+    if (isGuest) return item.href !== '/dashboard/settings';
+    if (isOperator) {
+      return (
+        item.href !== '/dashboard/admin/exports' &&
+        item.href !== '/dashboard/admin/trust-access' &&
+        item.href !== '/dashboard/settings'
+      );
+    }
+    return true;
+  });
 
   return (
     <aside className="z-20 hidden w-60 shrink-0 flex-col border-r border-slate-800/80 bg-slate-950/70 backdrop-blur-xl lg:flex">

@@ -16,6 +16,7 @@ import {
 import { SESSION_COOKIE, sessionCookieOptions } from '@/lib/auth/session';
 import { clientIp } from '@/lib/auth/resolve';
 import { resolveGuestDevice } from '@/lib/auth/guest-device';
+import { isFeatureEnabled } from '@/lib/config/flags';
 import { checkGuestLoginLimit, guestRateLimitResponse } from '@/lib/rate-limit/guest';
 
 export const runtime = 'nodejs';
@@ -62,7 +63,9 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    const demo = await resolveGuestDevice(parsed.data.deviceId);
+    const demo = await resolveGuestDevice(parsed.data.deviceId, {
+      requireConfigured: isFeatureEnabled('FEATURE_RBAC'),
+    });
     if (!demo.deviceId) {
       if (demo.error === 'not_allowed') {
         return NextResponse.json(

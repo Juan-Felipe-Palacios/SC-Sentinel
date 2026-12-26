@@ -67,7 +67,7 @@ function upstreamUnavailable() {
 }
 
 export async function GET(request: NextRequest) {
-  const check = await authorize(request, { allowGuest: true });
+  const check = await authorize(request, { requiredRole: 'operator', allowGuest: true });
   if (!check.ok) return check.response;
 
   // `/demo` es público: el límite se ata a la IP para no quemar egress.

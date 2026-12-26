@@ -1,6 +1,6 @@
 // web/app/api/export/stats/route.ts
 // Copyright (c) 2026 Strategic Connex. Todos los derechos reservados.
-// Agregados de export_logs para el dashboard admin. Solo admin.
+// Agregados de export_logs para el dashboard. Operator y admin.
 import { NextRequest, NextResponse } from 'next/server';
 import { sql } from 'drizzle-orm';
 import { authorize } from '@/lib/auth/resolve';
@@ -12,7 +12,7 @@ export const dynamic = 'force-dynamic';
 const noStoreHeaders = { 'Cache-Control': 'no-store, max-age=0' };
 
 export async function GET(request: NextRequest) {
-  const check = await authorize(request, { allowGuest: false });
+  const check = await authorize(request, { requiredRole: 'operator', allowGuest: false });
   if (!check.ok) return check.response;
 
   const since = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();

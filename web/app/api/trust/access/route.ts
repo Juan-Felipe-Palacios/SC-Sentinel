@@ -12,7 +12,7 @@ export const dynamic = 'force-dynamic';
 const noStoreHeaders = { 'Cache-Control': 'no-store, max-age=0' };
 
 export async function GET(request: NextRequest) {
-  const check = await authorize(request, { allowGuest: false });
+  const check = await authorize(request, { requiredRole: 'admin', allowGuest: false });
   if (!check.ok) return check.response;
 
   const since = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();

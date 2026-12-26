@@ -11,12 +11,16 @@ export const SESSION_REMEMBER_TTL_SECONDS = 60 * 60 * 24 * 30; // 30 días
 
 export const SESSION_ISSUER = 'sc-sentinel';
 
+/** Nivel de acceso efectivo de una cuenta de operador (RBAC). */
+export type SessionAccess = 'admin' | 'operator';
+
 /** Identidad estable del actor autenticado que consume el ciclo de alertas. */
 export interface SessionPrincipal {
   kind: 'admin' | 'operator';
   operatorId: string | null;
   name: string;
   email: string | null;
+  access?: SessionAccess;
 }
 
 export const LEGACY_ADMIN_PRINCIPAL: SessionPrincipal = {
@@ -30,6 +34,7 @@ export interface OperatorSessionIdentity {
   id: string;
   name: string;
   email: string;
+  access?: SessionAccess;
 }
 
 export function getSessionSecret(): Uint8Array {
@@ -64,7 +69,8 @@ export async function createOperatorSessionToken(
   rememberMe: boolean = false
 ): Promise<string> {
   const ttl = getSessionTtlSeconds(rememberMe);
-  return new SignJWT({ role: 'operator', name: operator.name, email: operator.email })
+  const access: SessionAccess = operator.access === 'admin' ? 'admin' : 'operator';
+  return new SignJWT({ role: 'operator', access, name: operator.name, email: operator.email })
     .setProtectedHeader({ alg: 'HS256' })
     .setSubject(operator.id)
     .setIssuedAt()
@@ -88,11 +94,14 @@ export async function readSessionPrincipal(token: string): Promise<SessionPrinci
       ) {
         return null;
       }
+      const access: SessionAccess | undefined =
+        payload.access === 'admin' || payload.access === 'operator' ? payload.access : undefined;
       return {
         kind: 'operator',
         operatorId: payload.sub,
         name: payload.name,
         email: payload.email,
+        ...(access ? { access } : {}),
       };
     }
 

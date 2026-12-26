@@ -2,10 +2,12 @@
 // Resolución del device de la demo pública. Node runtime (consulta la base
 // solo si hay un device real configurado).
 //
-// Orden: SC_GUEST_DEVICE_ID (allowlist explícita) → dataset sintético local.
-// `DEFAULT_DEVICE_ID` no se usa aquí: identifica el device real del propietario
-// y usarlo como demo expondría datos reales (auditoría 0.1.16, H4). Sin
-// SC_GUEST_DEVICE_ID la demo siempre usa datos sintéticos.
+// Orden: SC_GUEST_DEVICE_ID (allowlist explícita) → dataset sintético local
+// en el modo compatible (FEATURE_RBAC apagada). Con RBAC activa la variable es
+// obligatoria y el device real debe existir y no estar revocado; el visitante
+// solo puede ver ese device. `DEFAULT_DEVICE_ID` no se usa aquí: identifica el
+// device real del propietario y usarlo como demo expondría datos reales
+// (auditoría 0.1.16, H4).
 
 import { getDeviceById } from '@/lib/query/devices';
 import {
@@ -21,9 +23,13 @@ export interface GuestDeviceResolution {
 }
 
 export async function resolveGuestDevice(
-  requestedDeviceId?: string | null
+  requestedDeviceId?: string | null,
+  options: { requireConfigured?: boolean } = {}
 ): Promise<GuestDeviceResolution> {
   const configured = process.env.SC_GUEST_DEVICE_ID?.trim();
+  if (options.requireConfigured && !configured) {
+    return { deviceId: null, error: 'not_found' };
+  }
   const candidate = configured || SYNTHETIC_DEMO_DEVICE_ID;
 
   // Si el visitante escribe un device, solo puede ser el de la demo.

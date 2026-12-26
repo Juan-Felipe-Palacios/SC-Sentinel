@@ -73,4 +73,11 @@ describe('resolveGuestDevice', () => {
       error: 'not_found',
     });
   });
+
+  it('con requireConfigured exige SC_GUEST_DEVICE_ID y no cae al dataset sintético', async () => {
+    const result = await resolveGuestDevice(undefined, { requireConfigured: true });
+
+    expect(result).toEqual({ deviceId: null, error: 'not_found' });
+    expect(mockedGetDevice).not.toHaveBeenCalled();
+  });
 });

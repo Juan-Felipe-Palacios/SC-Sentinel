@@ -179,6 +179,7 @@ export interface OperatorSummary {
   id: string;
   email: string;
   name: string;
+  role: 'admin' | 'operator';
 }
 
 export interface OperatorsResponse {

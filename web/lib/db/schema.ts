@@ -81,6 +81,7 @@ export const operators = pgTable('operators', {
   name: text('name').notNull(),
   passwordHash: text('password_hash').notNull(),
   status: text('status').default('active').notNull(),
+  role: text('role').default('operator').notNull(),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
   lastLoginAt: timestamp('last_login_at', { withTimezone: true }),

@@ -5,7 +5,7 @@ import { randomUUID } from 'node:crypto';
 import { db, exportLogs } from '@/lib/db';
 
 export interface ExportLogInput {
-  role: 'admin' | 'guest';
+  role: 'admin' | 'operator' | 'guest';
   deviceId: string | null;
   metric: string;
   range: string;

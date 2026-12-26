@@ -17,8 +17,8 @@ export const dynamic = 'force-dynamic';
 const noStoreHeaders = { 'Cache-Control': 'no-store, max-age=0' };
 
 export async function GET(request: NextRequest) {
-  // El historial persistente es exclusivo de administración.
-  const check = await authorize(request);
+  // El historial persistente es para operator y admin.
+  const check = await authorize(request, { requiredRole: 'operator', allowGuest: false });
   if (!check.ok) return check.response;
 
   const { searchParams } = new URL(request.url);

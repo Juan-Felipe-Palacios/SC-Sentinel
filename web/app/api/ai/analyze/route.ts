@@ -14,7 +14,7 @@ export const dynamic = 'force-dynamic';
 const noStoreHeaders = { 'Cache-Control': 'no-store, max-age=0' };
 
 export async function POST(request: NextRequest) {
-  const check = await authorize(request);
+  const check = await authorize(request, { requiredRole: 'operator', allowGuest: false });
   if (!check.ok) return check.response;
 
   try {

@@ -81,7 +81,7 @@ const AUDIT_LABELS: Record<string, string> = {
 
 function errorMessage(status: number): string {
   if (status === 401) return 'La sesión expiró. Volvé a entrar para operar las alertas.';
-  if (status === 403) return 'El modo visitante es solo lectura.';
+  if (status === 403) return 'No tienes permiso para realizar esta acción.';
   if (status === 409) return 'La alerta está resuelta o vencida; reabrila para operarla.';
   if (status === 404) return 'La alerta ya no existe o fue eliminada por retención.';
   return `No se pudo actualizar la alerta (${status}).`;
@@ -89,7 +89,8 @@ function errorMessage(status: number): string {
 
 export function AlertsView({ range }: { range: QueryRange }) {
   const { role } = useDashboardRole();
-  const isAdmin = role === 'admin';
+  const canManageAlerts = role === 'admin' || role === 'operator';
+  const canAssign = role === 'admin';
 
   const [filter, setFilter] = useState<SeverityFilter>('all');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
@@ -104,7 +105,7 @@ export function AlertsView({ range }: { range: QueryRange }) {
     refreshInterval: REFRESH_MS,
   });
   const { data: operatorsData } = useSWR<OperatorsResponse>(
-    isAdmin ? '/api/operators' : null,
+    canAssign ? '/api/operators' : null,
     fetcher
   );
   const operators = operatorsData?.operators ?? [];
@@ -114,7 +115,7 @@ export function AlertsView({ range }: { range: QueryRange }) {
     isLoading: detailLoading,
     mutate: mutateDetail,
   } = useSWR<AlertDetailResponse>(
-    isAdmin && detailId ? `/api/alerts/${encodeURIComponent(detailId)}` : null,
+    canManageAlerts && detailId ? `/api/alerts/${encodeURIComponent(detailId)}` : null,
     fetcher
   );
 
@@ -134,7 +135,8 @@ export function AlertsView({ range }: { range: QueryRange }) {
       | { action: 'assign'; assignee_operator_id: string | null }
       | { action: 'note'; body: string }
   ): Promise<AlertMutationResponse | null> {
-    if (!isAdmin || busy) return null;
+    if (!canManageAlerts || busy) return null;
+    if (payload.action === 'assign' && !canAssign) return null;
     setBusy(`${alert.id}:${payload.action}`);
     setActionError(null);
 
@@ -391,7 +393,7 @@ export function AlertsView({ range }: { range: QueryRange }) {
                   </div>
                 ) : null}
 
-                {isAdmin ? (
+                {canManageAlerts ? (
                   <div className="mt-4 flex flex-wrap items-center gap-2">
                     {alert.status === 'open' ? (
                       <button
@@ -426,14 +428,16 @@ export function AlertsView({ range }: { range: QueryRange }) {
                         Reabrir
                       </button>
                     ) : null}
-                    <button
-                      type="button"
-                      onClick={() => openDetail(alert)}
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 px-3 py-1.5 font-display text-xs font-semibold text-slate-300 transition-colors hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/50"
-                    >
-                      <User className="size-3.5" aria-hidden="true" />
-                      Asignar
-                    </button>
+                    {canAssign ? (
+                      <button
+                        type="button"
+                        onClick={() => openDetail(alert)}
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 px-3 py-1.5 font-display text-xs font-semibold text-slate-300 transition-colors hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/50"
+                      >
+                        <User className="size-3.5" aria-hidden="true" />
+                        Asignar
+                      </button>
+                    ) : null}
                     <button
                       type="button"
                       onClick={() => openDetail(alert)}
@@ -453,7 +457,7 @@ export function AlertsView({ range }: { range: QueryRange }) {
                   </div>
                 ) : null}
 
-                {isAdmin && detailOpen ? (
+                {canManageAlerts && detailOpen ? (
                   <div className="mt-4 space-y-4 rounded-lg border border-slate-800 bg-slate-950/50 p-4">
                     <div className="flex items-center justify-between gap-3">
                       <p className="font-mono text-[9px] uppercase tracking-[0.2em] text-sky-400">Gestión de la alerta</p>
@@ -467,49 +471,51 @@ export function AlertsView({ range }: { range: QueryRange }) {
                       </button>
                     </div>
 
-                    <form
-                      onSubmit={(event) => {
-                        event.preventDefault();
-                        void handleAssign(alert);
-                      }}
-                      className="flex flex-wrap items-end gap-2"
-                    >
-                      <label className="flex min-w-52 flex-1 flex-col gap-1">
-                        <span className="font-mono text-[8px] uppercase tracking-[0.18em] text-slate-400">Responsable</span>
-                        <select
-                          value={assigneeDraft}
-                          onChange={(event) => setAssigneeDraft(event.target.value)}
-                          className="rounded-lg border border-slate-800 bg-slate-950/70 px-3 py-2 text-sm text-slate-100 placeholder:text-slate-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/50"
-                        >
-                          <option value="">Sin asignar</option>
-                          {operators.map((operator) => (
-                            <option key={operator.id} value={operator.id}>
-                              {operator.name} · {operator.email}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
-                      <button
-                        type="submit"
-                        disabled={actionBusy}
-                        className="rounded-lg border border-sky-400/40 px-3 py-2 font-display text-xs font-semibold text-sky-300 transition-colors hover:bg-sky-400/10 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/50"
+                    {canAssign ? (
+                      <form
+                        onSubmit={(event) => {
+                          event.preventDefault();
+                          void handleAssign(alert);
+                        }}
+                        className="flex flex-wrap items-end gap-2"
                       >
-                        {busy === `${alert.id}:assign` ? 'Guardando…' : 'Guardar responsable'}
-                      </button>
-                      {alert.assignee ? (
+                        <label className="flex min-w-52 flex-1 flex-col gap-1">
+                          <span className="font-mono text-[8px] uppercase tracking-[0.18em] text-slate-400">Responsable</span>
+                          <select
+                            value={assigneeDraft}
+                            onChange={(event) => setAssigneeDraft(event.target.value)}
+                            className="rounded-lg border border-slate-800 bg-slate-950/70 px-3 py-2 text-sm text-slate-100 placeholder:text-slate-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/50"
+                          >
+                            <option value="">Sin asignar</option>
+                            {operators.map((operator) => (
+                              <option key={operator.id} value={operator.id}>
+                                {operator.name} · {operator.email}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
                         <button
-                          type="button"
-                          onClick={() => {
-                            setAssigneeDraft('');
-                            void runAction(alert, { action: 'assign', assignee_operator_id: null });
-                          }}
+                          type="submit"
                           disabled={actionBusy}
-                          className="rounded-lg border border-slate-800 px-3 py-2 font-display text-xs font-semibold text-slate-400 transition-colors hover:text-slate-100 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/50"
+                          className="rounded-lg border border-sky-400/40 px-3 py-2 font-display text-xs font-semibold text-sky-300 transition-colors hover:bg-sky-400/10 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/50"
                         >
-                          Quitar
+                          {busy === `${alert.id}:assign` ? 'Guardando…' : 'Guardar responsable'}
                         </button>
-                      ) : null}
-                    </form>
+                        {alert.assignee ? (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setAssigneeDraft('');
+                              void runAction(alert, { action: 'assign', assignee_operator_id: null });
+                            }}
+                            disabled={actionBusy}
+                            className="rounded-lg border border-slate-800 px-3 py-2 font-display text-xs font-semibold text-slate-400 transition-colors hover:text-slate-100 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/50"
+                          >
+                            Quitar
+                          </button>
+                        ) : null}
+                      </form>
+                    ) : null}
 
                     <form
                       onSubmit={(event) => {

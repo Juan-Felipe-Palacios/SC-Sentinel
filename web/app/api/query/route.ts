@@ -70,7 +70,7 @@ function syntheticResponse(
 
 export async function GET(request: NextRequest) {
   // 1. Admin o visitante (solo lectura). El visitante queda acotado a su device.
-  const check = await authorize(request, { allowGuest: true });
+  const check = await authorize(request, { requiredRole: 'operator', allowGuest: true });
   if (!check.ok) return check.response;
   const { auth } = check;
 

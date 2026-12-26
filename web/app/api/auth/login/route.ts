@@ -11,6 +11,7 @@ import {
 import { GUEST_COOKIE, guestCookieOptions } from '@/lib/auth/guest';
 import { normalizeOperatorEmail, verifyOperatorPassword } from '@/lib/auth/operator-password';
 import { safeEqual } from '@/lib/auth/secrets';
+import { recordAdminSecretUse } from '@/lib/auth/audit';
 import { clientIp } from '@/lib/auth/resolve';
 import { findActiveOperatorByEmail, markOperatorLogin } from '@/lib/query/operators';
 import { checkRateLimit } from '@/lib/rate-limit/ingest';
@@ -76,7 +77,7 @@ export async function POST(request: NextRequest) {
       const operator = await findActiveOperatorByEmail(email);
       const valid = operator ? await verifyOperatorPassword(password, operator.passwordHash) : false;
       if (!operator || !valid) return invalidCredentials();
-      token = await createOperatorSessionToken(operator, rememberMe);
+      token = await createOperatorSessionToken({ ...operator, access: operator.role }, rememberMe);
       await markOperatorLogin(operator.id).catch((error) =>
         logServerError('operator_last_login_failed', error)
       );
@@ -84,7 +85,16 @@ export async function POST(request: NextRequest) {
       const adminSecret = process.env.ADMIN_SECRET;
       const devAuthEnabled =
         process.env.NODE_ENV !== 'production' && process.env.SC_DEV_AUTH === '1';
-      const accepted = adminSecret ? safeEqual(password, adminSecret) : devAuthEnabled;
+      const acceptedAdminSecret = Boolean(adminSecret && safeEqual(password, adminSecret));
+      if (adminSecret) {
+        recordAdminSecretUse({
+          route: '/api/auth/login',
+          method: 'POST',
+          outcome: acceptedAdminSecret ? 'allowed' : 'denied',
+          at: new Date().toISOString(),
+        });
+      }
+      const accepted = adminSecret ? acceptedAdminSecret : devAuthEnabled;
       if (!accepted) return invalidCredentials();
       token = await createSessionToken(rememberMe);
     }

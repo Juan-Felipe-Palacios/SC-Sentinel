@@ -4,9 +4,11 @@
 import { cookies } from 'next/headers';
 import { SESSION_COOKIE, readSessionPrincipal, type SessionPrincipal } from '@/lib/auth/session';
 import { GUEST_COOKIE, verifyGuestToken, type GuestSession } from '@/lib/auth/guest';
+import { isFeatureEnabled } from '@/lib/config/flags';
+import { findActiveOperatorById } from '@/lib/query/operators';
 
 export type DashboardAuth =
-  | { role: 'admin'; principal: SessionPrincipal }
+  | { role: 'admin' | 'operator'; principal: SessionPrincipal }
   | { role: 'guest'; guest: GuestSession };
 
 /** Admin gana si por alguna razón conviven ambas cookies. */
@@ -16,7 +18,14 @@ export async function getDashboardAuth(): Promise<DashboardAuth | null> {
   const sessionToken = store.get(SESSION_COOKIE)?.value;
   if (sessionToken) {
     const principal = await readSessionPrincipal(sessionToken);
-    if (principal) return { role: 'admin', principal };
+    if (principal) {
+      if (!isFeatureEnabled('FEATURE_RBAC') || principal.kind === 'admin' || principal.operatorId === null) {
+        return { role: 'admin', principal };
+      }
+      const operator = await findActiveOperatorById(principal.operatorId);
+      if (!operator) return null;
+      return { role: operator.role, principal: { ...principal, access: operator.role } };
+    }
   }
 
   const guestToken = store.get(GUEST_COOKIE)?.value;

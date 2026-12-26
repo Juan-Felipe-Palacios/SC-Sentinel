@@ -10,7 +10,7 @@ export const dynamic = 'force-dynamic';
 const noStoreHeaders = { 'Cache-Control': 'no-store, max-age=0' };
 
 export async function POST(request: NextRequest, context: { params: Promise<{ id: string }> }) {
-  const check = await authorize(request, { allowGuest: false });
+  const check = await authorize(request, { requiredRole: 'admin', allowGuest: false });
   if (!check.ok) return check.response;
   const { id } = await context.params;
   const rotated = await rotateTrustPage(id);

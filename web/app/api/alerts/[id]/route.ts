@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Strategic Connex. Todos los derechos reservados.
-// GET /api/alerts/[id] — detalle con notas y auditoría (solo admin).
-// PATCH /api/alerts/[id] — acknowledge, resolve, asignación o nota (solo admin).
+// GET /api/alerts/[id] — detalle con notas y auditoría (operator y admin).
+// PATCH /api/alerts/[id] — acknowledge, resolve, reopen o nota (operator y admin);
+// la asignación es solo admin.
 
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
@@ -81,7 +82,7 @@ export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const check = await authorize(request, { allowGuest: false });
+  const check = await authorize(request, { requiredRole: 'operator', allowGuest: false });
   if (!check.ok) return check.response;
 
   const { id } = await params;
@@ -101,7 +102,7 @@ export async function PATCH(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const check = await authorize(request, { allowGuest: false });
+  const check = await authorize(request, { requiredRole: 'operator', allowGuest: false });
   if (!check.ok) return check.response;
 
   const { id } = await params;
@@ -117,6 +118,13 @@ export async function PATCH(
   const parsed = AlertActionSchema.safeParse(body);
   if (!parsed.success) {
     return badRequest(parsed.error.issues[0]?.message ?? 'Acción inválida.');
+  }
+
+  if (parsed.data.action === 'assign' && check.auth.role !== 'admin') {
+    return NextResponse.json(
+      { error: 'forbidden', message: 'Solo administración puede asignar alertas.' },
+      { status: 403, headers: noStoreHeaders }
+    );
   }
 
   const actor = actorFor('principal' in check.auth ? check.auth.principal : undefined);

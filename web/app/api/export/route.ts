@@ -22,7 +22,7 @@ export const dynamic = 'force-dynamic';
 const noStoreHeaders = { 'Cache-Control': 'no-store, max-age=0' };
 
 export async function GET(request: NextRequest) {
-  const check = await authorize(request, { allowGuest: true });
+  const check = await authorize(request, { requiredRole: 'operator', allowGuest: true });
   if (!check.ok) return check.response;
   const { auth } = check;
 

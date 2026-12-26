@@ -6,7 +6,7 @@
 import { createContext, useContext, type ReactNode } from 'react';
 
 export interface DashboardRoleValue {
-  role: 'admin' | 'guest';
+  role: 'admin' | 'operator' | 'guest';
   guestExpiresAt?: number;
 }
 

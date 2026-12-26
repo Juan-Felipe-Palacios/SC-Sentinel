@@ -65,7 +65,7 @@ function jsonError(error: string, status: number, message?: string) {
 }
 
 export async function POST(request: NextRequest) {
-  const check = await authorize(request, { allowGuest: true });
+  const check = await authorize(request, { requiredRole: 'operator', allowGuest: true });
   if (!check.ok) return check.response;
   const { auth } = check;
   const isGuest = auth.role === 'guest';

@@ -18,7 +18,7 @@ const EnrollSchema = z.object({
 });
 
 export async function POST(request: NextRequest) {
-  const check = await authorize(request);
+  const check = await authorize(request, { requiredRole: 'admin', allowGuest: false });
   if (!check.ok) return check.response;
 
   let body: unknown = {};

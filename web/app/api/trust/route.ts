@@ -19,7 +19,7 @@ const CreateTrustSchema = z.object({
 }).strict();
 
 async function requireAdmin(request: NextRequest): Promise<NextResponse | null> {
-  const check = await authorize(request, { allowGuest: false });
+  const check = await authorize(request, { requiredRole: 'admin', allowGuest: false });
   return check.ok ? null : check.response;
 }
 

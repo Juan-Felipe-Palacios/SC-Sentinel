@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Strategic Connex. Todos los derechos reservados.
 // GET /api/devices/[id]/ot-assets — inventario de activos OT observados por el
-// dispositivo. Sólo admin: `host_key` es el HMAC del nodo y el modo visitante no
-// expone datos OT (clase B).
+// dispositivo. Lectura para operator y admin; el visitante solo puede leer su
+// device demo configurado (`SC_GUEST_DEVICE_ID`) o el sintético de demostración.
 
 import { NextRequest, NextResponse } from 'next/server';
 import { authorize } from '@/lib/auth/resolve';
@@ -33,7 +33,7 @@ export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const check = await authorize(request, { allowGuest: true });
+  const check = await authorize(request, { requiredRole: 'operator', allowGuest: true });
   if (!check.ok) return check.response;
 
   const { id } = await params;
@@ -49,21 +49,23 @@ export async function GET(
     );
   }
 
-  // Modo visitante: fail-closed. Solo el device demo sintético puede leer sus
-  // activos OT; cualquier otro id (incluido uno ajeno) se rechaza.
+  // Modo visitante: fail-closed. Solo su device demo (sintético o configurado);
+  // cualquier otro id (incluido uno ajeno) se rechaza.
   if (check.auth.role === 'guest') {
     const guestDeviceId = check.auth.guest.deviceId;
-    if (id !== guestDeviceId || guestDeviceId !== SYNTHETIC_DEMO_DEVICE_ID) {
+    if (id !== guestDeviceId) {
       return NextResponse.json(
         { error: 'forbidden' },
         { status: 403, headers: noStoreHeaders }
       );
     }
-    const assets = syntheticOtAssets();
-    return NextResponse.json(
-      { device_id: id, count: assets.length, assets },
-      { status: 200, headers: noStoreHeaders }
-    );
+    if (guestDeviceId === SYNTHETIC_DEMO_DEVICE_ID) {
+      const assets = syntheticOtAssets();
+      return NextResponse.json(
+        { device_id: id, count: assets.length, assets },
+        { status: 200, headers: noStoreHeaders }
+      );
+    }
   }
 
   try {

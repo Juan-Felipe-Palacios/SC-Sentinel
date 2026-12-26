@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Strategic Connex. Todos los derechos reservados.
-// GET/POST /api/blacklist — CRUD de la blacklist gestionada desde el dashboard.
-// Solo admin: la cookie de visitante recibe 403. El nodo la descarga por
+// GET /api/blacklist — lectura para operator y admin.
+// POST /api/blacklist — alta de entrada gestionada (solo admin).
+// La cookie de visitante recibe 403. El nodo la descarga por
 // /api/devices/[id]/blacklist (Bearer del device, solo lectura, sin `note`).
 
 import { NextRequest, NextResponse } from 'next/server';
@@ -28,7 +29,7 @@ const CreateManagedEntrySchema = z
   .strict();
 
 export async function GET(request: NextRequest) {
-  const check = await authorize(request);
+  const check = await authorize(request, { requiredRole: 'operator', allowGuest: false });
   if (!check.ok) return check.response;
 
   const deviceId = request.nextUrl.searchParams.get('device_id');
@@ -55,7 +56,7 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
-  const check = await authorize(request);
+  const check = await authorize(request, { requiredRole: 'admin', allowGuest: false });
   if (!check.ok) return check.response;
 
   const body = await request.json().catch(() => null);

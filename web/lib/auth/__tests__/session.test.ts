@@ -1,7 +1,13 @@
 // Copyright (c) 2026 Strategic Connex. Todos los derechos reservados.
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { createSessionToken, getSessionSecret, verifySessionToken } from '@/lib/auth/session';
+import {
+  createOperatorSessionToken,
+  createSessionToken,
+  getSessionSecret,
+  readSessionPrincipal,
+  verifySessionToken,
+} from '@/lib/auth/session';
 
 const TEST_SECRET = 'test-session-secret-with-32-bytes';
 
@@ -54,5 +60,28 @@ describe('lib/auth/session', () => {
     delete process.env.SC_SESSION_SECRET;
     process.env.ADMIN_SECRET = TEST_SECRET;
     expect(() => getSessionSecret()).toThrow(/SC_SESSION_SECRET/);
+  });
+
+  it('el token de operador incluye el claim access y se lee en el principal', async () => {
+    const adminToken = await createOperatorSessionToken(
+      { id: 'op_1', name: 'Operadora', email: 'op@example.com', access: 'admin' },
+      false
+    );
+    const adminPrincipal = await readSessionPrincipal(adminToken);
+    expect(adminPrincipal).toMatchObject({
+      kind: 'operator',
+      operatorId: 'op_1',
+      access: 'admin',
+    });
+
+    const operatorToken = await createOperatorSessionToken(
+      { id: 'op_2', name: 'Operador', email: 'op2@example.com' },
+      false
+    );
+    await expect(readSessionPrincipal(operatorToken)).resolves.toMatchObject({
+      kind: 'operator',
+      operatorId: 'op_2',
+      access: 'operator',
+    });
   });
 });
