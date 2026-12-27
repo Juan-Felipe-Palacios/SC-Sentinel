@@ -10,6 +10,7 @@ export interface DashboardRoleValue {
   guestExpiresAt?: number;
   pdfEnabled?: boolean;
   trendsEnabled?: boolean;
+  multideviceEnabled?: boolean;
 }
 
 const DashboardRoleContext = createContext<DashboardRoleValue>({
@@ -23,10 +24,11 @@ export function DashboardRoleProvider({
   guestExpiresAt,
   pdfEnabled = false,
   trendsEnabled = false,
+  multideviceEnabled = false,
   children,
 }: DashboardRoleValue & { children: ReactNode }) {
   return (
-    <DashboardRoleContext.Provider value={{ role, guestExpiresAt, pdfEnabled, trendsEnabled }}>
+    <DashboardRoleContext.Provider value={{ role, guestExpiresAt, pdfEnabled, trendsEnabled, multideviceEnabled }}>
       {children}
     </DashboardRoleContext.Provider>
   );

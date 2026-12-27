@@ -2,6 +2,67 @@
 
 import { sql } from 'drizzle-orm';
 import { queryRows, defaultQueryDb, type QueryDb } from './db-rows';
+import type { SessionPrincipal } from '@/lib/auth/session';
+
+/** Error lanzado cuando hay más de 20 devices activos sin selección explícita. */
+export class DeviceScopeLimitError extends Error {
+  readonly status = 400;
+  constructor() {
+    super('device_scope_limit');
+    this.name = 'DeviceScopeLimitError';
+  }
+}
+
+/** Error lanzado cuando el device solicitado no existe o está revocado. */
+export class DeviceNotFoundError extends Error {
+  readonly status = 404;
+  constructor(deviceId?: string) {
+    super(deviceId ? `device_not_found:${deviceId}` : 'device_not_found');
+    this.name = 'DeviceNotFoundError';
+  }
+}
+
+export interface DeviceScope {
+  deviceIds: string[];
+  aggregate: boolean;
+}
+
+/**
+ * Resolución multi-device (Fase 5).
+ *
+ * Admin/operator:
+ * - si `requestedDeviceId` existe y está activo → `[id]`, aggregate=false.
+ * - si no se pasa `requestedDeviceId` y hay ≤20 activos → todos, aggregate=true.
+ * - si no se pasa y hay >20 activos → DeviceScopeLimitError (400), sin parciales.
+ * - si `requestedDeviceId` no existe o está revocado → DeviceNotFoundError (404).
+ *
+ * Guest no usa esta función: sigue con `resolveDeviceId` y su device demo.
+ */
+export async function resolveDeviceScope(
+  principal: SessionPrincipal,
+  requestedDeviceId?: string | null,
+  database: QueryDb = defaultQueryDb
+): Promise<DeviceScope> {
+  const activeDevicesRaw = await queryRows<{ id: string; name: string | null }>(
+    database,
+    sql`SELECT id, name FROM devices WHERE status <> 'revoked'`
+  );
+  const activeDevices = [...activeDevicesRaw].sort((a, b) => {
+    const an = a.name ?? '';
+    const bn = b.name ?? '';
+    if (an !== bn) return an.localeCompare(bn);
+    return a.id.localeCompare(b.id);
+  });
+
+  if (requestedDeviceId) {
+    const found = activeDevices.find((d) => d.id === requestedDeviceId);
+    if (!found) throw new DeviceNotFoundError(requestedDeviceId);
+    return { deviceIds: [requestedDeviceId], aggregate: false };
+  }
+
+  if (activeDevices.length > 20) throw new DeviceScopeLimitError();
+  return { deviceIds: activeDevices.map((d) => d.id), aggregate: true };
+}
 
 /**
  * Resolución single-device v1:

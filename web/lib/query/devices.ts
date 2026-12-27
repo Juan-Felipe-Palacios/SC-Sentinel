@@ -170,6 +170,9 @@ export async function deleteDevice(
         deleted_ot_assets AS (
           DELETE FROM ot_assets WHERE device_id = ${deviceId}
         ),
+        deleted_daily_trends AS (
+          DELETE FROM daily_trends WHERE device_id = ${deviceId}
+        ),
         deleted_flow_windows AS (
           DELETE FROM flow_windows WHERE device_id = ${deviceId}
         ),
