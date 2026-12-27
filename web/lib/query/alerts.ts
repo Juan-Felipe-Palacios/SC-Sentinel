@@ -2,6 +2,8 @@
 
 import { randomUUID } from 'node:crypto';
 import { sql } from 'drizzle-orm';
+import { formatSiemEvent } from '@/lib/siem/format';
+import { isFeatureEnabled } from '@/lib/config/flags';
 import { getRangeBounds, type RangeBounds } from './range';
 import { bigintToNumber, defaultQueryDb, isoOrNull, queryRows, type QueryDb } from './db-rows';
 import { findActiveOperatorById } from './operators';
@@ -122,6 +124,7 @@ interface AlertRow {
   assignee_operator_id: string | null;
   acknowledged_at: Date | string | null;
   resolved_at: Date | string | null;
+  device_id?: string | null;
   sla_due_at: Date | string | null;
   expires_at: Date | string | null;
   sla_breached: boolean | null;
@@ -443,7 +446,7 @@ export async function resolveAlert(
                  jsonb_build_object('previous_status', previous.status)
           FROM updated, previous
         )
-        SELECT ${ALERT_COLUMNS}
+        SELECT ${ALERT_COLUMNS}, a.device_id AS device_id
         FROM updated a
         INNER JOIN flow_windows fw ON fw.window_id = a.window_id
         LEFT JOIN operators op ON op.id = a.assignee_operator_id
@@ -451,7 +454,26 @@ export async function resolveAlert(
         LIMIT 1`
   );
 
-  if (rows[0]) return { ok: true, alert: mapAlertRow(rows[0]), changed: true };
+  if (rows[0]) {
+    const alert = mapAlertRow(rows[0]);
+    if (isFeatureEnabled('FEATURE_SIEM')) {
+      try {
+        const payload = formatSiemEvent('alert.resolved', {
+          severity: alert.severity,
+          event_type: alert.rule_id,
+          resolved_at: new Date().toISOString(),
+        });
+        await queryRows(
+          database,
+          sql`INSERT INTO siem_outbox (event_type, payload, device_id, transport)
+              VALUES ('alert.resolved', ${JSON.stringify(payload)}::jsonb, ${rows[0].device_id ?? null}, 'https')`
+        );
+      } catch {
+        // best-effort
+      }
+    }
+    return { ok: true, alert, changed: true };
+  }
 
   const existing = await fetchAlertById(alertId, database);
   if (!existing) return { ok: false, reason: 'not_found' };

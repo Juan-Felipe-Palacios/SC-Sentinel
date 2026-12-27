@@ -17,6 +17,9 @@
 import { createHash } from 'crypto';
 import { alertDeadlines } from '@/lib/alerts/policy';
 import { buildOtAssetsUpsertStatement, type OtAssetSeed } from '@/lib/ot/upsert';
+import { formatSiemEvent } from '@/lib/siem/format';
+import { siemTransport } from '@/lib/siem/config';
+import { isFeatureEnabled } from '@/lib/config/flags';
 
 /** Etiqueta `sql` del driver de Neon (o un doble en tests). */
 export type SqlTag = (strings: TemplateStringsArray, ...values: unknown[]) => unknown;
@@ -170,6 +173,22 @@ export function buildPersistStatements(sql: SqlTag, input: PersistInput): unknow
               ${JSON.stringify(alert.evidence ?? null)}::jsonb, ${deadlines.slaDueAt.toISOString()}::timestamptz,
               ${deadlines.expiresAt.toISOString()}::timestamptz)
       ON CONFLICT DO NOTHING`);
+  }
+
+  // Productor SIEM: encolar alert.created por cada alerta de la ventana.
+  if (isFeatureEnabled('FEATURE_SIEM')) {
+    const transport = siemTransport();
+    for (const alert of input.alerts) {
+      const payload = formatSiemEvent('alert.created', {
+        severity: alert.severity,
+        event_type: alert.ruleId,
+        count: 1,
+        window_start: input.start.toISOString(),
+      });
+      statements.push(sql`
+        INSERT INTO siem_outbox (event_type, payload, device_id, transport)
+        VALUES ('alert.created', ${JSON.stringify(payload)}::jsonb, ${input.deviceId}, ${transport})`);
+    }
   }
 
   const otUpsert = buildOtAssetsUpsertStatement(sql, {

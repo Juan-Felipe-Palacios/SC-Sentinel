@@ -1,4 +1,4 @@
-import { pgTable, text, timestamp, bigint, boolean, jsonb, uniqueIndex, index, integer, smallint, numeric, primaryKey, date } from 'drizzle-orm/pg-core';
+import { pgTable, text, timestamp, bigint, boolean, jsonb, uniqueIndex, index, integer, smallint, numeric, primaryKey, date, serial } from 'drizzle-orm/pg-core';
 
 export const devices = pgTable('devices', {
   id: text('id').primaryKey(),
@@ -311,6 +311,28 @@ export const securityAlertState = pgTable('security_alert_state', {
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
 }, (table) => ({
   pk: primaryKey({ columns: [table.eventType, table.deviceId], name: 'security_alert_state_pkey' }),
+}));
+
+// Cola de eventos SIEM (Fase 6, ADR-0036). Payload clase B, sin identificadores.
+export const siemOutbox = pgTable('siem_outbox', {
+  id: serial('id').primaryKey(),
+  eventType: text('event_type').notNull(),
+  payload: jsonb('payload').notNull(),
+  deviceId: text('device_id'),
+  transport: text('transport').notNull(),
+  status: text('status').default('pending').notNull(),
+  attempts: integer('attempts').default(0).notNull(),
+  nextAttemptAt: timestamp('next_attempt_at', { withTimezone: true }).defaultNow().notNull(),
+  lastError: text('last_error'),
+  deliveredAt: timestamp('delivered_at', { withTimezone: true }),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+}, (table) => ({
+  statusNextIdx: index('siem_outbox_status_next_idx').on(table.status, table.nextAttemptAt),
+  deviceStatusNextIdx: index('siem_outbox_device_status_next_idx').on(
+    table.deviceId,
+    table.status,
+    table.nextAttemptAt
+  ),
 }));
 
 // Serie diaria agregada por device (Fase 4, ADR-0032). Solo clase A/B.

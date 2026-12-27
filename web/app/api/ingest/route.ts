@@ -10,6 +10,19 @@ import { clientIp } from '@/lib/http/client-ip';
 import { checkRateLimit } from '@/lib/rate-limit/ingest';
 import { readIngestBody } from '@/lib/ingest/read-body';
 import { logServerError } from '@/lib/logging/error';
+import { enqueueSiemEvent } from '@/lib/siem/outbox';
+
+async function enqueueIngestRejected(deviceId: string, reason: string): Promise<void> {
+  try {
+    await enqueueSiemEvent({
+      eventType: 'ingest.rejected',
+      data: { reason, status: 400, occurred_at: new Date().toISOString() },
+      deviceId,
+    });
+  } catch {
+    // best-effort: no bloquear la respuesta
+  }
+}
 import {
   IngestEnvelopeSchema,
   OtBlockSchema,
@@ -384,6 +397,7 @@ export async function POST(request: NextRequest) {
           status: 'rejected',
           reason: `${pathStr}: ${firstIssue.message}`,
         });
+        if (sql) await enqueueIngestRejected(authenticatedDeviceId, 'schema_validation');
         continue;
       }
       const envelope = parsed.data;
@@ -409,6 +423,7 @@ export async function POST(request: NextRequest) {
       } catch (err) {
         if (err instanceof DeviceMismatchError) {
           results.push({ window_id: envelope.window.id, status: 'rejected', reason: 'device_mismatch' });
+          if (sql) await enqueueIngestRejected(authenticatedDeviceId, 'device_mismatch');
           continue;
         }
         logServerError('ingest_db_failed', err, { includeMessage: true });

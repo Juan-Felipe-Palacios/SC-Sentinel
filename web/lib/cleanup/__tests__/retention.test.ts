@@ -22,6 +22,7 @@ describe('lib/cleanup/retention', () => {
       trustAccessLogs: 90,
       securityAlertState: 90,
       dailyTrends: 90,
+      siemOutbox: 7,
     });
   });
 
