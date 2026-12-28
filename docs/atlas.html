@@ -4862,6 +4862,11 @@ de despliegue</a></li>
 <li><a href="#rollback-16" id="toc-rollback-16">6. Rollback</a></li>
 <li><a href="#post-publicación" id="toc-post-publicación">7.
 Post-publicación</a></li>
+<li><a
+href="#estado-de-las-banderas-en-vercel-production-revisión-2026-12-28"
+id="toc-estado-de-las-banderas-en-vercel-production-revisión-2026-12-28">8.
+Estado de las banderas en Vercel Production (revisión
+2026-12-28)</a></li>
 </ul></li>
 <li><a href="#runbook-diagnóstico-de-la-retención-en-producción"
 id="toc-runbook-diagnóstico-de-la-retención-en-producción">Runbook —
@@ -35472,25 +35477,23 @@ límites con URL/fecha y disponer del mecanismo transversal de banderas
 antes de tocar código.</p>
 <p><strong>Cambios:</strong></p>
 <ul>
-<li><strong>Ya aplicados y versionados en Fase 0 (publicada,
-<code>08d14b3</code>):</strong>
+<li><strong>Ya aplicados localmente en el árbol (sin commit):</strong>
 <code>scripts/check-doc-versions.ps1</code> ya compara
 <code>web/package.json</code> (líneas 156-165), además de
 <code>product-facts.ts</code> y <code>releases.ts</code>;
 <code>docs/roadmap.md</code> §1.1 ya registra
 <code>PD-01</code>…<code>PD-16</code>; <code>docs/README.md</code> ya
-indexa este plan. No se reaplican; se verifican en el gate.</li>
+indexa este plan. No se reaplican; se verifican en el gate y se
+versionan en el commit de la fase.</li>
 <li><strong>ADR del programa:</strong> crear los once ADR
 (<code>docs/adr/0028</code>…<code>0038</code>) con el mapeo PD→ADR de la
 tabla 4.1 y registrarlos en <code>docs/roadmap.md</code> §1.1 antes de
 encender cualquier fase.</li>
-<li><strong>Creado y versionado en Fase 0
-(<code>5cb3469</code>):</strong> <code>web/lib/config/flags.ts</code>
-con
+<li><strong>Pendiente:</strong> crear
+<code>web/lib/config/flags.ts</code> con
 <code>isFeatureEnabled(name: FeatureFlag, env = process.env): boolean</code>,
 lista tipada de las once banderas <code>FEATURE_*</code> y guardia para
-route handlers (bandera apagada = 404 y UI/nav oculta enlaces), junto
-con <code>web/lib/config/__tests__/flags.test.ts</code>. Solo
+route handlers (bandera apagada = 404 y UI/nav oculta enlaces). Solo
 <code>'1'</code> activa; <code>'0'</code> o ausente apaga; cualquier
 otro valor falla con error de configuración. Un cambio de bandera no
 reescribe datos. El agente solo usa banderas equivalentes cuando aplique
@@ -35522,11 +35525,9 @@ CPU/mes, 1M invocaciones, 100 GB de Fast Data Transfer, 1 GB de Blob,
 dependencia nueva se verifica antes de instalar.</li>
 <li>Medir la base Neon: CU-horas del mes, storage y tamaño. No se leen
 secretos. Medir Vercel con el CSV/captura del propietario si el CLI no
-expone agregados sin <code>VERCEL_TOKEN</code>. La medición de 24 h
-completas tras la acción 5 ya se hizo (2026-12-16) y PD-17 aprobó el
-presupuesto; la remedición de 7 días posteriores a R-2 queda pendiente
-hasta la ventana completa 2026-12-17 ~04:17 UTC → 2026-12-24 04:17 UTC
-(PD-16).</li>
+expone agregados sin <code>VERCEL_TOKEN</code>; la remedición a 24 h y 7
+días y el presupuesto quedan como pendientes de cierre hasta tener esos
+datos (PD-16).</li>
 <li>Confirmar que el árbol no tiene trabajo ajeno sin versionar antes de
 cada commit.</li>
 </ol>
@@ -37256,19 +37257,17 @@ CU-h</strong>, muy por debajo de 70 CU-h.</li>
 <li><strong>Opción A (recomendada):</strong> definir PD-16 con el
 criterio medible de esta sección (ritmo ≤1,5 CU-h/día durante 7 días +
 proyección mensual ≤70 CU-h + aprobación del propietario). Si la
-remedición a 7 días (ventana completa hasta 2026-12-24 04:17 UTC)
-confirma el ritmo, la fase 1 puede abrirse tras la aprobación del
-propietario.</li>
+remedición a 7 días (~2026-12-22) confirma el ritmo, la fase 1 se abre
+en enero con el contador nuevo bajo el umbral.</li>
 <li><strong>Opción B:</strong> mantener la lectura literal de PD-16
 (acumulado mensual &lt;70 CU-h) y abrir la fase 1 solo cuando el
 acumulado de enero esté medido y proyectado ≤70 CU-h. Esto agrega ≈1–2
 semanas de espera a la fase 1, pero da la evidencia más directa.</li>
 <li><strong>Medición requerida antes de abrir la fase 1:</strong> 7 días
-completos posteriores a R-1 y R-2 (ventana posterior a R-2: 2026-12-17
-~04:17 UTC → 2026-12-24 04:17 UTC): <code>compute_time_seconds</code>,
+completos posteriores a R-1 y R-2: <code>compute_time_seconds</code>,
 <code>active_time_seconds</code>, despertares/día y ratio; la ventana de
-24 h completas tras la acción 5 ya se midió el 2026-12-16 14:38 UTC
-(2026-12-15 12:36 UTC → 2026-12-16 12:36 UTC).</li>
+24 h completas tras la acción 5 vence el 2026-12-16 12:36 UTC y la de 7
+días el 2026-12-22.</li>
 </ul>
 <h3 id="dependencias-y-orden">2. Dependencias y orden</h3>
 <ul>
@@ -53868,11 +53867,13 @@ conservan.</li>
 salud: <code>FEATURE_RBAC</code>, <code>FEATURE_SIEM</code>,
 <code>FEATURE_AUTO_UPDATE</code>, <code>FEATURE_ALERT_RULES</code>,
 <code>FEATURE_PLANS</code>, <code>FEATURE_ML</code>,
-<code>FEATURE_OPENAPI</code>. Antes de activar:
+<code>FEATURE_OPENAPI</code>. Antes de activar: ver la foto verificada y
+los requisitos por bandera en la sección 8; en resumen,
 <code>FEATURE_RBAC</code> requiere <code>SC_GUEST_DEVICE_ID</code> (sin
-ella el guest recibe 404); <code>FEATURE_SIEM</code> requiere
-<code>SIEM_WEBHOOK_URL</code>; <code>FEATURE_ML</code> usa
-<code>OPENROUTER_API_KEY</code> (ya presente en producción).
+ella el guest recibe 404), <code>FEATURE_SIEM</code> requiere
+<code>SIEM_WEBHOOK_URL</code>, <code>FEATURE_ALERT_RULES</code> requiere
+<code>0029</code> en producción y <code>FEATURE_ML</code> requiere
+<code>0030</code> (usa <code>OPENROUTER_API_KEY</code>, ya presente).
 <code>RETENTION_*</code> y <code>EXPORT_*</code> tienen valores por
 defecto válidos.</li>
 <li><strong>Agente después</strong>: publicar el tag
@@ -53955,6 +53956,135 @@ sus SHA contra <code>SHA256SUMS.txt</code> y correr
 la fila <code>v0.1.18</code>; el workflow de release falla si el tag no
 es anotado o la fila no existe.</li>
 </ul>
+<h2
+id="estado-de-las-banderas-en-vercel-production-revisión-2026-12-28">8.
+Estado de las banderas en Vercel Production (revisión 2026-12-28)</h2>
+<p>Revisión de solo lectura sobre el proyecto
+<code>sc-sentinel-qxd8</code> (equipo <code>scteam1</code>). No se
+activó, cambió ni borró ninguna variable.</p>
+<ul>
+<li><code>vercel env ls production</code>: 12 variables; 4 son
+<code>FEATURE_*</code> y 7 de las 11 banderas no existen en Production
+(ausente = apagada por defecto).</li>
+<li>Las 4 presentes son de tipo <code>Secret</code>: Vercel no muestra
+su valor (<code>Hidden</code> en <code>env ls</code>;
+<code>"[SENSITIVE]"</code> al descargar). Según los checklists de fase,
+se cargaron con valor <code>1</code>.</li>
+<li>Producción está en <code>origin/main</code> = <code>b8ef73e</code>
+(fases 0–6). Las fases 7–12 siguen solo en commits locales; sus rutas
+responden 404 HTML en producción porque el código aún no está
+desplegado.</li>
+</ul>
+<table>
+<colgroup>
+<col style="width: 25%" />
+<col style="width: 25%" />
+<col style="width: 25%" />
+<col style="width: 25%" />
+</colgroup>
+<thead>
+<tr>
+<th>Bandera</th>
+<th>En Vercel Production</th>
+<th>Estado efectivo / evidencia</th>
+<th>Requisito antes de activar</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>FEATURE_PDF</code></td>
+<td>Presente (Secret)</td>
+<td>Activa (<code>1</code>, checklist Fase 2); PDF real verificado el
+2026-12-28</td>
+<td>—</td>
+</tr>
+<tr>
+<td><code>FEATURE_TEAMS</code></td>
+<td>Presente (Secret)</td>
+<td>Activa (<code>1</code>, checklist Fase 3); webhooks reales de
+Slack/Teams sin prueba</td>
+<td>URLs de webhook no configuradas</td>
+</tr>
+<tr>
+<td><code>FEATURE_TRENDS</code></td>
+<td>Presente (Secret)</td>
+<td>Activa (<code>1</code>, checklist Fase 4); <code>/api/trends</code>
+verificado con admin y guest</td>
+<td>—</td>
+</tr>
+<tr>
+<td><code>FEATURE_MULTIDEVICE</code></td>
+<td>Presente (Secret)</td>
+<td>Activa (<code>1</code>, checklist Fase 5); API con dos devices
+verificada; falta inspección visual del selector</td>
+<td>—</td>
+</tr>
+<tr>
+<td><code>FEATURE_RBAC</code></td>
+<td>Ausente</td>
+<td>Apagada por defecto (código de Fase 1 desplegado)</td>
+<td><code>SC_GUEST_DEVICE_ID</code> ausente en Production; sin ella el
+guest recibe 404</td>
+</tr>
+<tr>
+<td><code>FEATURE_SIEM</code></td>
+<td>Ausente</td>
+<td>Apagada; sonda GET <code>/api/ingest/siem/poll</code> → 404
+<code>feature: FEATURE_SIEM</code></td>
+<td><code>SIEM_WEBHOOK_URL</code> ausente en Production</td>
+</tr>
+<tr>
+<td><code>FEATURE_AUTO_UPDATE</code></td>
+<td>Ausente</td>
+<td>Apagada; sin consumidor web en el código desplegado</td>
+<td>Fase 7 aún no desplegada (solo commit local)</td>
+</tr>
+<tr>
+<td><code>FEATURE_ALERT_RULES</code></td>
+<td>Ausente</td>
+<td>Apagada; ruta de Fase 8 aún no desplegada</td>
+<td>0029 aplicada en producción y Fase 8 desplegada (N2)</td>
+</tr>
+<tr>
+<td><code>FEATURE_PLANS</code></td>
+<td>Ausente</td>
+<td>Apagada; solo figura en <code>web/lib/config/flags.ts</code>, sin
+consumidor web en <code>HEAD</code></td>
+<td>Definir su consumidor antes de activarla; no activar a ciegas</td>
+</tr>
+<tr>
+<td><code>FEATURE_ML</code></td>
+<td>Ausente</td>
+<td>Apagada; rutas de Fase 10 aún no desplegadas</td>
+<td>0030 aplicada en producción y Fase 10 desplegada (N2);
+<code>OPENROUTER_API_KEY</code> ya presente</td>
+</tr>
+<tr>
+<td><code>FEATURE_OPENAPI</code></td>
+<td>Ausente</td>
+<td>Apagada; rutas de Fase 11 aún no desplegadas</td>
+<td>Fase 11 desplegada (N2)</td>
+</tr>
+</tbody>
+</table>
+<p>Otras variables ausentes relevantes en Production:
+<code>SC_GUEST_DEVICE_ID</code>, <code>SIEM_WEBHOOK_URL</code>,
+<code>SIEM_SYSLOG_HOST</code>, <code>AUTO_UPDATE_ENABLED</code>,
+<code>AUTO_UPDATE_MANIFEST_URL</code>; <code>RETENTION_*</code> y
+<code>EXPORT_*</code> usan sus valores por defecto válidos.</p>
+<p>Sondas GET de solo lectura del 2026-12-28 contra
+<code>https://sc-sentinel.vercel.app</code>:
+<code>/api/ingest/siem/poll</code> → 404 JSON de
+<code>FEATURE_SIEM</code>; <code>/api/trends</code> → 401 (la
+autenticación evalúa antes de la bandera); <code>/api/openapi</code>,
+<code>/docs/api</code>, <code>/api/alert-rules</code>,
+<code>/api/anomalies</code> y <code>/api/ingest/control/poll</code> →
+404 HTML (esas rutas no están desplegadas todavía).</p>
+<p>Orden operativo para las restantes: primero push N2 del código de la
+fase y migraciones en producción cuando aplique; después variables
+prerrequisito; activar una bandera por vez con <code>FEATURE_*</code> en
+<code>1</code> y verificar salud; el rollback es volver la bandera a
+<code>0</code> (sin deploy).</p>
 <h1 id="runbook-diagnóstico-de-la-retención-en-producción">Runbook —
 Diagnóstico de la retención en producción</h1>
 <p><strong>Fecha:</strong> 2026-12-02 <strong>Estado:</strong> cerrado.

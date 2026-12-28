@@ -54,10 +54,12 @@ sin empujar. Los cambios del propietario sin commit (`web/package.json`,
 3. **Banderas restantes**: activar una a una y verificar salud:
    `FEATURE_RBAC`, `FEATURE_SIEM`, `FEATURE_AUTO_UPDATE`,
    `FEATURE_ALERT_RULES`, `FEATURE_PLANS`, `FEATURE_ML`, `FEATURE_OPENAPI`.
-   Antes de activar: `FEATURE_RBAC` requiere `SC_GUEST_DEVICE_ID` (sin ella el
-   guest recibe 404); `FEATURE_SIEM` requiere `SIEM_WEBHOOK_URL`; `FEATURE_ML`
-   usa `OPENROUTER_API_KEY` (ya presente en producción). `RETENTION_*` y
-   `EXPORT_*` tienen valores por defecto válidos.
+   Antes de activar: ver la foto verificada y los requisitos por bandera en la
+   sección 8; en resumen, `FEATURE_RBAC` requiere `SC_GUEST_DEVICE_ID` (sin
+   ella el guest recibe 404), `FEATURE_SIEM` requiere `SIEM_WEBHOOK_URL`,
+   `FEATURE_ALERT_RULES` requiere `0029` en producción y `FEATURE_ML` requiere
+   `0030` (usa `OPENROUTER_API_KEY`, ya presente). `RETENTION_*` y `EXPORT_*`
+   tienen valores por defecto válidos.
 4. **Agente después**: publicar el tag `v0.1.18` (sección 4) y actualizar
    agentes con `scripts/deploy-agent-service.ps1` o auto-update opt-in.
 
@@ -107,3 +109,47 @@ pwsh -File scripts/build-atlas.ps1 -SkipPdf && git diff --exit-code -- docs/atla
   publicado.
 - El ledger `docs/release/published-versions.md` ya tiene la fila `v0.1.18`; el
   workflow de release falla si el tag no es anotado o la fila no existe.
+
+## 8. Estado de las banderas en Vercel Production (revisión 2026-12-28)
+
+Revisión de solo lectura sobre el proyecto `sc-sentinel-qxd8` (equipo
+`scteam1`). No se activó, cambió ni borró ninguna variable.
+
+- `vercel env ls production`: 12 variables; 4 son `FEATURE_*` y 7 de las 11
+  banderas no existen en Production (ausente = apagada por defecto).
+- Las 4 presentes son de tipo `Secret`: Vercel no muestra su valor (`Hidden` en
+  `env ls`; `"[SENSITIVE]"` al descargar). Según los checklists de fase, se
+  cargaron con valor `1`.
+- Producción está en `origin/main` = `b8ef73e` (fases 0–6). Las fases 7–12
+  siguen solo en commits locales; sus rutas responden 404 HTML en producción
+  porque el código aún no está desplegado.
+
+| Bandera | En Vercel Production | Estado efectivo / evidencia | Requisito antes de activar |
+|---|---|---|---|
+| `FEATURE_PDF` | Presente (Secret) | Activa (`1`, checklist Fase 2); PDF real verificado el 2026-12-28 | — |
+| `FEATURE_TEAMS` | Presente (Secret) | Activa (`1`, checklist Fase 3); webhooks reales de Slack/Teams sin prueba | URLs de webhook no configuradas |
+| `FEATURE_TRENDS` | Presente (Secret) | Activa (`1`, checklist Fase 4); `/api/trends` verificado con admin y guest | — |
+| `FEATURE_MULTIDEVICE` | Presente (Secret) | Activa (`1`, checklist Fase 5); API con dos devices verificada; falta inspección visual del selector | — |
+| `FEATURE_RBAC` | Ausente | Apagada por defecto (código de Fase 1 desplegado) | `SC_GUEST_DEVICE_ID` ausente en Production; sin ella el guest recibe 404 |
+| `FEATURE_SIEM` | Ausente | Apagada; sonda GET `/api/ingest/siem/poll` → 404 `feature: FEATURE_SIEM` | `SIEM_WEBHOOK_URL` ausente en Production |
+| `FEATURE_AUTO_UPDATE` | Ausente | Apagada; sin consumidor web en el código desplegado | Fase 7 aún no desplegada (solo commit local) |
+| `FEATURE_ALERT_RULES` | Ausente | Apagada; ruta de Fase 8 aún no desplegada | 0029 aplicada en producción y Fase 8 desplegada (N2) |
+| `FEATURE_PLANS` | Ausente | Apagada; solo figura en `web/lib/config/flags.ts`, sin consumidor web en `HEAD` | Definir su consumidor antes de activarla; no activar a ciegas |
+| `FEATURE_ML` | Ausente | Apagada; rutas de Fase 10 aún no desplegadas | 0030 aplicada en producción y Fase 10 desplegada (N2); `OPENROUTER_API_KEY` ya presente |
+| `FEATURE_OPENAPI` | Ausente | Apagada; rutas de Fase 11 aún no desplegadas | Fase 11 desplegada (N2) |
+
+Otras variables ausentes relevantes en Production: `SC_GUEST_DEVICE_ID`,
+`SIEM_WEBHOOK_URL`, `SIEM_SYSLOG_HOST`, `AUTO_UPDATE_ENABLED`,
+`AUTO_UPDATE_MANIFEST_URL`; `RETENTION_*` y `EXPORT_*` usan sus valores por
+defecto válidos.
+
+Sondas GET de solo lectura del 2026-12-28 contra `https://sc-sentinel.vercel.app`:
+`/api/ingest/siem/poll` → 404 JSON de `FEATURE_SIEM`; `/api/trends` → 401
+(la autenticación evalúa antes de la bandera); `/api/openapi`, `/docs/api`,
+`/api/alert-rules`, `/api/anomalies` y `/api/ingest/control/poll` → 404 HTML
+(esas rutas no están desplegadas todavía).
+
+Orden operativo para las restantes: primero push N2 del código de la fase y
+migraciones en producción cuando aplique; después variables prerrequisito;
+activar una bandera por vez con `FEATURE_*` en `1` y verificar salud; el
+rollback es volver la bandera a `0` (sin deploy).
