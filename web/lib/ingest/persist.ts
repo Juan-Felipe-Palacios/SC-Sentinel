@@ -19,6 +19,7 @@ import { alertDeadlines } from '@/lib/alerts/policy';
 import { buildOtAssetsUpsertStatement, type OtAssetSeed } from '@/lib/ot/upsert';
 import { formatSiemEvent } from '@/lib/siem/format';
 import { siemTransport } from '@/lib/siem/config';
+import { SIEM_MAX_QUEUE_BYTES, SIEM_MAX_QUEUE_ROWS } from '@/lib/siem/outbox';
 import { isFeatureEnabled } from '@/lib/config/flags';
 
 /** Etiqueta `sql` del driver de Neon (o un doble en tests). */
@@ -187,7 +188,10 @@ export function buildPersistStatements(sql: SqlTag, input: PersistInput): unknow
       });
       statements.push(sql`
         INSERT INTO siem_outbox (event_type, payload, device_id, transport)
-        VALUES ('alert.created', ${JSON.stringify(payload)}::jsonb, ${input.deviceId}, ${transport})`);
+        SELECT 'alert.created', ${JSON.stringify(payload)}::jsonb, ${input.deviceId}, ${transport}
+        WHERE (SELECT count(*) FROM siem_outbox) < ${SIEM_MAX_QUEUE_ROWS}
+          AND (SELECT COALESCE(SUM(octet_length(payload::text) + octet_length(event_type) + 128), 0)
+               FROM siem_outbox) < ${SIEM_MAX_QUEUE_BYTES}`);
     }
   }
 

@@ -98,16 +98,19 @@ describe('POST /api/ingest/siem/ack', () => {
       id: 1,
       status: 'sent',
       error: undefined,
+      deviceId: 'dev_1',
     });
     expect(recordSiemAckMock).toHaveBeenNthCalledWith(2, {
       id: 2,
       status: 'failed',
       error: 'timeout',
+      deviceId: 'dev_1',
     });
     expect(recordSiemAckMock).toHaveBeenNthCalledWith(3, {
       id: 3,
       status: 'failed',
       error: undefined,
+      deviceId: 'dev_1',
     });
   });
 

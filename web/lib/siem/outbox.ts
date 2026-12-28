@@ -22,12 +22,30 @@ export interface DrainResult {
 
 const MAX_ATTEMPTS = 5;
 const RETRY_DELAY = '2 minutes';
+/** Topes de la cola (ADR-0036): 10 000 filas y 50 MB. */
+export const SIEM_MAX_QUEUE_ROWS = 10_000;
+export const SIEM_MAX_QUEUE_BYTES = 50 * 1024 * 1024;
 
 export async function enqueueSiemEvent(
   input: SiemEventInput,
   database: QueryDb = defaultQueryDb
 ): Promise<void> {
   if (!isFeatureEnabled('FEATURE_SIEM')) return;
+
+  const usage = await queryRows<{ rows: number | string | null; bytes: number | string | null }>(
+    database,
+    sql`SELECT count(*)::bigint AS rows,
+               COALESCE(SUM(octet_length(payload::text) + octet_length(event_type) + 128), 0)::bigint AS bytes
+        FROM siem_outbox`
+  );
+  const rows = Number(usage[0]?.rows ?? 0);
+  const bytes = Number(usage[0]?.bytes ?? 0);
+  if (rows >= SIEM_MAX_QUEUE_ROWS || bytes >= SIEM_MAX_QUEUE_BYTES) {
+    console.warn(
+      JSON.stringify({ event: 'siem_outbox_full', rows, bytes, event_type: input.eventType })
+    );
+    return;
+  }
 
   const transport = siemTransport();
   let deviceId = input.deviceId ?? null;
@@ -51,15 +69,23 @@ export async function enqueueSiemEvent(
   );
 }
 
-/** Única transición de estado tras un intento de entrega (HTTPS o ack syslog). */
+/**
+ * Única transición de estado tras un intento de entrega (HTTPS o ack syslog).
+ * Con `deviceId` solo se puede confirmar un evento syslog del propio device.
+ */
 export async function recordSiemAck(
-  ack: { id: number; status: 'sent' | 'failed'; error?: string },
+  ack: { id: number; status: 'sent' | 'failed'; error?: string; deviceId?: string },
   database: QueryDb = defaultQueryDb
 ): Promise<void> {
+  const ownerFilter = ack.deviceId
+    ? sql` AND transport = 'syslog' AND device_id = ${ack.deviceId}`
+    : sql``;
+
   if (ack.status === 'sent') {
     await queryRows(
       database,
-      sql`UPDATE siem_outbox SET status = 'sent', delivered_at = now() WHERE id = ${ack.id}`
+      sql`UPDATE siem_outbox SET status = 'sent', delivered_at = now()
+          WHERE id = ${ack.id}${ownerFilter}`
     );
     return;
   }
@@ -69,10 +95,11 @@ export async function recordSiemAck(
     sql`UPDATE siem_outbox
         SET attempts = attempts + 1,
             last_error = ${ack.error ?? ''},
+            delivered_at = NULL,
             status = CASE WHEN attempts + 1 >= ${MAX_ATTEMPTS} THEN 'dead' ELSE 'pending' END,
             next_attempt_at = CASE WHEN attempts + 1 >= ${MAX_ATTEMPTS}
               THEN next_attempt_at ELSE now() + interval '${sql.raw(RETRY_DELAY)}' END
-        WHERE id = ${ack.id}`
+        WHERE id = ${ack.id} AND status = 'pending'${ownerFilter}`
   );
 }
 

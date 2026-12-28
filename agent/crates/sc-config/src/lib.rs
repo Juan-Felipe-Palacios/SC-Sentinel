@@ -79,6 +79,7 @@ pub struct AgentConfig {
     pub collector: CollectorSection,
     pub detection: DetectionSection,
     pub ot: OtSection,
+    pub siem: SiemSection,
 }
 
 #[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
@@ -253,6 +254,30 @@ pub struct OtSection {
     pub max_entries: usize,
     /// Ventanas de supresión por clave; `0` desactiva el anti-storm temporal.
     pub cooldown_windows: u64,
+}
+
+/// Salida syslog del agente (Fase 6, ADR-0036). Desactivada por defecto:
+/// sin `syslog_host` el agente no consulta la cola SIEM.
+#[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields, default)]
+pub struct SiemSection {
+    pub syslog_host: Option<String>,
+    pub syslog_port: u16,
+    /// Verificación TLS del receptor (por defecto sí).
+    pub syslog_tls: bool,
+    /// Solo en el nodo: habilita destinos privados/loopback/link-local.
+    pub allow_private: bool,
+}
+
+impl Default for SiemSection {
+    fn default() -> Self {
+        Self {
+            syslog_host: None,
+            syslog_port: 514,
+            syslog_tls: true,
+            allow_private: false,
+        }
+    }
 }
 
 impl Default for OtSection {
@@ -439,6 +464,23 @@ impl AgentConfig {
                     expected: "entero en horas",
                 })?;
         }
+        if let Some(host) = lookup("SIEM_SYSLOG_HOST") {
+            let host = host.trim().to_string();
+            self.siem.syslog_host = if host.is_empty() { None } else { Some(host) };
+        }
+        if let Some(raw) = lookup("SIEM_SYSLOG_PORT") {
+            self.siem.syslog_port = raw.parse::<u16>().map_err(|_| ConfigError::Invalid {
+                field: "SIEM_SYSLOG_PORT",
+                value: raw,
+                expected: "puerto TCP 1-65535",
+            })?;
+        }
+        if let Some(raw) = lookup("SIEM_SYSLOG_TLS") {
+            self.siem.syslog_tls = parse_bool("SIEM_SYSLOG_TLS", &raw)?;
+        }
+        if let Some(raw) = lookup("SIEM_ALLOW_PRIVATE") {
+            self.siem.allow_private = parse_bool("SIEM_ALLOW_PRIVATE", &raw)?;
+        }
         self.validate()?;
         Ok(self)
     }
@@ -548,6 +590,22 @@ impl AgentConfig {
                 value: self.privacy.hmac_key_file.display().to_string(),
                 expected: "ruta para persistir la clave HMAC",
             });
+        }
+        if self.siem.syslog_port == 0 {
+            return Err(ConfigError::Invalid {
+                field: "siem.syslog_port",
+                value: self.siem.syslog_port.to_string(),
+                expected: "puerto TCP 1-65535",
+            });
+        }
+        if let Some(host) = &self.siem.syslog_host {
+            if host.trim().is_empty() || host.contains(char::is_whitespace) {
+                return Err(ConfigError::Invalid {
+                    field: "siem.syslog_host",
+                    value: host.clone(),
+                    expected: "host o IP del receptor syslog",
+                });
+            }
         }
         self.validate_detection()?;
         self.validate_collector()?;
@@ -1915,5 +1973,30 @@ host_key_file = \"ot/.host-key\"
             config.ot.allowlist_file,
             Some(PathBuf::from("/tmp/allowlist.txt"))
         );
+    }
+
+    #[test]
+    fn overrides_de_entorno_siem_syslog() {
+        let mut config = AgentConfig::default();
+        assert!(config.siem.syslog_host.is_none());
+        assert_eq!(config.siem.syslog_port, 514);
+        assert!(config.siem.syslog_tls);
+        assert!(!config.siem.allow_private);
+        config
+            .with_env_from(|key| match key {
+                "SIEM_SYSLOG_HOST" => Some("siem.example.test".to_string()),
+                "SIEM_SYSLOG_PORT" => Some("6514".to_string()),
+                "SIEM_SYSLOG_TLS" => Some("false".to_string()),
+                "SIEM_ALLOW_PRIVATE" => Some("1".to_string()),
+                _ => None,
+            })
+            .expect("overrides válidos");
+        assert_eq!(
+            config.siem.syslog_host.as_deref(),
+            Some("siem.example.test")
+        );
+        assert_eq!(config.siem.syslog_port, 6514);
+        assert!(!config.siem.syslog_tls);
+        assert!(config.siem.allow_private);
     }
 }

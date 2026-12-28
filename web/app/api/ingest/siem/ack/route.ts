@@ -6,6 +6,7 @@ import { authenticateDeviceToken } from '@/lib/auth/device';
 import { featureNotFoundResponse, isFeatureEnabled } from '@/lib/config/flags';
 import { recordSiemAck } from '@/lib/siem/outbox';
 import { logServerError } from '@/lib/logging/error';
+import { checkRateLimit } from '@/lib/rate-limit/ingest';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -20,6 +21,21 @@ export async function POST(request: NextRequest) {
     return NextResponse.json(
       { error: auth.error ?? 'unauthorized' },
       { status: auth.error === 'forbidden' ? 403 : 401, headers: noStoreHeaders }
+    );
+  }
+
+  const deviceId = auth.deviceId!;
+  const limit = checkRateLimit(`siem_ack_${deviceId}`, 60, 30);
+  if (!limit.allowed) {
+    return NextResponse.json(
+      { error: 'rate_limited' },
+      {
+        status: 429,
+        headers: {
+          ...noStoreHeaders,
+          'Retry-After': String(limit.retryAfterSeconds ?? 30),
+        },
+      }
     );
   }
 
@@ -38,6 +54,7 @@ export async function POST(request: NextRequest) {
         id: r.id,
         status: r.status === 'sent' ? 'sent' : 'failed',
         error: r.error,
+        deviceId,
       });
     }
     return NextResponse.json({ ok: true }, { status: 200, headers: noStoreHeaders });

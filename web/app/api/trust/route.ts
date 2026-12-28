@@ -6,6 +6,7 @@ import { z } from 'zod';
 import { authorize } from '@/lib/auth/resolve';
 import { createTrustPage, listTrustPages, revokeTrustPage } from '@/lib/trust/queries';
 import { logServerError } from '@/lib/logging/error';
+import { enqueueSiemEvent } from '@/lib/siem/outbox';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -20,7 +21,19 @@ const CreateTrustSchema = z.object({
 
 async function requireAdmin(request: NextRequest): Promise<NextResponse | null> {
   const check = await authorize(request, { requiredRole: 'admin', allowGuest: false });
-  return check.ok ? null : check.response;
+  if (check.ok) return null;
+  try {
+    await enqueueSiemEvent({
+      eventType: 'trust.denied',
+      data: {
+        reason: check.response.status === 401 ? 'admin_unauthorized' : 'admin_forbidden',
+        occurred_at: new Date().toISOString(),
+      },
+    });
+  } catch {
+    // best-effort: no bloquear la denegación
+  }
+  return check.response;
 }
 
 export async function GET(request: NextRequest) {

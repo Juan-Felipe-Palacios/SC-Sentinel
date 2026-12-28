@@ -2,7 +2,7 @@
 // Fija el comportamiento del que dependen el route y el agente: una sola
 // transacción, ids deterministas y replay idempotente (ADR-0015).
 
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { buildPersistStatements, stableId, type PersistInput, type SqlTag } from '../persist';
 
 interface Captured {
@@ -174,5 +174,63 @@ describe('buildPersistStatements', () => {
     const { sql, captured } = fakeSql();
     buildPersistStatements(sql, baseInput());
     expect(captured.some((s) => s.text.includes('INSERT INTO asn_stats'))).toBe(false);
+  });
+
+  describe('productor SIEM alert.created', () => {
+    afterEach(() => {
+      delete process.env.FEATURE_SIEM;
+      delete process.env.SIEM_TRANSPORT;
+    });
+
+    it('con FEATURE_SIEM encola en la misma transacción con guarda de tope y payload clase B', () => {
+      process.env.FEATURE_SIEM = '1';
+      const { sql, captured } = fakeSql();
+      buildPersistStatements(
+        sql,
+        baseInput({
+          alerts: [
+            {
+              ruleId: 'beaconing',
+              severity: 'high',
+              title: 'Beacon',
+              description: 'periodicidad',
+              evidence: { device_id: 'dev_leak', ip: '203.0.113.9' },
+            },
+          ],
+        })
+      );
+      const insert = captured.find((s) => s.text.includes('INSERT INTO siem_outbox'));
+      expect(insert).toBeDefined();
+      expect(insert?.text).toContain('SELECT');
+      expect(insert?.text).toContain('FROM siem_outbox) <');
+      expect(insert?.values).toContain('dev_1');
+      const payload = JSON.parse(String(insert?.values[0])) as Record<string, unknown>;
+      expect(payload).toEqual({
+        type: 'alert.created',
+        severity: 'high',
+        event_type: 'beaconing',
+        count: 1,
+        window_start: '2026-11-12T20:00:00.000Z',
+      });
+    });
+
+    it('con FEATURE_SIEM apagada no emite inserts SIEM', () => {
+      const { sql, captured } = fakeSql();
+      buildPersistStatements(
+        sql,
+        baseInput({
+          alerts: [
+            {
+              ruleId: 'beaconing',
+              severity: 'high',
+              title: 'Beacon',
+              description: 'periodicidad',
+              evidence: null,
+            },
+          ],
+        })
+      );
+      expect(captured.some((s) => s.text.includes('INSERT INTO siem_outbox'))).toBe(false);
+    });
   });
 });

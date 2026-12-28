@@ -30,6 +30,7 @@ use tokio::sync::{mpsc, watch, Mutex};
 
 #[cfg(windows)]
 mod service;
+mod siem;
 
 /// Tope para drenar la ventana activa del aggregator al apagar. Es más largo
 /// que el de sync porque una ventana en curso puede estar escribiendo en el
@@ -1194,6 +1195,7 @@ pub(crate) async fn run_agent(args: Args) -> i32 {
     status_shared.set_sync_interval_seconds(sync_interval().as_secs());
     // El mismo token del device autentica la descarga de la blacklist gestionada.
     let managed_token = api_key.clone();
+    let siem_runtime = siem::SiemRuntime::new(&config.siem, &endpoint, managed_token.clone());
     let client = match IngestClient::new(endpoint, api_key) {
         Ok(client) => client,
         Err(error) => {
@@ -1524,6 +1526,7 @@ pub(crate) async fn run_agent(args: Args) -> i32 {
     let sync_handle = tokio::spawn(sync_loop(
         spool_sync,
         client,
+        siem_runtime,
         device.id.clone(),
         status_shared,
         shutdown_rx,
@@ -1736,6 +1739,7 @@ enum SyncOutcome {
 async fn sync_loop(
     spool: Arc<Mutex<Spool>>,
     client: IngestClient,
+    siem_runtime: Option<siem::SiemRuntime>,
     device_id: String,
     status: Arc<StatusShared>,
     mut shutdown: watch::Receiver<bool>,
@@ -1756,6 +1760,11 @@ async fn sync_loop(
                 event = "sync_manual_triggered",
                 "sync manual solicitado por /sync-now"
             );
+        }
+
+        // El poll syslog sigue el intervalo de sync configurado (ADR-0036).
+        if let Some(runtime) = &siem_runtime {
+            runtime.run_once().await;
         }
 
         let delay = match run_sync_cycle(

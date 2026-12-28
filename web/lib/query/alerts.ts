@@ -2,8 +2,7 @@
 
 import { randomUUID } from 'node:crypto';
 import { sql } from 'drizzle-orm';
-import { formatSiemEvent } from '@/lib/siem/format';
-import { isFeatureEnabled } from '@/lib/config/flags';
+import { enqueueSiemEvent } from '@/lib/siem/outbox';
 import { getRangeBounds, type RangeBounds } from './range';
 import { bigintToNumber, defaultQueryDb, isoOrNull, queryRows, type QueryDb } from './db-rows';
 import { findActiveOperatorById } from './operators';
@@ -463,21 +462,21 @@ export async function resolveAlert(
 
   if (rows[0]) {
     const alert = mapAlertRow(rows[0]);
-    if (isFeatureEnabled('FEATURE_SIEM')) {
-      try {
-        const payload = formatSiemEvent('alert.resolved', {
-          severity: alert.severity,
-          event_type: alert.rule_id,
-          resolved_at: new Date().toISOString(),
-        });
-        await queryRows(
-          database,
-          sql`INSERT INTO siem_outbox (event_type, payload, device_id, transport)
-              VALUES ('alert.resolved', ${JSON.stringify(payload)}::jsonb, ${rows[0].device_id ?? null}, 'https')`
-        );
-      } catch {
-        // best-effort
-      }
+    try {
+      await enqueueSiemEvent(
+        {
+          eventType: 'alert.resolved',
+          data: {
+            severity: alert.severity,
+            event_type: alert.rule_id,
+            resolved_at: new Date().toISOString(),
+          },
+          deviceId: rows[0].device_id ?? null,
+        },
+        database
+      );
+    } catch {
+      // best-effort: no afectar la alerta local
     }
     return { ok: true, alert, changed: true };
   }

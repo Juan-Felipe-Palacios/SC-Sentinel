@@ -9,7 +9,12 @@ import { sql } from 'drizzle-orm';
 import { PGlite } from '@electric-sql/pglite';
 import { drizzle } from 'drizzle-orm/pglite';
 import { queryRows, type QueryDb } from '@/lib/query/db-rows';
-import { drainSiemOutbox, enqueueSiemEvent, recordSiemAck } from '@/lib/siem/outbox';
+import {
+  drainSiemOutbox,
+  enqueueSiemEvent,
+  recordSiemAck,
+  SIEM_MAX_QUEUE_ROWS,
+} from '@/lib/siem/outbox';
 
 const migrationPath = (name: string) =>
   fileURLToPath(new URL(`../../db/migrations/${name}`, import.meta.url));
@@ -137,6 +142,25 @@ describe('enqueueSiemEvent', () => {
     expect(rows).toEqual([{ device_id: 'dev_collector', transport: 'syslog' }]);
   });
 
+  it('aplica backpressure cuando la cola llega a 10 000 filas', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    await client!.query(
+      `INSERT INTO siem_outbox (event_type, payload, device_id, transport)
+       SELECT 'ingest.rejected', '{}'::jsonb, NULL, 'https'
+       FROM generate_series(1, ${SIEM_MAX_QUEUE_ROWS})`
+    );
+    await enqueueSiemEvent(
+      {
+        eventType: 'alert.created',
+        data: { severity: 'high', event_type: 'x', count: 1, window_start: 'x' },
+        deviceId: 'dev_a',
+      },
+      queryDb
+    );
+    expect(await countRows()).toBe(SIEM_MAX_QUEUE_ROWS);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('siem_outbox_full'));
+  }, 30_000);
+
   it('syslog sin device_id ni destino configurado no encola', async () => {
     process.env.SIEM_TRANSPORT = 'syslog';
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
@@ -162,6 +186,36 @@ describe('recordSiemAck', () => {
     );
     expect(rows[0]!.status).toBe('sent');
     expect(rows[0]!.delivered_at).not.toBeNull();
+  });
+
+  it('un device no puede confirmar un evento syslog ajeno', async () => {
+    const id = await insertPending('syslog');
+    await client!.query(`UPDATE siem_outbox SET device_id = 'dev_owner' WHERE id = $1`, [id]);
+    await recordSiemAck({ id, status: 'sent', deviceId: 'dev_other' }, queryDb);
+    let rows = await queryRows<{ status: string }>(
+      queryDb,
+      sql`SELECT status FROM siem_outbox WHERE id = ${id}`
+    );
+    expect(rows[0]!.status).toBe('pending');
+
+    await recordSiemAck({ id, status: 'sent', deviceId: 'dev_owner' }, queryDb);
+    rows = await queryRows<{ status: string }>(
+      queryDb,
+      sql`SELECT status FROM siem_outbox WHERE id = ${id}`
+    );
+    expect(rows[0]!.status).toBe('sent');
+  });
+
+  it('un fallo limpia delivered_at para permitir el re-poll', async () => {
+    const id = await insertPending('syslog');
+    await client!.query(`UPDATE siem_outbox SET delivered_at = now() WHERE id = $1`, [id]);
+    await recordSiemAck({ id, status: 'failed', error: 'tcp' }, queryDb);
+    const rows = await queryRows<{ delivered_at: unknown; status: string }>(
+      queryDb,
+      sql`SELECT delivered_at, status FROM siem_outbox WHERE id = ${id}`
+    );
+    expect(rows[0]!.delivered_at).toBeNull();
+    expect(rows[0]!.status).toBe('pending');
   });
 
   it('reintenta cuatro veces y pasa a dead al quinto fallo', async () => {

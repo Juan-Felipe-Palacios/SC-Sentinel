@@ -9,6 +9,7 @@ import { hashTrustToken } from '@/lib/trust/token';
 import { checkTrustRateLimit } from '@/lib/trust/rate-limit';
 import { logTrustAccess } from '@/lib/trust/access-log';
 import { maybeAlertLeak } from '@/lib/trust/leak-alert';
+import { enqueueSiemEvent } from '@/lib/siem/outbox';
 import { redactTrustAlert, redactTrustHost, redactTrustInsight } from '@/lib/trust/redact';
 import { queryOverview } from '@/lib/query/overview';
 import { queryHosts } from '@/lib/query/hosts';
@@ -31,15 +32,31 @@ interface PageProps {
 
 export default async function TrustPage({ params }: PageProps) {
   const { token } = await params;
+  const enqueueDenied = async (reason: string) => {
+    try {
+      await enqueueSiemEvent({
+        eventType: 'trust.denied',
+        data: { reason, occurred_at: new Date().toISOString() },
+      });
+    } catch {
+      // best-effort: no afectar la respuesta 404
+    }
+  };
   const resolved = await resolveTrustPage(token);
-  if (!resolved) notFound();
+  if (!resolved) {
+    await enqueueDenied('token_denied');
+    notFound();
+  }
 
   const tokenHash = hashTrustToken(token);
   // El límite se evalúa antes de registrar el acceso: un token filtrado no
   // debe amplificar escrituras en trust_page_access_logs ni devolver un 500
   // que confirme su existencia.
   const rate = checkTrustRateLimit(tokenHash);
-  if (!rate.allowed) notFound();
+  if (!rate.allowed) {
+    await enqueueDenied('rate_limited');
+    notFound();
+  }
 
   const headersList = await headers();
   const ip = headersList.get('x-forwarded-for')?.split(',')[0]?.trim() || headersList.get('x-real-ip') || 'unknown';
