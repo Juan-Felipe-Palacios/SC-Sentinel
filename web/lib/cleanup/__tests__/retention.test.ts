@@ -23,6 +23,7 @@ describe('lib/cleanup/retention', () => {
       securityAlertState: 90,
       dailyTrends: 90,
       siemOutbox: 7,
+      alertRuleState: 90,
     });
   });
 

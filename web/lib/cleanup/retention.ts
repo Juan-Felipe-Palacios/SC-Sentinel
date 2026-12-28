@@ -53,6 +53,7 @@ export const RETENTION_DAYS = {
   securityAlertState: 90,
   dailyTrends: 90,
   siemOutbox: 7,
+  alertRuleState: 90,
 } as const;
 
 export type RetentionTable = keyof typeof RETENTION_DAYS;
@@ -97,6 +98,7 @@ export async function runRetentionCleanup(now: Date = new Date()): Promise<Clean
     securityAlertState: retentionCutoff(RETENTION_DAYS.securityAlertState, now),
     dailyTrends: retentionCutoff(RETENTION_DAYS.dailyTrends, now),
     siemOutbox: retentionCutoff(RETENTION_DAYS.siemOutbox, now),
+    alertRuleState: retentionCutoff(RETENTION_DAYS.alertRuleState, now),
   };
 
   // 1. Alertas colgadas de ventanas más viejas que 30 días.
@@ -238,6 +240,13 @@ export async function runRetentionCleanup(now: Date = new Date()): Promise<Clean
     RETURNING id
   `);
 
+  // 8i. Estado de reglas de alertas sin disparar hace más de 90 días.
+  const alertRuleStateResult = await db.execute(sql`
+    DELETE FROM alert_rule_state
+    WHERE last_fired_at IS NOT NULL AND last_fired_at < ${cutoffs.alertRuleState}
+    RETURNING rule_id
+  `);
+
   // 9. Tamaño total de la DB para el umbral de 400 MB (spec §12.4). No crítico si falla.
   let databaseBytes: number | null = null;
   try {
@@ -269,6 +278,7 @@ export async function runRetentionCleanup(now: Date = new Date()): Promise<Clean
       securityAlertState: securityAlertStateResult.rows.length,
       dailyTrends: dailyTrendsResult.rows.length,
       siemOutbox: siemOutboxResult.rows.length,
+      alertRuleState: alertRuleStateResult.rows.length,
     },
     keptWindowsDueToAlerts: Number(keptResult.rows[0]?.kept ?? 0),
     durationMs: Date.now() - started,

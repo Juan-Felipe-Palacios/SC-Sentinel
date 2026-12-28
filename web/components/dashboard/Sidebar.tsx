@@ -32,6 +32,7 @@ const NAV_ITEMS: NavEntry[] = [
   { label: 'Conexiones', href: '/dashboard/connections', icon: Network },
   { label: 'OT', href: '/ot', icon: Network },
   { label: 'Alertas', href: '/dashboard/alerts', icon: ShieldAlert },
+  { label: 'Reglas', href: '/dashboard/alerts/rules', icon: ShieldAlert },
   { label: 'Tendencias', href: '/trends', icon: TrendingUp },
   { label: 'Evals de IA', href: '/dashboard/evals', icon: BarChart3 },
   { label: 'Exports', href: '/dashboard/admin/exports', icon: BarChart3 },
@@ -42,13 +43,14 @@ const NAV_ITEMS: NavEntry[] = [
 
 export function Sidebar() {
   const pathname = usePathname();
-  const { role, trendsEnabled } = useDashboardRole();
+  const { role, trendsEnabled, alertRulesEnabled } = useDashboardRole();
   const isGuest = role === 'guest';
   const isOperator = role === 'operator';
   // Configuración expone devices y tokens: solo administración. Con RBAC activo,
   // el rol operator tampoco ve gestión de devices, trust, operadores ni configuración.
   const navItems = NAV_ITEMS.filter((item) => {
     if (item.href === '/trends' && (!trendsEnabled || isGuest)) return false;
+    if (item.href === '/dashboard/alerts/rules' && (!alertRulesEnabled || isGuest)) return false;
     if (isGuest) return item.href !== '/dashboard/settings';
     if (isOperator) {
       return (

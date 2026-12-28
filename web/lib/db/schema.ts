@@ -335,6 +335,31 @@ export const siemOutbox = pgTable('siem_outbox', {
   ),
 }));
 
+// Reglas de alertas configurables (Fase 8, ADR-0037). Condición JSON validada por Zod.
+export const alertRules = pgTable('alert_rules', {
+  id: serial('id').primaryKey(),
+  name: text('name').notNull().unique(),
+  enabled: boolean('enabled').default(true).notNull(),
+  severity: text('severity').notNull(),
+  condition: jsonb('condition').notNull(),
+  cooldownSeconds: integer('cooldown_seconds').default(300).notNull(),
+  deviceId: text('device_id').references(() => devices.id, { onDelete: 'cascade' }),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+});
+
+export const alertRuleState = pgTable('alert_rule_state', {
+  ruleId: bigint('rule_id', { mode: 'number' })
+    .notNull()
+    .references(() => alertRules.id, { onDelete: 'cascade' }),
+  deviceId: text('device_id').default('global').notNull(),
+  lastFiredAt: timestamp('last_fired_at', { withTimezone: true }),
+  lastWindowStart: timestamp('last_window_start', { withTimezone: true }),
+  incidentOpen: boolean('incident_open').default(false).notNull(),
+}, (table) => ({
+  pk: primaryKey({ columns: [table.ruleId, table.deviceId] }),
+}));
+
 // Serie diaria agregada por device (Fase 4, ADR-0032). Solo clase A/B.
 export const dailyTrends = pgTable('daily_trends', {
   deviceId: text('device_id')

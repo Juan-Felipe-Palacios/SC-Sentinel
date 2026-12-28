@@ -11,6 +11,7 @@ import { checkRateLimit } from '@/lib/rate-limit/ingest';
 import { readIngestBody } from '@/lib/ingest/read-body';
 import { logServerError } from '@/lib/logging/error';
 import { enqueueSiemEvent } from '@/lib/siem/outbox';
+import { evaluateAlertRules } from '@/lib/alerts/engine';
 
 async function enqueueIngestRejected(deviceId: string, reason: string): Promise<void> {
   try {
@@ -284,6 +285,17 @@ async function processOneWindow(
     // La sentencia 1 es el INSERT de flow_windows con RETURNING id: si insertó,
     // la ventana es nueva; si no, ya existía para ese device+intervalo.
     const windowInserted = Array.isArray(results?.[1]) && results[1].length > 0;
+    if (windowInserted) {
+      try {
+        await evaluateAlertRules({
+          deviceId: envelope.device.id,
+          windowId: envelope.window.id,
+          windowStart: new Date(envelope.window.start),
+        });
+      } catch (error) {
+        logServerError('alert_rules_evaluate_failed', error, { includeMessage: true });
+      }
+    }
     return { status: windowInserted ? 'processed' : 'duplicate', heuristicAdded };
   }
 

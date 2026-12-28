@@ -37,6 +37,7 @@ const retention = [
   ["Accesos a páginas de confianza (trust_page_access_logs)", "90 días"],
   ["Tendencias diarias agregadas (daily_trends)", "90 días"],
   ["Cola de eventos SIEM (siem_outbox)", "7 días"],
+  ["Estado de reglas de alertas (alert_rule_state)", "90 días"],
 ];
 
 const terceros = [
