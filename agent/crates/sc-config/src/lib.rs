@@ -38,6 +38,9 @@ const DEFAULT_OT_HOST_KEY_ENV: &str = "SC_OT_HMAC_KEY";
 const DEFAULT_OT_HOST_KEY_FILE: &str = "./ot/.host-key";
 const DEFAULT_OT_MAX_ENTRIES: usize = 64;
 const DEFAULT_OT_COOLDOWN_WINDOWS: u64 = 120;
+/// Manifiesto estable de auto-update publicado como asset de la última release (ADR-0035).
+const DEFAULT_AUTO_UPDATE_MANIFEST_URL: &str =
+    "https://github.com/Juan-Felipe-Palacios/SC-Sentinel/releases/latest/download/auto-update.json";
 const COLLECTOR_PROTOCOLS: [&str; 4] = ["auto", "v5", "v9", "ipfix"];
 /// 32 bytes (dos UUID v4) de entropía del CSPRNG del sistema.
 const HMAC_KEY_LEN: usize = 32;
@@ -80,6 +83,7 @@ pub struct AgentConfig {
     pub detection: DetectionSection,
     pub ot: OtSection,
     pub siem: SiemSection,
+    pub auto_update: AutoUpdateSection,
 }
 
 #[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
@@ -276,6 +280,24 @@ impl Default for SiemSection {
             syslog_port: 514,
             syslog_tls: true,
             allow_private: false,
+        }
+    }
+}
+
+/// Auto-update opt-in desde un manifiesto HTTPS (Fase 7, ADR-0035).
+/// Apagado por defecto: sin `enabled = true` el agente no consulta el manifiesto.
+#[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields, default)]
+pub struct AutoUpdateSection {
+    pub enabled: bool,
+    pub manifest_url: String,
+}
+
+impl Default for AutoUpdateSection {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            manifest_url: DEFAULT_AUTO_UPDATE_MANIFEST_URL.to_string(),
         }
     }
 }
@@ -481,6 +503,12 @@ impl AgentConfig {
         if let Some(raw) = lookup("SIEM_ALLOW_PRIVATE") {
             self.siem.allow_private = parse_bool("SIEM_ALLOW_PRIVATE", &raw)?;
         }
+        if let Some(raw) = lookup("AUTO_UPDATE_ENABLED") {
+            self.auto_update.enabled = parse_bool("AUTO_UPDATE_ENABLED", &raw)?;
+        }
+        if let Some(url) = lookup("AUTO_UPDATE_MANIFEST_URL") {
+            self.auto_update.manifest_url = url.trim().to_string();
+        }
         self.validate()?;
         Ok(self)
     }
@@ -607,6 +635,7 @@ impl AgentConfig {
                 });
             }
         }
+        validate_public_https_url("auto_update.manifest_url", &self.auto_update.manifest_url)?;
         self.validate_detection()?;
         self.validate_collector()?;
         // La validación OT es aislable: un error aquí deshabilita OT pero no
@@ -1998,5 +2027,48 @@ host_key_file = \"ot/.host-key\"
         assert_eq!(config.siem.syslog_port, 6514);
         assert!(!config.siem.syslog_tls);
         assert!(config.siem.allow_private);
+    }
+
+    #[test]
+    fn auto_update_apagado_por_defecto() {
+        let config = AgentConfig::default();
+        assert!(!config.auto_update.enabled);
+        assert_eq!(
+            config.auto_update.manifest_url,
+            DEFAULT_AUTO_UPDATE_MANIFEST_URL
+        );
+    }
+
+    #[test]
+    fn overrides_de_entorno_auto_update() {
+        let mut config = AgentConfig::default();
+        config
+            .with_env_from(|key| match key {
+                "AUTO_UPDATE_ENABLED" => Some("true".to_string()),
+                "AUTO_UPDATE_MANIFEST_URL" => {
+                    Some("https://example.test/releases/auto-update.json".to_string())
+                }
+                _ => None,
+            })
+            .expect("overrides válidos");
+        assert!(config.auto_update.enabled);
+        assert_eq!(
+            config.auto_update.manifest_url,
+            "https://example.test/releases/auto-update.json"
+        );
+    }
+
+    #[test]
+    fn rechaza_auto_update_con_url_insegura() {
+        let mut config = AgentConfig::default();
+        config.auto_update.manifest_url = "http://example.test/auto-update.json".to_string();
+        let error = config.validate().expect_err("http no permitido");
+        assert!(
+            matches!(error, ConfigError::Invalid { field, .. } if field == "auto_update.manifest_url")
+        );
+        config.auto_update.manifest_url = "https://127.0.0.1/auto-update.json".to_string();
+        assert!(config.validate().is_err());
+        config.auto_update.manifest_url = "https://usuario@example.test/a.json".to_string();
+        assert!(config.validate().is_err());
     }
 }

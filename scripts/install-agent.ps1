@@ -269,6 +269,45 @@ function Install-GuiAndLauncher {
  }
 }
 
+# Herramientas de auto-update: el agente las ejecuta desde $Dir\tools tanto
+# para verificar el ZIP como para aplicar la actualizacion con rollback.
+function Install-UpdateTools {
+ param([string]$Dir, [string]$PackageDir)
+
+ $toolsSource = Join-Path $PackageDir 'tools'
+ if (-not (Test-Path -LiteralPath $toolsSource)) {
+  Write-Host " ⚠ El paquete no trae tools: auto-update no podra aplicarse en este nodo." -ForegroundColor Yellow
+  return
+ }
+ $toolsDir = Join-Path $Dir 'tools'
+ if (-not (Test-Path -LiteralPath $toolsDir)) {
+  New-Item -ItemType Directory -Path $toolsDir -Force | Out-Null
+ }
+ foreach ($name in @('apply-agent-update.ps1', 'verify-agent.ps1')) {
+  $src = Join-Path $toolsSource $name
+  if (-not (Test-Path -LiteralPath $src)) {
+   Write-Error-Exit "El paquete no trae tools\$name" -Code 4
+  }
+  $srcHash = Get-Sha256Hex -Path $src
+  $manifestHash = Get-PackageManifestHash -PackageDir $PackageDir -RelativePath "tools/$name"
+  if ($manifestHash -and $srcHash -ne $manifestHash) {
+   Write-Error-Exit "tools\$name no coincide con SHA256SUMS.txt (paquete $srcHash, manifiesto $manifestHash)." -Code 4
+  }
+  $dst = Join-Path $toolsDir $name
+  if (Test-Path -LiteralPath $dst) {
+   if (-not (Ensure-FileWritable $dst)) {
+    Write-Error-Exit "No se puede reemplazar $dst." -Code 4
+   }
+  }
+  Copy-Item -LiteralPath $src -Destination $dst -Force
+  $dstHash = Get-Sha256Hex -Path $dst
+  if ($dstHash -ne $srcHash) {
+   Write-Error-Exit "La herramienta copiada no coincide con la del paquete ($name)." -Code 4
+  }
+ }
+ Write-Step "Herramientas de auto-update instaladas en $toolsDir"
+}
+
 # Bases GeoLite2 (pais y ASN). El agente las resuelve en runtime con SC_GEOIP_DB
 # y SC_GEOIP_ASN_DB, o en <dir del binario>/geolite2/. Devuelve la ruta del mmdb
 # ASN instalado (o $null) para el Environment del servicio.
@@ -585,6 +624,7 @@ if ($UpdateMode) {
  }
 
  Install-GuiAndLauncher -Dir $InstallDir -PackageDir $PSScriptRoot
+ Install-UpdateTools -Dir $InstallDir -PackageDir $PSScriptRoot
  $null = Install-GeoDatabases -GeoDir $GeoIpDir -PackageDir $PSScriptRoot -ExplicitDb $GeoIpDbPath
 
  if (-not (Test-Path $ConfigFile)) {
@@ -698,6 +738,7 @@ Remove-Item "$InstallDir\sc-agent.exe" -Force -ErrorAction SilentlyContinue
 # Paso 4c y 4b: GUI, lanzador y bases GeoLite2. Las mismas funciones se usan
 # en la actualizacion, con las mismas comprobaciones de SHA.
 Install-GuiAndLauncher -Dir $InstallDir -PackageDir $PSScriptRoot
+Install-UpdateTools -Dir $InstallDir -PackageDir $PSScriptRoot
 $GeoIpAsnInstalled = Install-GeoDatabases -GeoDir $GeoIpDir -PackageDir $PSScriptRoot -ExplicitDb $GeoIpDbPath
 
 # Paso 5: Generar config.toml

@@ -354,6 +354,33 @@ jobs:
             [System.Text.UTF8Encoding]::new($false))
           Get-Content 'dist/RELEASE_NOTES.md'
 
+      - name: Generar manifiesto de auto-update
+        shell: pwsh
+        env:
+          TAG: ${{ steps.meta.outputs.tag }}
+        run: |
+          # Fase 7 / ADR-0035: manifiesto estable para el agente. La URL del
+          # asset se deriva del tag y el SHA256/tamano del ZIP de Windows.
+          $repo = "${{ github.repository }}"
+          $version = $env:TAG -replace '^v', ''
+          $zipName = "sc-sentinel-agent-v$version-windows-x64.zip"
+          $zip = Join-Path 'dist' $zipName
+          if (-not (Test-Path -LiteralPath $zip)) {
+            throw "Falta el ZIP de Windows para auto-update: $zipName"
+          }
+          $manifest = [ordered]@{
+            version = $version
+            url = "https://github.com/$repo/releases/download/$($env:TAG)/$zipName"
+            sha256 = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+            size = (Get-Item -LiteralPath $zip).Length
+            published_at = [DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ')
+          }
+          [System.IO.File]::WriteAllText(
+            (Join-Path 'dist' 'auto-update.json'),
+            ($manifest | ConvertTo-Json -Compress) + "`n",
+            [System.Text.UTF8Encoding]::new($false))
+          Get-Content 'dist/auto-update.json'
+
       - name: Publicar en GitHub Releases
         shell: pwsh
         env:

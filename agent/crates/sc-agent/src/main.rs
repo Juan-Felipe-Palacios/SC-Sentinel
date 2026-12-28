@@ -1,6 +1,7 @@
 //! sc-sentinel-agent — daemon headless SCNet.
 
 use clap::Parser;
+use sc_agent::update;
 use sc_aggregate::{AggregatedWindow, AggregatorConfig, CaptureCounters, WindowAggregator};
 use sc_capture::{
     list_interfaces, local_ips_for_interface, run_live_with_updates, run_offline,
@@ -1196,6 +1197,7 @@ pub(crate) async fn run_agent(args: Args) -> i32 {
     // El mismo token del device autentica la descarga de la blacklist gestionada.
     let managed_token = api_key.clone();
     let siem_runtime = siem::SiemRuntime::new(&config.siem, &endpoint, managed_token.clone());
+    let update_runtime = update::UpdateRuntime::new(&config.auto_update);
     let client = match IngestClient::new(endpoint, api_key) {
         Ok(client) => client,
         Err(error) => {
@@ -1518,6 +1520,29 @@ pub(crate) async fn run_agent(args: Args) -> i32 {
                         health_managed
                             .note_error(format!("{MANAGED_BLACKLIST_ERROR_PREFIX} {error}"));
                     }
+                }
+            }
+        });
+    }
+
+    // Auto-update opt-in (Fase 7, ADR-0035): consulta el manifiesto cada 24 h
+    // y solo aplica una versión mayor si la verificación completa pasa.
+    if let Some(update_runtime) = update_runtime {
+        let mut shutdown_update = shutdown_rx.clone();
+        tokio::spawn(async move {
+            let mut ticker =
+                tokio::time::interval(Duration::from_secs(update::CHECK_INTERVAL_SECS));
+            loop {
+                tokio::select! {
+                    _ = ticker.tick() => {}
+                    _ = shutdown_update.changed() => return,
+                }
+                if let Err(error) = update_runtime.run_once().await {
+                    tracing::warn!(
+                        event = "auto_update_failed",
+                        %error,
+                        "la consulta o aplicación de auto-update falló"
+                    );
                 }
             }
         });

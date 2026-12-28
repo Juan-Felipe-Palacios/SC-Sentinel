@@ -132,11 +132,18 @@ try {
   if (-not (Test-Path (Join-Path $payload 'lib\ingest-token-acl.psm1'))) {
     throw 'El paquete no contiene lib\ingest-token-acl.psm1 (lo importa install-agent.ps1)'
   }
+  # Auto-update (Fase 7): install-agent.ps1 copia tools\ a $InstallDir\tools;
+  # el agente los ejecuta para verificar el ZIP y aplicar con rollback.
+  foreach ($tool in @('tools\apply-agent-update.ps1', 'tools\verify-agent.ps1')) {
+    if (-not (Test-Path (Join-Path $payload $tool))) {
+      throw "El paquete no contiene $tool (lo necesita auto-update)"
+    }
+  }
   # Los tres scripts de la actualizacion viajan incrustados y se ejecutan desde
   # $INSTDIR\installer (nunca desde el directorio de trabajo ni %TEMP%).
   if (-not (Test-Path (Join-Path $payload 'SHA256SUMS.txt'))) { throw 'Falta SHA256SUMS.txt en el payload' }
   $manifestLines = @(Get-Content -LiteralPath (Join-Path $payload 'SHA256SUMS.txt'))
-  foreach ($required in @('install-agent.ps1', 'deploy-agent-service.ps1', 'lib\config-toml.psm1', 'lib\ingest-token-acl.psm1')) {
+  foreach ($required in @('install-agent.ps1', 'deploy-agent-service.ps1', 'lib\config-toml.psm1', 'lib\ingest-token-acl.psm1', 'tools\apply-agent-update.ps1', 'tools\verify-agent.ps1')) {
     $abs = Join-Path $payload $required
     if (-not (Test-Path $abs)) { throw "El payload no contiene $required" }
     $rel = $required.Replace('\', '/')

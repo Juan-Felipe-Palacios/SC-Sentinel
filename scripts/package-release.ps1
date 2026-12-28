@@ -196,6 +196,17 @@ if ($esWindows) {
     Copy-Item (Join-Path $repo "scripts/$f") (Join-Path $stage $f) -Force
     $copied[$f] = Join-Path $repo "scripts/$f"
   }
+  # Auto-update (Fase 7): install-agent.ps1 copia estas herramientas a
+  # $InstallDir\tools. El agente verifica el ZIP con verify-agent.ps1 y delega
+  # la sustitucion y el rollback en apply-agent-update.ps1.
+  $toolsStage = Join-Path $stage 'tools'
+  if (-not (Test-Path $toolsStage)) { New-Item -ItemType Directory -Path $toolsStage -Force | Out-Null }
+  foreach ($tool in @('apply-agent-update.ps1', 'verify-agent.ps1')) {
+    $toolSource = Join-Path $repo "scripts/$tool"
+    if (-not (Test-Path $toolSource)) { throw "No existe $toolSource" }
+    Copy-Item $toolSource (Join-Path $toolsStage $tool) -Force
+    $copied["tools/$tool"] = $toolSource
+  }
   # install-agent.ps1 carga su helper por ruta relativa (lib\agent-binpath.psm1)
   # y la actualizacion llama a deploy-agent-service.ps1 para el respaldo
   # verificado y el drenaje: los dos viajan en el paquete, si no el instalador

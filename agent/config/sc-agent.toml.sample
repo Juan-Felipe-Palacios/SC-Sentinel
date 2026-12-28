@@ -101,3 +101,8 @@ host_key_env = "SC_OT_HMAC_KEY"
 host_key_file = "./ot/.host-key"
 max_entries = 64
 cooldown_windows = 120
+
+[auto_update]
+# Auto-update opt-in: desactivado por defecto (ADR-0035).
+enabled = false
+manifest_url = "https://github.com/Juan-Felipe-Palacios/SC-Sentinel/releases/latest/download/auto-update.json"

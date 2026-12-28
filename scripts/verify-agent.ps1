@@ -85,8 +85,8 @@ if (-not $SkipPackage) {
   Write-Head 'PAQUETE (artefacto publicado)'
 
   if (-not $ZipPath) {
-    # Orden por version numerica, no por nombre: como texto "v0.1.9" queda por
-    # encima de "v0.1.10" y el gate verificaria el ZIP viejo.
+    # Orden por version numerica, no por nombre: como texto "vX.Y.9" queda por
+    # encima de "vX.Y.10" y el gate verificaria el ZIP viejo.
     $candidate = Get-ChildItem (Join-Path $repoRoot 'dist') -Filter 'sc-sentinel-agent-v*-windows-x64.zip' -ErrorAction SilentlyContinue |
                  ForEach-Object {
                    if ($_.Name -match 'v(\d+)\.(\d+)\.(\d+)-windows-x64\.zip$') {
@@ -125,7 +125,9 @@ if (-not $SkipPackage) {
         'licenses\sniffnet-LICENSE-APACHE.txt',
         'SHA256SUMS.txt',
         'geolite2\GeoLite2-Country.mmdb',
-        'geolite2\GeoLite2-ASN.mmdb'
+        'geolite2\GeoLite2-ASN.mmdb',
+        'tools\apply-agent-update.ps1',
+        'tools\verify-agent.ps1'
       )
       $missing = @()
       foreach ($r in $required) {
