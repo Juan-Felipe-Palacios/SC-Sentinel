@@ -5,7 +5,14 @@ import { NextRequest, NextResponse } from 'next/server';
 import { QueryParamsSchema } from '@/lib/schemas/query';
 import { authorize, clientIp } from '@/lib/auth/resolve';
 import { checkGuestRequestLimit, guestRateLimitResponse } from '@/lib/rate-limit/guest';
-import { resolveDeviceId } from '@/lib/query/device';
+import { isFeatureEnabled } from '@/lib/config/flags';
+import {
+  DeviceNotFoundError,
+  DeviceScopeLimitError,
+  resolveDeviceId,
+  resolveDeviceScope,
+  type DeviceScope,
+} from '@/lib/query/device';
 import { queryOverview } from '@/lib/query/overview';
 import { queryHosts } from '@/lib/query/hosts';
 import { queryAlerts } from '@/lib/query/alerts';
@@ -123,18 +130,32 @@ export async function GET(request: NextRequest) {
   }
 
   try {
-    const deviceId =
-      auth.role === 'guest' ? guestDeviceId : await resolveDeviceId(device_id);
-
-    // Demo pública: el visitante queda en el dataset sintético; no se consulta
-    // la base ni se puede cambiar a otro device. `evals` sigue siendo solo admin.
-    if (auth.role === 'guest' && isSyntheticDemoDevice(deviceId)) {
-      if (metric === 'evals') {
+    // Evals es global y solo admin: no depende del scope de devices.
+    if (metric === 'evals') {
+      if (auth.role !== 'admin') {
         return NextResponse.json(
           { error: 'forbidden', message: 'Solo administración.' },
           { status: 403, headers: noStoreHeaders }
         );
       }
+      return NextResponse.json(await queryEvals(range), { status: 200, headers: noStoreHeaders });
+    }
+
+    const multideviceEnabled = isFeatureEnabled('FEATURE_MULTIDEVICE');
+    let deviceId: string | null;
+    let scope: DeviceScope | null = null;
+    if (auth.role === 'guest') {
+      deviceId = guestDeviceId;
+    } else if (multideviceEnabled) {
+      scope = await resolveDeviceScope(auth.principal, device_id);
+      deviceId = scope.deviceIds.length === 1 ? scope.deviceIds[0] : null;
+    } else {
+      deviceId = await resolveDeviceId(device_id);
+    }
+
+    // Demo pública: el visitante queda en el dataset sintético; no se consulta
+    // la base ni se puede cambiar a otro device. `evals` sigue siendo solo admin.
+    if (auth.role === 'guest' && isSyntheticDemoDevice(deviceId)) {
       if (metric === 'host' && !host_key) {
         return NextResponse.json(
           { error: 'bad_request', message: 'host_key es obligatorio para metric=host' },
@@ -144,26 +165,54 @@ export async function GET(request: NextRequest) {
       return syntheticResponse(metric, range, host_key);
     }
 
+    // En modo agregado (>1 device) las métricas de un solo device usan el
+    // device por defecto; overview/alerts/trends sí agregan todos los del scope.
+    const singleDeviceId =
+      scope === null
+        ? deviceId
+        : scope.deviceIds.length === 1
+          ? scope.deviceIds[0]
+          : await resolveDeviceId();
+
     switch (metric) {
       case 'overview':
         // Los hosts muestran nombre (DNS inverso) + IP; si la resolución falla queda la IP.
         {
-          const overview = await queryOverview(range, deviceId, undefined, undefined, bounds);
+          const overview = await queryOverview(
+            range,
+            scope ? scope.deviceIds : singleDeviceId,
+            undefined,
+            undefined,
+            bounds
+          );
           return NextResponse.json(
-            { ...overview, top_hosts: await attachHostnames(overview.top_hosts) },
+            {
+              ...overview,
+              ...(scope ? { deviceIds: scope.deviceIds, aggregate: scope.aggregate } : {}),
+              top_hosts: await attachHostnames(overview.top_hosts),
+            },
             { status: 200, headers: noStoreHeaders }
           );
         }
       case 'hosts':
-        return NextResponse.json(await queryHosts(range, deviceId, undefined, undefined, bounds), {
+        return NextResponse.json(await queryHosts(range, singleDeviceId, undefined, undefined, bounds), {
           status: 200,
           headers: noStoreHeaders,
         });
-      case 'alerts':
-        return NextResponse.json(await queryAlerts(range, deviceId, undefined, undefined, undefined, bounds), {
-          status: 200,
-          headers: noStoreHeaders,
-        });
+      case 'alerts': {
+        const alerts = await queryAlerts(
+          range,
+          scope ? scope.deviceIds : singleDeviceId,
+          undefined,
+          undefined,
+          undefined,
+          bounds
+        );
+        return NextResponse.json(
+          scope ? { ...alerts, deviceIds: scope.deviceIds, aggregate: scope.aggregate } : alerts,
+          { status: 200, headers: noStoreHeaders }
+        );
+      }
       case 'host': {
         // Drill-down por host: la unidad es la ventana agregada, no la conexión.
         if (!host_key) {
@@ -172,47 +221,49 @@ export async function GET(request: NextRequest) {
             { status: 400, headers: noStoreHeaders }
           );
         }
-        const detail = await queryHostDetail(host_key, range, deviceId, undefined, undefined, bounds);
+        const detail = await queryHostDetail(host_key, range, singleDeviceId, undefined, undefined, bounds);
         return NextResponse.json(detail, { status: 200, headers: noStoreHeaders });
       }
       case 'heatmap':
         return NextResponse.json(
-          await queryPortHeatmap(range, deviceId, undefined, undefined, bounds),
+          await queryPortHeatmap(range, singleDeviceId, undefined, undefined, bounds),
           { status: 200, headers: noStoreHeaders }
         );
       case 'topology':
         return NextResponse.json(
-          await queryOtTopology(range, deviceId, undefined, undefined, bounds),
+          await queryOtTopology(range, singleDeviceId, undefined, undefined, bounds),
           { status: 200, headers: noStoreHeaders }
         );
       case 'ot_summary':
         return NextResponse.json(
-          await queryOtSummary(range, deviceId, undefined, undefined, bounds),
+          await queryOtSummary(range, singleDeviceId, undefined, undefined, bounds),
           { status: 200, headers: noStoreHeaders }
         );
       case 'health':
-        return NextResponse.json(await queryHealth(deviceId), {
+        return NextResponse.json(await queryHealth(singleDeviceId), {
           status: 200,
           headers: noStoreHeaders,
         });
       case 'ai': {
         // AI insights (§5.2, D10): último insight del device en el idioma pedido;
         // {} cuando todavía no hay análisis en ese idioma.
-        const insight = deviceId ? await fetchLatestInsight(deviceId, lang) : null;
+        const insight = singleDeviceId ? await fetchLatestInsight(singleDeviceId, lang) : null;
         return NextResponse.json(insight ?? {}, { status: 200, headers: noStoreHeaders });
-      }
-      case 'evals': {
-        // Coste y modelos globales: información operativa solo para admin.
-        if (auth.role !== 'admin') {
-          return NextResponse.json(
-            { error: 'forbidden', message: 'Solo administración.' },
-            { status: 403, headers: noStoreHeaders }
-          );
-        }
-        return NextResponse.json(await queryEvals(range), { status: 200, headers: noStoreHeaders });
       }
     }
   } catch (error) {
+    if (error instanceof DeviceScopeLimitError) {
+      return NextResponse.json(
+        { error: 'bad_request', message: 'device_scope_limit' },
+        { status: 400, headers: noStoreHeaders }
+      );
+    }
+    if (error instanceof DeviceNotFoundError) {
+      return NextResponse.json(
+        { error: 'not_found', message: 'device_not_found' },
+        { status: 404, headers: noStoreHeaders }
+      );
+    }
     const code = classifyOperationalError(error);
     logServerError('query_failed', error, { code });
     // Cuerpo público genérico: el código operativo solo va al log.

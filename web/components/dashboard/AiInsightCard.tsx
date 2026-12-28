@@ -11,6 +11,7 @@ import type { AiInsight, AiInsightResponse } from '@/lib/api-types';
 import { fetcher, FetchError } from '@/lib/swr';
 import { timeAgo } from '@/lib/format';
 import { useDashboardRole } from './DashboardRoleContext';
+import { useSelectedDeviceId, withDeviceParam } from './device-selector';
 
 const REFRESH_MS = 30_000;
 const LANG_STORAGE_KEY = 'sc-ai-language';
@@ -119,6 +120,7 @@ function LanguageSwitch({
 export function AiInsightCard() {
   const { role } = useDashboardRole();
   const isGuest = role === 'guest';
+  const selectedDeviceId = useSelectedDeviceId();
   const [language, setLanguage] = useState<AiLanguage>('es');
   const [busy, setBusy] = useState(false);
 
@@ -130,7 +132,7 @@ export function AiInsightCard() {
     if (stored === 'en' || stored === 'es') setLanguage(stored);
   }, [isGuest]);
 
-  const key = `/api/query?metric=ai&lang=${language}`;
+  const key = withDeviceParam(`/api/query?metric=ai&lang=${language}`, selectedDeviceId);
   const { data, error, isLoading, mutate } = useSWR<AiInsightResponse>(key, fetcher, {
     refreshInterval: REFRESH_MS,
   });
@@ -149,7 +151,7 @@ export function AiInsightCard() {
     } finally {
       setBusy(false);
     }
-    await globalMutate(`/api/query?metric=ai&lang=${next}`);
+    await globalMutate(withDeviceParam(`/api/query?metric=ai&lang=${next}`, selectedDeviceId));
   }
 
   async function changeLanguage(next: AiLanguage) {

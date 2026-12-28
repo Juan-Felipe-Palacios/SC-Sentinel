@@ -17,6 +17,12 @@ vi.mock('swr', () => ({
   },
 }));
 
+vi.mock('next/navigation', () => ({
+  useSearchParams: () => new URLSearchParams(),
+  usePathname: () => '/dashboard/ot',
+  useRouter: () => ({ replace: vi.fn(), push: vi.fn() }),
+}));
+
 const LAST_SEEN = '2026-11-27T15:33:35.000Z';
 
 beforeEach(() => {

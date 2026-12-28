@@ -39,6 +39,8 @@ export const TrendsTotalsSchema = z.object({
 
 export const TrendsResponseSchema = z.object({
   range: TrendsRangeSchema,
+  deviceIds: z.array(z.string()).optional(),
+  aggregate: z.boolean().optional(),
   metric_source: z.enum(['totals', 'hosts_observed', 'mixed']),
   totals_complete: z.boolean(),
   days: z.array(TrendDaySchema),

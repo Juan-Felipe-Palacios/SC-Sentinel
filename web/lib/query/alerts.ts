@@ -8,6 +8,7 @@ import { getRangeBounds, type RangeBounds } from './range';
 import { bigintToNumber, defaultQueryDb, isoOrNull, queryRows, type QueryDb } from './db-rows';
 import { findActiveOperatorById } from './operators';
 import { alertDeadlines } from '@/lib/alerts/policy';
+import { deviceIdFilter, normalizeDeviceIds } from './device';
 import {
   explainAlert,
   fallbackExplanationFor,
@@ -96,6 +97,8 @@ export interface AlertDetail {
 
 export interface AlertsResult {
   range: QueryRange;
+  deviceIds: string[];
+  aggregate: boolean;
   alerts: AlertItem[];
   total: number;
 }
@@ -184,7 +187,7 @@ const ALERT_COLUMNS = sql`a.id,
        (SELECT COUNT(*)::int FROM alert_notes n WHERE n.alert_id = a.id) AS notes_count`;
 
 function emptyAlerts(range: QueryRange): AlertsResult {
-  return { range, alerts: [], total: 0 };
+  return { range, deviceIds: [], aggregate: false, alerts: [], total: 0 };
 }
 
 function parseJsonObject(value: unknown): Record<string, unknown> | null {
@@ -297,17 +300,19 @@ async function fetchAlertById(
  */
 export async function queryAlerts(
   range: QueryRange = '24h',
-  deviceId?: string | null,
+  deviceId?: string | string[] | null,
   database: QueryDb = defaultQueryDb,
   now: Date = new Date(),
   severity?: string | null,
   bounds?: RangeBounds
 ): Promise<AlertsResult> {
-  if (!deviceId) return emptyAlerts(range);
+  const deviceIds = normalizeDeviceIds(deviceId);
+  if (deviceIds.length === 0) return emptyAlerts(range);
 
   const { start, end } = bounds ?? getRangeBounds(range, now);
   const startIso = start.toISOString();
   const endIso = end.toISOString();
+  const deviceFilter = deviceIdFilter(sql`fw.device_id`, deviceIds);
   const severityFilter = severity ? sql` AND a.severity = ${severity}` : sql``;
 
   const [rows, totalRows] = await Promise.all([
@@ -317,7 +322,7 @@ export async function queryAlerts(
           FROM alerts a
           INNER JOIN flow_windows fw ON fw.window_id = a.window_id
           LEFT JOIN operators op ON op.id = a.assignee_operator_id
-          WHERE fw.device_id = ${deviceId}
+          WHERE ${deviceFilter}
             AND fw.start_at >= ${startIso}::timestamptz
             AND fw.start_at < ${endIso}::timestamptz
             ${severityFilter}
@@ -329,7 +334,7 @@ export async function queryAlerts(
       sql`SELECT COUNT(*)::bigint AS total
           FROM alerts a
           INNER JOIN flow_windows fw ON fw.window_id = a.window_id
-          WHERE fw.device_id = ${deviceId}
+          WHERE ${deviceFilter}
             AND fw.start_at >= ${startIso}::timestamptz
             AND fw.start_at < ${endIso}::timestamptz
             ${severityFilter}`
@@ -338,6 +343,8 @@ export async function queryAlerts(
 
   return {
     range,
+    deviceIds,
+    aggregate: deviceIds.length > 1,
     alerts: rows.map(mapAlertRow),
     total: bigintToNumber(totalRows[0]?.total),
   };

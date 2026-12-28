@@ -14,6 +14,7 @@ import { fetcher } from '@/lib/swr';
 import { formatBytes, formatNum } from '@/lib/format';
 import { VIZ } from '@/lib/viz';
 import { zoomParams, type ZoomRange } from '@/lib/zoom';
+import { useSelectedDeviceId, withDeviceParam } from './device-selector';
 
 const REFRESH_MS = 30000;
 
@@ -107,7 +108,8 @@ function DetailChart({ detail }: { detail: HostDetailResponse }) {
 
 export function HostDrillDown({ range, zoom }: HostDrillDownProps) {
   const suffix = zoomParams(zoom);
-  const hostsKey = `/api/query?metric=hosts&range=${range}${suffix}`;
+  const selectedDeviceId = useSelectedDeviceId();
+  const hostsKey = withDeviceParam(`/api/query?metric=hosts&range=${range}${suffix}`, selectedDeviceId);
   const { data: hostsData, error: hostsError } = useSWR<HostsResponse>(hostsKey, fetcher, {
     refreshInterval: REFRESH_MS,
   });
@@ -128,7 +130,12 @@ export function HostDrillDown({ range, zoom }: HostDrillDownProps) {
   }, [hostsData, query]);
 
   const activeHost = selected ?? hosts[0]?.host_key ?? null;
-  const detailKey = activeHost ? `/api/query?metric=host&host_key=${encodeURIComponent(activeHost)}&range=${range}${suffix}` : null;
+  const detailKey = activeHost
+    ? withDeviceParam(
+        `/api/query?metric=host&host_key=${encodeURIComponent(activeHost)}&range=${range}${suffix}`,
+        selectedDeviceId
+      )
+    : null;
   const { data: detail, error: detailError } = useSWR<HostDetailResponse>(detailKey, fetcher, {
     refreshInterval: REFRESH_MS,
   });

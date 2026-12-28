@@ -10,6 +10,7 @@ import type { QueryRange } from '@/lib/schemas/query';
 import { fetcher, FetchError } from '@/lib/swr';
 import { StatCard } from './StatCard';
 import { OtNetworkMap } from './OtNetworkMap';
+import { useSelectedDeviceId, withDeviceParam } from './device-selector';
 
 const SWR_OPTS = {
   refreshInterval: 300000,
@@ -20,14 +21,18 @@ const SWR_OPTS = {
 };
 
 export function OtSummaryView({ range, deviceId }: { range: QueryRange; deviceId: string | null }) {
-  const summaryKey = `/api/query?metric=ot_summary&range=${range}`;
+  const selectedDeviceId = useSelectedDeviceId();
+  const summaryKey = withDeviceParam(`/api/query?metric=ot_summary&range=${range}`, selectedDeviceId);
   const { data: summary, error: summaryError, isLoading } = useSWR<OtSummaryResponse>(
     summaryKey,
     fetcher,
     SWR_OPTS
   );
 
-  const assetsKey = deviceId ? `/api/devices/${encodeURIComponent(deviceId)}/ot-assets?limit=50` : null;
+  const effectiveDeviceId = selectedDeviceId ?? deviceId;
+  const assetsKey = effectiveDeviceId
+    ? `/api/devices/${encodeURIComponent(effectiveDeviceId)}/ot-assets?limit=50`
+    : null;
   const { data: assetsData } = useSWR<{ device_id: string; count: number; assets: OtAssetRecord[] }>(
     assetsKey,
     fetcher,

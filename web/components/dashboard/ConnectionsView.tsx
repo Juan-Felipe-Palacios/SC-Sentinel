@@ -12,6 +12,7 @@ import { TrafficPanel } from './TrafficPanel';
 import { TopPortsTable } from './TopPortsTable';
 import { GeoDistribution } from './GeoDistribution';
 import { ItExposureCard, NetworkMapCard } from './NetworkMapCard';
+import { useSelectedDeviceId, withDeviceParam } from './device-selector';
 import { zoomParams, formatZoomLabel, formatZoomSpan } from '@/lib/zoom';
 
 const REFRESH_MS = 30000;
@@ -21,13 +22,14 @@ type ConnectionsTab = 'conexiones' | 'activos-ot';
 export function ConnectionsView({ range }: { range: QueryRange }) {
   const [zoom, setZoom] = useState<ZoomRange | null>(null);
   const [tab, setTab] = useState<ConnectionsTab>('conexiones');
+  const selectedDeviceId = useSelectedDeviceId();
 
   useEffect(() => {
     setZoom(null);
   }, [range]);
 
   const zoomSuffix = zoomParams(zoom);
-  const overviewKey = `/api/query?metric=overview&range=${range}${zoomSuffix}`;
+  const overviewKey = withDeviceParam(`/api/query?metric=overview&range=${range}${zoomSuffix}`, selectedDeviceId);
   const overview = useSWR<OverviewResponse>(overviewKey, fetcher, { refreshInterval: REFRESH_MS });
 
   if (overview.error && !overview.data) {

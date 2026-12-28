@@ -32,6 +32,7 @@ import { RiskSummary } from './RiskSummary';
 import { RecentAlerts } from './RecentAlerts';
 import { SeverityChips } from './SeverityChips';
 import { useDashboardRole } from './DashboardRoleContext';
+import { useSelectedDeviceId, withDeviceParam } from './device-selector';
 import { ExportBar } from './ExportBar';
 
 const REFRESH_MS = 30000;
@@ -42,6 +43,7 @@ function SkeletonBlock({ className }: { className: string }) {
 
 export function OverviewView({ range }: { range: QueryRange }) {
   const { role } = useDashboardRole();
+  const selectedDeviceId = useSelectedDeviceId();
   // Drill-down: período exacto elegido con el zoom; acota todas las consultas.
   const [zoom, setZoom] = useState<ZoomRange | null>(null);
 
@@ -51,9 +53,9 @@ export function OverviewView({ range }: { range: QueryRange }) {
   }, [range]);
 
   const zoomSuffix = zoomParams(zoom);
-  const overviewKey = `/api/query?metric=overview&range=${range}${zoomSuffix}`;
-  const alertsKey = `/api/query?metric=alerts&range=${range}${zoomSuffix}`;
-  const healthKey = '/api/query?metric=health';
+  const overviewKey = withDeviceParam(`/api/query?metric=overview&range=${range}${zoomSuffix}`, selectedDeviceId);
+  const alertsKey = withDeviceParam(`/api/query?metric=alerts&range=${range}${zoomSuffix}`, selectedDeviceId);
+  const healthKey = withDeviceParam('/api/query?metric=health', selectedDeviceId);
 
   const overview = useSWR<OverviewResponse>(overviewKey, fetcher, { refreshInterval: REFRESH_MS });
   const alerts = useSWR<AlertsResponse>(alertsKey, fetcher, { refreshInterval: REFRESH_MS });

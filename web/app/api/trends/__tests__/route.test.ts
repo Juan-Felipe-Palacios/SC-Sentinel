@@ -5,10 +5,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { NextRequest, NextResponse } from 'next/server';
 import type { Authorization } from '@/lib/auth/resolve';
 import type { TrendsResponse } from '@/lib/schemas/trends';
+import { DeviceNotFoundError, DeviceScopeLimitError } from '@/lib/query/device';
 
 const authorizeMock = vi.fn();
 const isFeatureEnabledMock = vi.fn();
 const resolveDeviceIdMock = vi.fn();
+const resolveDeviceScopeMock = vi.fn();
 const queryDailyTrendsMock = vi.fn();
 const trendsDeviceExistsMock = vi.fn();
 const checkGuestRequestLimitMock = vi.fn();
@@ -34,9 +36,14 @@ vi.mock('@/lib/rate-limit/guest', () => ({
     ),
 }));
 
-vi.mock('@/lib/query/device', () => ({
-  resolveDeviceId: (...args: unknown[]) => resolveDeviceIdMock(...args),
-}));
+vi.mock('@/lib/query/device', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/query/device')>();
+  return {
+    ...actual,
+    resolveDeviceId: (...args: unknown[]) => resolveDeviceIdMock(...args),
+    resolveDeviceScope: (...args: unknown[]) => resolveDeviceScopeMock(...args),
+  };
+});
 
 vi.mock('@/lib/query/trends', () => ({
   queryDailyTrends: (...args: unknown[]) => queryDailyTrendsMock(...args),
@@ -49,18 +56,17 @@ vi.mock('@/lib/logging/error', () => ({
 
 import { GET } from '../route';
 
+const OPERATOR_PRINCIPAL = {
+  kind: 'operator' as const,
+  operatorId: 'op_1',
+  name: 'Operadora',
+  email: 'operadora@example.com',
+  access: 'operator' as const,
+};
+
 const OPERATOR_AUTH: Authorization = {
   ok: true,
-  auth: {
-    role: 'operator',
-    principal: {
-      kind: 'operator',
-      operatorId: 'op_1',
-      name: 'Operadora',
-      email: 'operadora@example.com',
-      access: 'operator',
-    },
-  },
+  auth: { role: 'operator', principal: OPERATOR_PRINCIPAL },
 };
 
 const GUEST_AUTH: Authorization = {
@@ -105,13 +111,14 @@ describe('GET /api/trends', () => {
     authorizeMock.mockReset();
     isFeatureEnabledMock.mockReset();
     resolveDeviceIdMock.mockReset();
+    resolveDeviceScopeMock.mockReset();
     queryDailyTrendsMock.mockReset();
     trendsDeviceExistsMock.mockReset();
     checkGuestRequestLimitMock.mockReset();
     logServerErrorMock.mockReset();
 
     authorizeMock.mockResolvedValue(OPERATOR_AUTH);
-    isFeatureEnabledMock.mockReturnValue(true);
+    isFeatureEnabledMock.mockImplementation((flag: unknown) => flag === 'FEATURE_TRENDS');
     resolveDeviceIdMock.mockResolvedValue('dev_1');
     queryDailyTrendsMock.mockResolvedValue(TRENDS);
     trendsDeviceExistsMock.mockResolvedValue(true);
@@ -195,5 +202,78 @@ describe('GET /api/trends', () => {
     expect(response.status).toBe(500);
     expect(logServerErrorMock).toHaveBeenCalled();
     await expect(response.json()).resolves.toEqual({ error: 'internal_error' });
+  });
+});
+
+describe('GET /api/trends con FEATURE_MULTIDEVICE', () => {
+  beforeEach(() => {
+    authorizeMock.mockReset();
+    isFeatureEnabledMock.mockReset();
+    resolveDeviceIdMock.mockReset();
+    resolveDeviceScopeMock.mockReset();
+    queryDailyTrendsMock.mockReset();
+    trendsDeviceExistsMock.mockReset();
+    checkGuestRequestLimitMock.mockReset();
+    logServerErrorMock.mockReset();
+
+    authorizeMock.mockResolvedValue(OPERATOR_AUTH);
+    isFeatureEnabledMock.mockImplementation(
+      (flag: unknown) => flag === 'FEATURE_TRENDS' || flag === 'FEATURE_MULTIDEVICE'
+    );
+    queryDailyTrendsMock.mockResolvedValue(TRENDS);
+    checkGuestRequestLimitMock.mockReturnValue({ allowed: true });
+  });
+
+  it('sin selección consulta todos los devices del scope y expone la metadata', async () => {
+    resolveDeviceScopeMock.mockResolvedValue({ deviceIds: ['dev_a', 'dev_b'], aggregate: true });
+    const response = await GET(req('/api/trends?range=30d'));
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual({
+      ...TRENDS,
+      deviceIds: ['dev_a', 'dev_b'],
+      aggregate: true,
+    });
+    expect(resolveDeviceScopeMock).toHaveBeenCalledWith(OPERATOR_PRINCIPAL, undefined);
+    expect(queryDailyTrendsMock).toHaveBeenCalledWith(['dev_a', 'dev_b'], '30d');
+    expect(resolveDeviceIdMock).not.toHaveBeenCalled();
+  });
+
+  it('con device_id seleccionado consulta solo ese device', async () => {
+    resolveDeviceScopeMock.mockResolvedValue({ deviceIds: ['dev_2'], aggregate: false });
+    const response = await GET(req('/api/trends?range=90d&device_id=dev_2'));
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual({
+      ...TRENDS,
+      deviceIds: ['dev_2'],
+      aggregate: false,
+    });
+    expect(queryDailyTrendsMock).toHaveBeenCalledWith(['dev_2'], '90d');
+  });
+
+  it('device inexistente o revocado responde 404', async () => {
+    resolveDeviceScopeMock.mockRejectedValue(new DeviceNotFoundError('dev_nope'));
+    const response = await GET(req('/api/trends?device_id=dev_nope'));
+    expect(response.status).toBe(404);
+    await expect(response.json()).resolves.toEqual({ error: 'not_found', message: 'device_not_found' });
+    expect(queryDailyTrendsMock).not.toHaveBeenCalled();
+  });
+
+  it('más de 20 activos sin selección responde 400 device_scope_limit', async () => {
+    resolveDeviceScopeMock.mockRejectedValue(new DeviceScopeLimitError());
+    const response = await GET(req('/api/trends'));
+    expect(response.status).toBe(400);
+    await expect(response.json()).resolves.toEqual({
+      error: 'bad_request',
+      message: 'device_scope_limit',
+    });
+    expect(queryDailyTrendsMock).not.toHaveBeenCalled();
+  });
+
+  it('guest sigue con su device demo y no entra al scope multi-device', async () => {
+    authorizeMock.mockResolvedValue(GUEST_AUTH);
+    const response = await GET(req('/api/trends?range=30d'));
+    expect(response.status).toBe(200);
+    expect(queryDailyTrendsMock).toHaveBeenCalledWith('dev_demo', '30d');
+    expect(resolveDeviceScopeMock).not.toHaveBeenCalled();
   });
 });

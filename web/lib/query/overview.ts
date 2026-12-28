@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Strategic Connex. Todos los derechos reservados.
 
 import { sql } from 'drizzle-orm';
+import { deviceIdFilter, normalizeDeviceIds } from './device';
 import { customBucketSeconds, getRangeBounds, seriesBucketSeconds, type RangeBounds } from './range';
 import {
   bigintToNumber,
@@ -63,6 +64,10 @@ export interface OverviewTopAsn {
 
 export interface OverviewResult {
   range: QueryRange;
+  /** Dispositivos incluidos en el agregado. */
+  deviceIds: string[];
+  /** `true` cuando se suman varios dispositivos sin selección explícita. */
+  aggregate: boolean;
   period: { start: string; end: string };
   /** Última ventana observada, incluso fuera del rango; null si nunca hubo datos. */
   last_data_at: string | null;
@@ -193,6 +198,8 @@ function emptyOverview(
   const { start, end } = bounds ?? getRangeBounds(range, now);
   return {
     range,
+    deviceIds: [],
+    aggregate: false,
     period: { start: start.toISOString(), end: end.toISOString() },
     last_data_at: null,
     last_traffic_at: null,
@@ -227,14 +234,17 @@ function emptyOverview(
  */
 export async function queryOverview(
   range: QueryRange = '1h',
-  deviceId?: string | null,
+  deviceId?: string | string[] | null,
   database: QueryDb = defaultQueryDb,
   now: Date = new Date(),
   bounds?: RangeBounds
 ): Promise<OverviewResult> {
   const { start, end } = bounds ?? getRangeBounds(range, now);
   const empty = emptyOverview(range, now, bounds);
-  if (!deviceId) return empty;
+  const deviceIds = normalizeDeviceIds(deviceId);
+  if (deviceIds.length === 0) return empty;
+  const fwFilter = deviceIdFilter(sql`fw.device_id`, deviceIds);
+  const directFilter = deviceIdFilter(sql`device_id`, deviceIds);
 
   const startIso = start.toISOString();
   const endIso = end.toISOString();
@@ -258,7 +268,7 @@ export async function queryOverview(
       database,
       sql`SELECT COUNT(*)::bigint AS windows_count
           FROM flow_windows
-          WHERE device_id = ${deviceId}
+          WHERE ${directFilter}
             AND start_at >= ${startIso}::timestamptz
             AND start_at < ${endIso}::timestamptz`
     ),
@@ -273,7 +283,7 @@ export async function queryOverview(
                  ))::bigint AS countries_count
           FROM host_stats hs
           INNER JOIN flow_windows fw ON fw.window_id = hs.window_id
-          WHERE fw.device_id = ${deviceId}
+          WHERE ${fwFilter}
             AND fw.start_at >= ${startIso}::timestamptz
             AND fw.start_at < ${endIso}::timestamptz`
     ),
@@ -284,7 +294,7 @@ export async function queryOverview(
                  COALESCE(SUM(hs.bytes_out), 0)::bigint AS bytes_out
           FROM flow_windows fw
           LEFT JOIN host_stats hs ON hs.window_id = fw.window_id
-          WHERE fw.device_id = ${deviceId}
+          WHERE ${fwFilter}
             AND fw.start_at >= ${startIso}::timestamptz
             AND fw.start_at < ${endIso}::timestamptz
           GROUP BY bucket
@@ -301,7 +311,7 @@ export async function queryOverview(
                  COALESCE(SUM(hs.packets), 0)::bigint AS packets
           FROM host_stats hs
           INNER JOIN flow_windows fw ON fw.window_id = hs.window_id
-          WHERE fw.device_id = ${deviceId}
+          WHERE ${fwFilter}
             AND fw.start_at >= ${startIso}::timestamptz
             AND fw.start_at < ${endIso}::timestamptz
           GROUP BY hs.host_key
@@ -318,7 +328,7 @@ export async function queryOverview(
                  COUNT(DISTINCT hs.host_key)::bigint AS hosts_count
           FROM host_stats hs
           INNER JOIN flow_windows fw ON fw.window_id = hs.window_id
-          WHERE fw.device_id = ${deviceId}
+          WHERE ${fwFilter}
             AND fw.start_at >= ${startIso}::timestamptz
             AND fw.start_at < ${endIso}::timestamptz
             AND hs.country IS NOT NULL
@@ -337,7 +347,7 @@ export async function queryOverview(
                  COALESCE(MAX(a.hosts), 0)::int AS hosts
           FROM asn_stats a
           INNER JOIN flow_windows fw ON fw.window_id = a.window_id
-          WHERE fw.device_id = ${deviceId}
+          WHERE ${fwFilter}
             AND fw.start_at >= ${startIso}::timestamptz
             AND fw.start_at < ${endIso}::timestamptz
           GROUP BY a.asn
@@ -349,7 +359,7 @@ export async function queryOverview(
       sql`SELECT COUNT(*)::bigint AS alerts_count
           FROM alerts a
           INNER JOIN flow_windows fw ON fw.window_id = a.window_id
-          WHERE fw.device_id = ${deviceId}
+          WHERE ${fwFilter}
             AND fw.start_at >= ${startIso}::timestamptz
             AND fw.start_at < ${endIso}::timestamptz`
     ),
@@ -359,7 +369,7 @@ export async function queryOverview(
                  COUNT(*)::bigint AS count
           FROM alerts a
           INNER JOIN flow_windows fw ON fw.window_id = a.window_id
-          WHERE fw.device_id = ${deviceId}
+          WHERE ${fwFilter}
             AND fw.start_at >= ${startIso}::timestamptz
             AND fw.start_at < ${endIso}::timestamptz
           GROUP BY a.severity`
@@ -372,7 +382,7 @@ export async function queryOverview(
                  COALESCE(SUM((elem->>'connections')::bigint), 0)::bigint AS connections
           FROM flow_windows fw
           CROSS JOIN jsonb_array_elements(COALESCE(fw.snapshot_json->'top_ports', '[]'::jsonb)) AS elem
-          WHERE fw.device_id = ${deviceId}
+          WHERE ${fwFilter}
             AND fw.start_at >= ${startIso}::timestamptz
             AND fw.start_at < ${endIso}::timestamptz
           GROUP BY (elem->>'port')::int, elem->>'protocol'
@@ -384,7 +394,7 @@ export async function queryOverview(
             SELECT DISTINCT ON (hs.host_key) hs.host_key, hs.risk_score
             FROM host_stats hs
             INNER JOIN flow_windows fw ON fw.window_id = hs.window_id
-            WHERE fw.device_id = ${deviceId}
+            WHERE ${fwFilter}
               AND fw.start_at >= ${startIso}::timestamptz
               AND fw.start_at < ${endIso}::timestamptz
               AND hs.risk_score IS NOT NULL
@@ -401,13 +411,13 @@ export async function queryOverview(
       database,
       sql`SELECT MAX(start_at) AS last_data_at
           FROM flow_windows
-          WHERE device_id = ${deviceId}`
+          WHERE ${directFilter}`
     ),
     queryRows<LastTrafficRow>(
       database,
       sql`SELECT MAX(fw.start_at) AS last_traffic_at
           FROM flow_windows fw
-          WHERE fw.device_id = ${deviceId}
+          WHERE ${fwFilter}
             AND EXISTS (
               SELECT 1 FROM host_stats hs
               WHERE hs.window_id = fw.window_id
@@ -434,6 +444,8 @@ export async function queryOverview(
 
   return {
     range,
+    deviceIds,
+    aggregate: deviceIds.length > 1,
     period: { start: start.toISOString(), end: end.toISOString() },
     last_data_at: isoOrNull(lastDataRows[0]?.last_data_at),
     last_traffic_at: isoOrNull(lastTrafficRows[0]?.last_traffic_at),

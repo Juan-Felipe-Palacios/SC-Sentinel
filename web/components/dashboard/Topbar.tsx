@@ -9,6 +9,7 @@ import useSWR from 'swr';
 import { fetcher } from '@/lib/swr';
 import type { HealthMetric } from '@/lib/api-types';
 import { useDashboardRole } from './DashboardRoleContext';
+import { DeviceSelector } from './device-selector';
 import { IngestFreshnessChip } from './IngestFreshnessChip';
 
 const RANGE_OPTIONS = ['15m', '1h', '6h', '24h', '7d', '30d'] as const;
@@ -29,11 +30,21 @@ export function Topbar() {
   const { role } = useDashboardRole();
   const isGuest = role === 'guest';
   const [loggingOut, setLoggingOut] = useState(false);
+  const currentRange = searchParams.get('range') ?? '1h';
+  const selectedDeviceId = isGuest ? null : searchParams.get('device_id');
   // Frescura del ingest visible desde cualquier pestaña. SWR comparte la clave con
   // OverviewView, así que en el resumen no agrega una petición extra.
-  const health = useSWR<HealthMetric>('/api/query?metric=health', fetcher, { refreshInterval: 60000 });
+  const health = useSWR<HealthMetric>(
+    `/api/query?metric=health${selectedDeviceId ? `&device_id=${encodeURIComponent(selectedDeviceId)}` : ''}`,
+    fetcher,
+    { refreshInterval: 60000 }
+  );
 
-  const currentRange = searchParams.get('range') ?? '1h';
+  function rangeHref(option: string): string {
+    const params = new URLSearchParams(searchParams.toString());
+    params.set('range', option);
+    return `${pathname}?${params.toString()}`;
+  }
   const section = SECTION_TITLES.find((entry) => pathname.startsWith(entry.prefix)) ?? {
     eyebrow: 'SC-Sentinel SOC',
     title: 'Resumen de tráfico',
@@ -81,6 +92,8 @@ export function Topbar() {
       </div>
 
       <div className="flex shrink-0 items-center gap-2 sm:gap-4">
+        <DeviceSelector />
+
         {/* Estado del motor (como DashboardPreview) */}
         <span className="hidden items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 font-mono text-[11px] text-emerald-400 md:inline-flex">
           <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400" aria-hidden="true" />
@@ -98,7 +111,7 @@ export function Topbar() {
             return (
               <Link
                 key={option}
-                href={`${pathname}?range=${option}`}
+                href={rangeHref(option)}
                 aria-current={active ? 'true' : undefined}
                 className={`rounded-lg px-2.5 py-1.5 font-mono text-[11px] uppercase tracking-wider transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/50 sm:px-3 ${
                   active

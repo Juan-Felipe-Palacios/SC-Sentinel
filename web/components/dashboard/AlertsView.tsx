@@ -25,6 +25,7 @@ import type { QueryRange } from '@/lib/schemas/query';
 import { fetcher, FetchError } from '@/lib/swr';
 import { timeAgo, severityRank } from '@/lib/format';
 import { useDashboardRole } from './DashboardRoleContext';
+import { useSelectedDeviceId, withDeviceParam } from './device-selector';
 import { ExportBar } from './ExportBar';
 import { SyntheticEvidenceBadge } from './SyntheticEvidenceBadge';
 
@@ -89,6 +90,7 @@ function errorMessage(status: number): string {
 
 export function AlertsView({ range }: { range: QueryRange }) {
   const { role } = useDashboardRole();
+  const selectedDeviceId = useSelectedDeviceId();
   const canManageAlerts = role === 'admin' || role === 'operator';
   const canAssign = role === 'admin';
 
@@ -100,7 +102,7 @@ export function AlertsView({ range }: { range: QueryRange }) {
   const [assigneeDraft, setAssigneeDraft] = useState('');
   const [noteDraft, setNoteDraft] = useState('');
 
-  const key = `/api/query?metric=alerts&range=${range}`;
+  const key = withDeviceParam(`/api/query?metric=alerts&range=${range}`, selectedDeviceId);
   const { data, error, mutate } = useSWR<AlertsResponse>(key, fetcher, {
     refreshInterval: REFRESH_MS,
   });

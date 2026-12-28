@@ -6,7 +6,12 @@ import { NextRequest, NextResponse } from 'next/server';
 import { authorize, clientIp } from '@/lib/auth/resolve';
 import { featureNotFoundResponse, isFeatureEnabled } from '@/lib/config/flags';
 import { checkGuestRequestLimit, guestRateLimitResponse } from '@/lib/rate-limit/guest';
-import { resolveDeviceId } from '@/lib/query/device';
+import {
+  DeviceNotFoundError,
+  DeviceScopeLimitError,
+  resolveDeviceId,
+  resolveDeviceScope,
+} from '@/lib/query/device';
 import { queryDailyTrends, trendsDeviceExists } from '@/lib/query/trends';
 import { TrendsQuerySchema } from '@/lib/schemas/trends';
 import { logServerError } from '@/lib/logging/error';
@@ -57,6 +62,15 @@ export async function GET(request: NextRequest) {
   }
 
   try {
+    if (isFeatureEnabled('FEATURE_MULTIDEVICE')) {
+      const scope = await resolveDeviceScope(auth.principal, device_id);
+      const trends = await queryDailyTrends(scope.deviceIds, range);
+      return NextResponse.json(
+        { ...trends, deviceIds: scope.deviceIds, aggregate: scope.aggregate },
+        { status: 200, headers: noStoreHeaders }
+      );
+    }
+
     let deviceId: string | null;
     if (device_id) {
       if (!(await trendsDeviceExists(device_id))) {
@@ -72,6 +86,18 @@ export async function GET(request: NextRequest) {
     const trends = await queryDailyTrends(deviceId, range);
     return NextResponse.json(trends, { status: 200, headers: noStoreHeaders });
   } catch (error) {
+    if (error instanceof DeviceScopeLimitError) {
+      return NextResponse.json(
+        { error: 'bad_request', message: 'device_scope_limit' },
+        { status: 400, headers: noStoreHeaders }
+      );
+    }
+    if (error instanceof DeviceNotFoundError) {
+      return NextResponse.json(
+        { error: 'not_found', message: 'device_not_found' },
+        { status: 404, headers: noStoreHeaders }
+      );
+    }
     logServerError('trends_failed', error);
     return NextResponse.json({ error: 'internal_error' }, { status: 500, headers: noStoreHeaders });
   }

@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Strategic Connex. Todos los derechos reservados.
 
-import { sql } from 'drizzle-orm';
+import { sql, type SQL } from 'drizzle-orm';
 import { queryRows, defaultQueryDb, type QueryDb } from './db-rows';
 import type { SessionPrincipal } from '@/lib/auth/session';
 
@@ -25,6 +25,20 @@ export class DeviceNotFoundError extends Error {
 export interface DeviceScope {
   deviceIds: string[];
   aggregate: boolean;
+}
+
+/** Normaliza `deviceId` single o lista para las consultas agregadas. */
+export function normalizeDeviceIds(
+  deviceId: string | string[] | null | undefined
+): string[] {
+  const raw = Array.isArray(deviceId) ? deviceId : deviceId ? [deviceId] : [];
+  return Array.from(new Set(raw.filter((id): id is string => typeof id === 'string' && id.length > 0)));
+}
+
+/** Filtro SQL parametrizado sobre una columna `device_id` (alias o sin alias). */
+export function deviceIdFilter(column: SQL, deviceIds: string[]): SQL {
+  if (deviceIds.length === 1) return sql`${column} = ${deviceIds[0]}`;
+  return sql`${column} IN (${sql.join(deviceIds.map((id) => sql`${id}`), sql`, `)})`;
 }
 
 /**

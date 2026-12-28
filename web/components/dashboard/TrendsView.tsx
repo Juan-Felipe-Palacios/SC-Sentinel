@@ -16,6 +16,7 @@ import {
 import type { TrendsRange, TrendsResponse } from '@/lib/schemas/trends';
 import { fetcher, FetchError } from '@/lib/swr';
 import { formatBytes } from '@/lib/format';
+import { useSelectedDeviceId, withDeviceParam } from './device-selector';
 
 const SWR_OPTS = {
   refreshInterval: 300000,
@@ -28,8 +29,9 @@ const RANGES: TrendsRange[] = ['30d', '90d'];
 
 export function TrendsView({ initialRange }: { initialRange: TrendsRange }) {
   const [range, setRange] = useState<TrendsRange>(initialRange);
+  const selectedDeviceId = useSelectedDeviceId();
   const { data, error, isLoading } = useSWR<TrendsResponse>(
-    `/api/trends?range=${range}`,
+    withDeviceParam(`/api/trends?range=${range}`, selectedDeviceId),
     fetcher,
     SWR_OPTS
   );

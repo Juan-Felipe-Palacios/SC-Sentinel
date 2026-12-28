@@ -9,6 +9,7 @@ import {
   type QueryDb,
 } from './db-rows';
 import type { TrendsRange, TrendsResponse } from '@/lib/schemas/trends';
+import { deviceIdFilter, normalizeDeviceIds } from './device';
 
 const RANGE_DAYS: Record<TrendsRange, number> = { '30d': 30, '90d': 90 };
 
@@ -28,6 +29,8 @@ interface TrendRow {
 function emptyTrends(range: TrendsRange): TrendsResponse {
   return {
     range,
+    deviceIds: [],
+    aggregate: false,
     metric_source: 'hosts_observed',
     totals_complete: false,
     days: [],
@@ -54,12 +57,14 @@ export async function trendsDeviceExists(
 }
 
 export async function queryDailyTrends(
-  deviceId: string | null | undefined,
+  deviceId: string | string[] | null | undefined,
   range: TrendsRange = '30d',
   database: QueryDb = defaultQueryDb,
   now: Date = new Date()
 ): Promise<TrendsResponse> {
-  if (!deviceId) return emptyTrends(range);
+  const deviceIds = normalizeDeviceIds(deviceId);
+  if (deviceIds.length === 0) return emptyTrends(range);
+  const singleDeviceId = deviceIds.length === 1 ? deviceIds[0] : null;
 
   const endDay = now.toISOString().slice(0, 10);
   const startDate = new Date(
@@ -67,6 +72,7 @@ export async function queryDailyTrends(
       (RANGE_DAYS[range] - 1) * 24 * 60 * 60 * 1000
   );
   const startDay = startDate.toISOString().slice(0, 10);
+  const deviceFilter = deviceIdFilter(sql`device_id`, deviceIds);
 
   const rows = await queryRows<TrendRow>(
     database,
@@ -81,11 +87,51 @@ export async function queryDailyTrends(
                alerts_low,
                totals_complete
         FROM daily_trends
-        WHERE device_id = ${deviceId}
+        WHERE ${deviceFilter}
           AND day >= ${startDay}::date
           AND day <= ${endDay}::date
         ORDER BY day ASC`
   );
+
+  // Varios devices pueden compartir el mismo día: se suma por día.
+  const byDay = new Map<
+    string,
+    {
+      bytes_in: number;
+      bytes_out: number;
+      packets: number;
+      hosts_observed: number;
+      critical: number;
+      high: number;
+      medium: number;
+      low: number;
+      totals_complete: boolean;
+    }
+  >();
+  for (const row of rows) {
+    const key = String(row.day).slice(0, 10);
+    const current = byDay.get(key) ?? {
+      bytes_in: 0,
+      bytes_out: 0,
+      packets: 0,
+      hosts_observed: 0,
+      critical: 0,
+      high: 0,
+      medium: 0,
+      low: 0,
+      totals_complete: true,
+    };
+    current.bytes_in += bigintToNumber(row.bytes_in);
+    current.bytes_out += bigintToNumber(row.bytes_out);
+    current.packets += bigintToNumber(row.packets);
+    current.hosts_observed += bigintToNumber(row.hosts_observed);
+    current.critical += bigintToNumber(row.alerts_critical);
+    current.high += bigintToNumber(row.alerts_high);
+    current.medium += bigintToNumber(row.alerts_medium);
+    current.low += bigintToNumber(row.alerts_low);
+    current.totals_complete = current.totals_complete && Boolean(row.totals_complete);
+    byDay.set(key, current);
+  }
 
   const totals = {
     bytes_in: 0,
@@ -95,32 +141,34 @@ export async function queryDailyTrends(
     alerts: { critical: 0, high: 0, medium: 0, low: 0 },
   };
 
-  const days = rows.map((row) => {
-    const day = {
-      day: String(row.day).slice(0, 10),
-      device_id: deviceId,
-      bytes_in: bigintToNumber(row.bytes_in),
-      bytes_out: bigintToNumber(row.bytes_out),
-      packets: bigintToNumber(row.packets),
-      hosts_observed: bigintToNumber(row.hosts_observed),
-      alerts: {
-        critical: bigintToNumber(row.alerts_critical),
-        high: bigintToNumber(row.alerts_high),
-        medium: bigintToNumber(row.alerts_medium),
-        low: bigintToNumber(row.alerts_low),
-      },
-      totals_complete: Boolean(row.totals_complete),
-    };
-    totals.bytes_in += day.bytes_in;
-    totals.bytes_out += day.bytes_out;
-    totals.packets += day.packets;
-    totals.hosts_observed += day.hosts_observed;
-    totals.alerts.critical += day.alerts.critical;
-    totals.alerts.high += day.alerts.high;
-    totals.alerts.medium += day.alerts.medium;
-    totals.alerts.low += day.alerts.low;
-    return day;
-  });
+  const days = Array.from(byDay.entries())
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([key, value]) => {
+      const base = {
+        day: key,
+        bytes_in: value.bytes_in,
+        bytes_out: value.bytes_out,
+        packets: value.packets,
+        hosts_observed: value.hosts_observed,
+        alerts: {
+          critical: value.critical,
+          high: value.high,
+          medium: value.medium,
+          low: value.low,
+        },
+        totals_complete: value.totals_complete,
+      };
+      const day = singleDeviceId ? { ...base, device_id: singleDeviceId } : base;
+      totals.bytes_in += day.bytes_in;
+      totals.bytes_out += day.bytes_out;
+      totals.packets += day.packets;
+      totals.hosts_observed += day.hosts_observed;
+      totals.alerts.critical += day.alerts.critical;
+      totals.alerts.high += day.alerts.high;
+      totals.alerts.medium += day.alerts.medium;
+      totals.alerts.low += day.alerts.low;
+      return day;
+    });
 
   const anyComplete = days.some((day) => day.totals_complete);
   const allComplete = days.length > 0 && days.every((day) => day.totals_complete);
@@ -132,6 +180,8 @@ export async function queryDailyTrends(
 
   return {
     range,
+    deviceIds,
+    aggregate: deviceIds.length > 1,
     metric_source: metricSource,
     totals_complete: allComplete,
     days,

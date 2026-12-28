@@ -14,6 +14,7 @@ import { fetcher, FetchError } from '@/lib/swr';
 import { buildItExposure } from '@/lib/it-exposure';
 import { OtNetworkMap } from './OtNetworkMap';
 import { ItExposureMap } from './ItExposureMap';
+import { useSelectedDeviceId, withDeviceParam } from './device-selector';
 
 /** Marco compartido por las dos cards de red (E8.1 y E8.2). */
 export function MapCardFrame({
@@ -42,7 +43,8 @@ export function MapCardFrame({
 }
 
 export function NetworkMapCard({ range }: { range: QueryRange }) {
-  const key = `/api/query?metric=topology&range=${range}`;
+  const selectedDeviceId = useSelectedDeviceId();
+  const key = withDeviceParam(`/api/query?metric=topology&range=${range}`, selectedDeviceId);
   const { data, error, isLoading } = useSWR<TopologyResponse>(key, fetcher, { refreshInterval: 30000 });
 
   return (

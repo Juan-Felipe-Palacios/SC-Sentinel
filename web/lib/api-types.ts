@@ -96,6 +96,9 @@ export interface OverviewProtocolShare {
 
 export interface OverviewResponse {
   range: QueryRange;
+  /** Devices incluidos en la respuesta (scopes de un solo device o multi-device). */
+  deviceIds?: string[];
+  aggregate?: boolean;
   period: Period;
   /** Última ventana observada para el device, incluso fuera del rango; null si nunca hubo datos. */
   last_data_at: string | null;
@@ -140,6 +143,8 @@ export interface AlertItem {
 
 export interface AlertsResponse {
   range: QueryRange;
+  deviceIds?: string[];
+  aggregate?: boolean;
   alerts: AlertItem[];
   total: number;
 }

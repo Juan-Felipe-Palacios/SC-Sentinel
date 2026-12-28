@@ -11,6 +11,7 @@ import { formatBytes } from '@/lib/format';
 import { VIZ } from '@/lib/viz';
 import { zoomParams, type ZoomRange } from '@/lib/zoom';
 import { EmptyChart } from './EmptyChart';
+import { useSelectedDeviceId, withDeviceParam } from '../device-selector';
 
 const REFRESH_MS = 30000;
 const HOUR_TICKS = [0, 3, 6, 9, 12, 15, 18, 21];
@@ -30,7 +31,8 @@ function cellAlpha(value: number, max: number): number {
 }
 
 export function TrafficHeatmap({ range, zoom }: { range: QueryRange; zoom: ZoomRange | null }) {
-  const key = `/api/query?metric=heatmap&range=${range}${zoomParams(zoom)}`;
+  const selectedDeviceId = useSelectedDeviceId();
+  const key = withDeviceParam(`/api/query?metric=heatmap&range=${range}${zoomParams(zoom)}`, selectedDeviceId);
   const { data, error } = useSWR<HeatmapResponse>(key, fetcher, { refreshInterval: REFRESH_MS });
 
   if (error && !data) {
