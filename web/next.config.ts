@@ -8,6 +8,9 @@ const isDev = process.env.NODE_ENV === "development";
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  experimental: {
+    authInterrupts: true,
+  },
   async headers() {
     return [
       {

@@ -1,0 +1,781 @@
+# Copyright (c) 2026 Strategic Connex. Todos los derechos reservados.
+# Contrato OpenAPI 3.1 de la API de usuario de SC-Sentinel (v0.1.18, Fase 11).
+# Fuente de verdad escrita a mano. Las rutas internas (device/cron/públicas con
+# rate limit) se excluyen en x-sc-internal-routes y no aparecen en `paths`.
+openapi: 3.1.0
+info:
+  title: SC-Sentinel API
+  version: 0.1.18
+  summary: API de usuario para el dashboard y la administración de SC-Sentinel.
+  description: |
+    Contrato de la API que consumen el dashboard y las integraciones de usuario.
+    Autenticación por cookie de sesión (`sc_session`, admin u operator), cookie
+    visitante (`sc_guest`, solo lectura donde se permite) o bearer de
+    administración. Los errores usan `{ error, message? }`; los límites de tasa
+    responden 429 con `Retry-After`.
+servers:
+  - url: /
+    description: Mismo origen
+security:
+  - sessionCookie: []
+  - adminBearer: []
+x-sc-internal-routes:
+  - path: /api/ingest
+    methods: [post]
+    reason: Autenticación con Bearer de device y envelope firmado; no es API de usuario.
+  - path: /api/devices/{id}/blacklist
+    methods: [get]
+    reason: Autenticación con Bearer de device para la lista de bloqueo local.
+  - path: /api/ingest/siem/poll
+    methods: [get]
+    reason: Autenticación con Bearer de device para la cola SIEM.
+  - path: /api/ingest/siem/ack
+    methods: [post]
+    reason: Autenticación con Bearer de device para la cola SIEM.
+  - path: /api/ingest/control/poll
+    methods: [post]
+    reason: Autenticación con Bearer de device para comandos de línea base.
+  - path: /api/ingest/control/ack
+    methods: [post]
+    reason: Autenticación con Bearer de device para comandos de línea base.
+  - path: /api/ai/cron
+    methods: [get, post]
+    reason: Job externo con CRON_SECRET; no es API de usuario.
+  - path: /api/auth/login
+    methods: [post]
+    reason: Público con rate limit para iniciar sesión.
+  - path: /api/auth/logout
+    methods: [post]
+    reason: Público para cerrar sesión.
+  - path: /api/auth/guest-login
+    methods: [post]
+    reason: Público con rate limit para el modo visitante.
+  - path: /api/csp-report
+    methods: [post]
+    reason: Público con rate limit para reportes CSP.
+paths:
+  /api/ai/analyze:
+    post:
+      tags: [IA]
+      summary: Ejecuta el análisis IA bajo demanda.
+      x-sc-required-role: operator
+      x-sc-allow-guest: false
+      security: [{ sessionCookie: [] }, { adminBearer: [] }]
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: true }
+      responses:
+        '200': { description: Resultado del análisis, content: { application/json: { schema: { type: object } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /api/alert-rules:
+    get:
+      tags: [Reglas]
+      summary: Lista las reglas de alerta configurables.
+      x-sc-required-role: operator
+      x-sc-allow-guest: false
+      security: [{ sessionCookie: [] }, { adminBearer: [] }]
+      responses:
+        '200':
+          description: Reglas de la organización.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [rules]
+                properties:
+                  rules: { type: array, items: { $ref: '#/components/schemas/AlertRule' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/InternalError' }
+    post:
+      tags: [Reglas]
+      summary: Crea una regla de alerta (máximo 50).
+      x-sc-required-role: admin
+      x-sc-allow-guest: false
+      security: [{ sessionCookie: [] }, { adminBearer: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AlertRuleInput' }
+      responses:
+        '201':
+          description: Regla creada.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [rule]
+                properties:
+                  rule: { $ref: '#/components/schemas/AlertRule' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /api/alert-rules/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [Reglas]
+      summary: Obtiene una regla de alerta.
+      x-sc-required-role: operator
+      x-sc-allow-guest: false
+      security: [{ sessionCookie: [] }, { adminBearer: [] }]
+      responses:
+        '200': { description: Regla, content: { application/json: { schema: { type: object } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/InternalError' }
+    patch:
+      tags: [Reglas]
+      summary: Actualiza una regla de alerta.
+      x-sc-required-role: admin
+      x-sc-allow-guest: false
+      security: [{ sessionCookie: [] }, { adminBearer: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AlertRuleInput' }
+      responses:
+        '200': { description: Regla actualizada, content: { application/json: { schema: { type: object } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/InternalError' }
+    delete:
+      tags: [Reglas]
+      summary: Elimina una regla de alerta.
+      x-sc-required-role: admin
+      x-sc-allow-guest: false
+      security: [{ sessionCookie: [] }, { adminBearer: [] }]
+      responses:
+        '200': { description: Regla eliminada, content: { application/json: { schema: { $ref: '#/components/schemas/Ok' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /api/alerts/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [Alertas]
+      summary: Obtiene una alerta.
+      x-sc-required-role: operator
+      x-sc-allow-guest: false
+      security: [{ sessionCookie: [] }, { adminBearer: [] }]
+      responses:
+        '200': { description: Alerta, content: { application/json: { schema: { $ref: '#/components/schemas/Alert' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/InternalError' }
+    patch:
+      tags: [Alertas]
+      summary: Cambia el estado de una alerta (ack, resuelta, etc.).
+      x-sc-required-role: operator
+      x-sc-allow-guest: false
+      security: [{ sessionCookie: [] }, { adminBearer: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status: { type: string }
+      responses:
+        '200': { description: Alerta actualizada, content: { application/json: { schema: { $ref: '#/components/schemas/Alert' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /api/anomalies:
+    get:
+      tags: [Anomalías]
+      summary: Lista candidatos de anomalía (FEATURE_ML).
+      x-sc-required-role: operator
+      x-sc-allow-guest: false
+      security: [{ sessionCookie: [] }, { adminBearer: [] }]
+      responses:
+        '200':
+          description: Candidatos recientes.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [anomalies]
+                properties:
+                  anomalies: { type: array, items: { $ref: '#/components/schemas/Anomaly' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /api/anomalies/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    patch:
+      tags: [Anomalías]
+      summary: Aprueba o rechaza un candidato (admin).
+      x-sc-required-role: admin
+      x-sc-allow-guest: false
+      security: [{ sessionCookie: [] }, { adminBearer: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [decision]
+              additionalProperties: false
+              properties:
+                decision: { type: string, enum: [approved, rejected] }
+      responses:
+        '200': { description: Candidato actualizado, content: { application/json: { schema: { $ref: '#/components/schemas/Anomaly' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /api/anomalies/reset:
+    post:
+      tags: [Anomalías]
+      summary: Encola el reinicio de la línea base de un device (admin).
+      x-sc-required-role: admin
+      x-sc-allow-guest: false
+      security: [{ sessionCookie: [] }, { adminBearer: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [device_id]
+              additionalProperties: false
+              properties:
+                device_id: { type: string, minLength: 1, maxLength: 128 }
+      responses:
+        '201':
+          description: Comando encolado.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok, id]
+                properties:
+                  ok: { const: true }
+                  id: { type: integer }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /api/blacklist:
+    get:
+      tags: [Lista de bloqueo]
+      summary: Lista las entradas de la lista de bloqueo.
+      x-sc-required-role: operator
+      x-sc-allow-guest: false
+      security: [{ sessionCookie: [] }, { adminBearer: [] }]
+      responses:
+        '200': { description: Entradas, content: { application/json: { schema: { type: object } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '500': { $ref: '#/components/responses/InternalError' }
+    post:
+      tags: [Lista de bloqueo]
+      summary: Agrega una entrada a la lista de bloqueo (admin).
+      x-sc-required-role: admin
+      x-sc-allow-guest: false
+      security: [{ sessionCookie: [] }, { adminBearer: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: true }
+      responses:
+        '200': { description: Entrada creada, content: { application/json: { schema: { type: object } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /api/blacklist/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    delete:
+      tags: [Lista de bloqueo]
+      summary: Elimina una entrada de la lista de bloqueo (admin).
+      x-sc-required-role: admin
+      x-sc-allow-guest: false
+      security: [{ sessionCookie: [] }, { adminBearer: [] }]
+      responses:
+        '200': { description: Entrada eliminada, content: { application/json: { schema: { $ref: '#/components/schemas/Ok' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /api/blocklist-history:
+    get:
+      tags: [Lista de bloqueo]
+      summary: Historial de bloqueos agregado.
+      x-sc-required-role: operator
+      x-sc-allow-guest: true
+      security: [{ sessionCookie: [] }, { adminBearer: [] }, { guestCookie: [] }]
+      responses:
+        '200': { description: Historial, content: { application/json: { schema: { type: object } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /api/blocklist-stats:
+    get:
+      tags: [Lista de bloqueo]
+      summary: Estadísticas de la lista de bloqueo.
+      x-sc-required-role: operator
+      x-sc-allow-guest: true
+      security: [{ sessionCookie: [] }, { adminBearer: [] }, { guestCookie: [] }]
+      responses:
+        '200': { description: Estadísticas, content: { application/json: { schema: { type: object } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /api/chat:
+    post:
+      tags: [Chat]
+      summary: Consulta al chatbot de seguridad (stream SSE).
+      x-sc-required-role: operator
+      x-sc-allow-guest: true
+      security: [{ sessionCookie: [] }, { adminBearer: [] }, { guestCookie: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [message]
+              properties:
+                message: { type: string, minLength: 1 }
+                conversation_id: { type: string }
+      responses:
+        '200':
+          description: Flujo SSE de respuesta.
+          content:
+            text/event-stream:
+              schema: { type: string }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /api/chat/history:
+    get:
+      tags: [Chat]
+      summary: Lista las conversaciones del device autorizado.
+      x-sc-required-role: operator
+      x-sc-allow-guest: false
+      security: [{ sessionCookie: [] }, { adminBearer: [] }]
+      responses:
+        '200': { description: Conversaciones, content: { application/json: { schema: { type: object } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /api/chat/history/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    delete:
+      tags: [Chat]
+      summary: Elimina una conversación del device autorizado.
+      x-sc-required-role: operator
+      x-sc-allow-guest: false
+      security: [{ sessionCookie: [] }, { adminBearer: [] }]
+      responses:
+        '200': { description: Conversación eliminada, content: { application/json: { schema: { $ref: '#/components/schemas/Ok' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /api/devices:
+    get:
+      tags: [Devices]
+      summary: Lista devices. Sin `fields` es solo admin; con `fields=id,name` es lectura para operator.
+      x-sc-required-role: admin
+      x-sc-allow-guest: false
+      security: [{ sessionCookie: [] }, { adminBearer: [] }]
+      parameters:
+        - name: fields
+          in: query
+          required: false
+          schema: { type: string, enum: [id, name] }
+      responses:
+        '200': { description: Devices, content: { application/json: { schema: { type: object } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /api/devices/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    delete:
+      tags: [Devices]
+      summary: Revoca un device (admin).
+      x-sc-required-role: admin
+      x-sc-allow-guest: false
+      security: [{ sessionCookie: [] }, { adminBearer: [] }]
+      responses:
+        '200': { description: Device revocado, content: { application/json: { schema: { $ref: '#/components/schemas/Ok' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /api/devices/{id}/ot-assets:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [Devices]
+      summary: Inventario OT observado para un device.
+      x-sc-required-role: operator
+      x-sc-allow-guest: true
+      security: [{ sessionCookie: [] }, { adminBearer: [] }, { guestCookie: [] }]
+      responses:
+        '200': { description: Activos OT, content: { application/json: { schema: { type: object } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /api/devices/{id}/rotate:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    post:
+      tags: [Devices]
+      summary: Rota el token de un device (admin).
+      x-sc-required-role: admin
+      x-sc-allow-guest: false
+      security: [{ sessionCookie: [] }, { adminBearer: [] }]
+      responses:
+        '200': { description: Token rotado, content: { application/json: { schema: { type: object } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /api/devices/enroll:
+    post:
+      tags: [Devices]
+      summary: Enrola un device nuevo (admin).
+      x-sc-required-role: admin
+      x-sc-allow-guest: false
+      security: [{ sessionCookie: [] }, { adminBearer: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: true }
+      responses:
+        '201': { description: Device enrolado, content: { application/json: { schema: { type: object } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /api/export:
+    get:
+      tags: [Exportación]
+      summary: Exporta datos en PDF o tabular (requiere FEATURE_PDF para PDF).
+      x-sc-required-role: operator
+      x-sc-allow-guest: true
+      security: [{ sessionCookie: [] }, { adminBearer: [] }, { guestCookie: [] }]
+      parameters:
+        - name: format
+          in: query
+          schema: { type: string, enum: [pdf, csv, json] }
+        - name: type
+          in: query
+          schema: { type: string }
+      responses:
+        '200': { description: Archivo exportado, content: { application/octet-stream: { schema: { type: string, format: binary } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /api/export/stats:
+    get:
+      tags: [Exportación]
+      summary: Estadísticas de exportaciones y topes de retención.
+      x-sc-required-role: operator
+      x-sc-allow-guest: false
+      security: [{ sessionCookie: [] }, { adminBearer: [] }]
+      responses:
+        '200': { description: Estadísticas, content: { application/json: { schema: { type: object } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /api/openapi:
+    get:
+      tags: [Administración]
+      summary: Sirve este contrato OpenAPI en YAML (admin, FEATURE_OPENAPI).
+      x-sc-required-role: admin
+      x-sc-allow-guest: false
+      security: [{ sessionCookie: [] }, { adminBearer: [] }]
+      responses:
+        '200':
+          description: Documento OpenAPI.
+          content:
+            application/yaml:
+              schema: { type: string }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /api/operators:
+    get:
+      tags: [Administración]
+      summary: Lista operadores (admin).
+      x-sc-required-role: admin
+      x-sc-allow-guest: false
+      security: [{ sessionCookie: [] }, { adminBearer: [] }]
+      responses:
+        '200': { description: Operadores, content: { application/json: { schema: { type: object } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /api/query:
+    get:
+      tags: [Consultas]
+      summary: Consulta agregados de tráfico del dashboard.
+      x-sc-required-role: operator
+      x-sc-allow-guest: true
+      security: [{ sessionCookie: [] }, { adminBearer: [] }, { guestCookie: [] }]
+      responses:
+        '200': { description: Resultado, content: { application/json: { schema: { type: object } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /api/trends:
+    get:
+      tags: [Consultas]
+      summary: Series de tendencia diaria (FEATURE_TRENDS).
+      x-sc-required-role: operator
+      x-sc-allow-guest: true
+      security: [{ sessionCookie: [] }, { adminBearer: [] }, { guestCookie: [] }]
+      responses:
+        '200': { description: Tendencias, content: { application/json: { schema: { type: object } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /api/trust:
+    get:
+      tags: [Trust Pages]
+      summary: Lista Trust Pages (admin).
+      x-sc-required-role: admin
+      x-sc-allow-guest: false
+      security: [{ sessionCookie: [] }, { adminBearer: [] }]
+      responses:
+        '200': { description: Páginas, content: { application/json: { schema: { type: object } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '500': { $ref: '#/components/responses/InternalError' }
+    post:
+      tags: [Trust Pages]
+      summary: Crea una Trust Page (admin).
+      x-sc-required-role: admin
+      x-sc-allow-guest: false
+      security: [{ sessionCookie: [] }, { adminBearer: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [device_id]
+              properties:
+                device_id: { type: string }
+                label: { type: string }
+                expires_at: { type: string, format: date-time }
+      responses:
+        '200': { description: Página creada, content: { application/json: { schema: { type: object } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '500': { $ref: '#/components/responses/InternalError' }
+    delete:
+      tags: [Trust Pages]
+      summary: Revoca una Trust Page por query `id` (admin).
+      x-sc-required-role: admin
+      x-sc-allow-guest: false
+      security: [{ sessionCookie: [] }, { adminBearer: [] }]
+      parameters:
+        - name: id
+          in: query
+          required: true
+          schema: { type: string }
+      responses:
+        '200': { description: Página revocada, content: { application/json: { schema: { $ref: '#/components/schemas/Ok' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /api/trust/{id}/rotate:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    post:
+      tags: [Trust Pages]
+      summary: Rota el token de una Trust Page (admin).
+      x-sc-required-role: admin
+      x-sc-allow-guest: false
+      security: [{ sessionCookie: [] }, { adminBearer: [] }]
+      responses:
+        '200': { description: Token rotado, content: { application/json: { schema: { type: object } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /api/trust/access:
+    get:
+      tags: [Trust Pages]
+      summary: Registra y devuelve accesos a Trust Pages (admin).
+      x-sc-required-role: admin
+      x-sc-allow-guest: false
+      security: [{ sessionCookie: [] }, { adminBearer: [] }]
+      responses:
+        '200': { description: Accesos, content: { application/json: { schema: { type: object } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '500': { $ref: '#/components/responses/InternalError' }
+components:
+  securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: sc_session
+      description: Sesión firmada de admin u operator.
+    guestCookie:
+      type: apiKey
+      in: cookie
+      name: sc_guest
+      description: Sesión de visitante en modo solo lectura.
+    adminBearer:
+      type: http
+      scheme: bearer
+      description: Token bearer de administración (sub=admin u operator admin).
+  parameters:
+    Id:
+      name: id
+      in: path
+      required: true
+      schema: { type: string }
+  responses:
+    BadRequest:
+      description: Solicitud inválida.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Unauthorized:
+      description: Sin sesión válida.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Forbidden:
+      description: Rol insuficiente o modo visitante no permitido.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    NotFound:
+      description: Recurso o bandera no disponibles.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Conflict:
+      description: Conflicto con un recurso existente.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    RateLimited:
+      description: Límite de tasa excedido.
+      headers:
+        Retry-After:
+          schema: { type: integer }
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    InternalError:
+      description: Error interno.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error: { type: string }
+        message: { type: string }
+    Ok:
+      type: object
+      required: [ok]
+      properties:
+        ok: { const: true }
+    Alert:
+      type: object
+      properties:
+        id: { type: string }
+        device_id: { type: string }
+        rule_id: { type: string }
+        severity: { type: string, enum: [low, medium, high, critical] }
+        status: { type: string }
+        title: { type: string }
+        description: { type: string }
+        created_at: { type: string, format: date-time }
+    AlertRuleInput:
+      type: object
+      required: [name, condition, severity]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 80 }
+        description: { type: string, maxLength: 500 }
+        condition: { type: object, additionalProperties: true }
+        severity: { type: string, enum: [low, medium, high, critical] }
+        enabled: { type: boolean }
+    AlertRule:
+      allOf:
+        - $ref: '#/components/schemas/AlertRuleInput'
+        - type: object
+          properties:
+            id: { type: string }
+            created_at: { type: string, format: date-time }
+            updated_at: { type: string, format: date-time }
+    AnomalySignal:
+      type: object
+      required: [field, value, baseline, score]
+      additionalProperties: false
+      properties:
+        field: { type: string, enum: [bytes_in, bytes_out, packets, hosts_observed, alert_count] }
+        value: { type: number, minimum: 0 }
+        baseline: { type: number, minimum: 0 }
+        score: { type: number }
+    Anomaly:
+      type: object
+      properties:
+        id: { type: integer }
+        device_id: { type: string }
+        window_start: { type: string, format: date-time }
+        score: { type: number }
+        status: { type: string, enum: [pending, approved, rejected] }
+        signals: { type: array, items: { $ref: '#/components/schemas/AnomalySignal' } }
+        interpretation:
+          type: [object, 'null']
+          properties:
+            summary: { type: string }
+            severity: { type: string, enum: [low, medium, high, critical] }
+            confidence: { type: number, minimum: 0, maximum: 1 }
+        created_at: { type: string, format: date-time }

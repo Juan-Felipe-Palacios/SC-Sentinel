@@ -11,6 +11,7 @@ import {
   CSP_REPORTING_ENDPOINTS,
   CSP_REPORT_ONLY_HEADER,
   buildContentSecurityPolicy,
+  buildDocsApiContentSecurityPolicy,
   resolveCspMode,
 } from '@/lib/security/headers';
 
@@ -26,10 +27,14 @@ export async function middleware(request: NextRequest) {
   const isDev = process.env.NODE_ENV === 'development';
   const mode = resolveCspMode();
   const reportOnly = mode === 'report-only';
-  const csp = buildContentSecurityPolicy(nonce, isDev, reportOnly);
+  const isDocsApi = pathname === '/docs/api';
+  const csp = isDocsApi
+    ? buildDocsApiContentSecurityPolicy()
+    : buildContentSecurityPolicy(nonce, isDev, reportOnly);
   // Next.js lee el nonce de la cabecera CSP de la request (acepta también la
-  // variante Report-Only: app-render consulta ambas).
-  const cspHeader = reportOnly ? CSP_REPORT_ONLY_HEADER : CSP_HEADER;
+  // variante Report-Only: app-render consulta ambas). El visor /docs/api usa
+  // CSP mínima siempre aplicada (sin scripts de cliente).
+  const cspHeader = isDocsApi ? CSP_HEADER : reportOnly ? CSP_REPORT_ONLY_HEADER : CSP_HEADER;
 
   const requestHeaders = new Headers(request.headers);
   requestHeaders.set('x-nonce', nonce);

@@ -88,3 +88,17 @@ export function buildTrustPageHeaders(): SecurityHeader[] {
     { key: "Cache-Control", value: "private, no-store, max-age=0" },
   ];
 }
+
+/** CSP mínima del visor `/docs/api` (Fase 11): sin scripts ni conexiones externas. */
+export function buildDocsApiContentSecurityPolicy(): string {
+  return [
+    "default-src 'none'",
+    "script-src 'none'",
+    "style-src 'self' 'unsafe-inline'",
+    "img-src 'self'",
+    "connect-src 'self'",
+    "frame-ancestors 'none'",
+    "base-uri 'none'",
+    "form-action 'none'",
+  ].join("; ");
+}
