@@ -619,13 +619,13 @@ La fuente única de inclusiones y exclusiones es la extensión raíz `x-sc-inter
 11. **Assets:** descargar los assets publicados, verificar SHA contra `SHA256SUMS.txt` y ejecutar `verify-agent.ps1` sobre el ZIP publicado, no sobre el local. Verificar que el workflow publicó `auto-update.json` y que `AUTO_UPDATE_MANIFEST_URL` apunta a la URL estable.
 12. **Producción:** `curl` al contenido esperado y log de compilación con `Commit: <sha>`. No se afirma “publicado” sin esa comprobación.
 
-**Datos y migración:** las migraciones aditivas `0025`–`0030` se aplican en rama Neon y luego en producción con N3, con ledger y rollback documentado; no se borran columnas ni tablas en la release.
+**Datos y migración:** las migraciones aditivas `0025`–`0028` ya están en producción; `0029` y `0030` se aplican en rama Neon y luego en producción con N3 **antes** de desplegar la web (el cron de limpieza borra en `alert_rule_state`, `anomaly_candidates` y `baseline_commands` sin consultar banderas), con ledger, verificación posterior (sin drift, tablas e índices, cron de limpieza en 200) y rollback documentado; no se borran columnas ni tablas en la release.
 
-**Orden de fallo:** primero los gates locales y las migraciones en rama Neon; si falla uno, no se mergea y no se toca producción. Después se mergea la web, se despliega, se publican los assets y se crea el tag. Si el gate falla después de migrar pero antes del tag, se mantiene la web con las banderas apagadas y se corrige en un commit nuevo; la migración aditiva no se revierte. Si falla después del tag, no se mueve el tag ni se reemplazan assets: se publica una versión nueva con el fix y se documenta la incidencia.
+**Orden de fallo:** primero los gates locales y la prueba de `0029`–`0030` en rama Neon (dry-run, aplicación y verificación); si falla uno, no se mergea y no se toca producción. Con la rama en verde, se aplican `0029` y `0030` en producción con N3 y se verifica (ledger sin drift, tablas e índices, `/api/cron/cleanup` en 200) **antes** de mergear y desplegar la web; si falla la migración en producción, no se despliega la web y se corrige antes de seguir. Después se mergea la web, se despliega, se publican los assets y se crea el tag. Si el gate falla después de migrar pero antes del tag, se mantiene la web con las banderas apagadas y se corrige en un commit nuevo; la migración aditiva no se revierte. Si falla después del tag, no se mueve el tag ni se reemplazan assets: se publica una versión nueva con el fix y se documenta la incidencia.
 
 **Contrato:** el orden web→agente de las fases 4 y 10 se respeta; el rollback no vuelve a una web que rechace los campos nuevos.
 
-**Pruebas:** gates completos; migraciones en rama; assets publicados; producción.
+**Pruebas:** gates completos; `0029`–`0030` en rama Neon y luego en producción con verificación posterior (ledger, tablas e índices y cron de limpieza) antes de la web; assets publicados; producción.
 
 **Gate:** los doce ítems anteriores con evidencia, incluido `pwsh -File scripts/check-doc-versions.ps1` sin desfase simulado (ninguna referencia a `0.1.17` en los archivos del checklist). Si falla uno, no hay tag.
 
