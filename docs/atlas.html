@@ -35477,23 +35477,25 @@ límites con URL/fecha y disponer del mecanismo transversal de banderas
 antes de tocar código.</p>
 <p><strong>Cambios:</strong></p>
 <ul>
-<li><strong>Ya aplicados localmente en el árbol (sin commit):</strong>
+<li><strong>Ya aplicados y versionados en Fase 0 (publicada,
+<code>08d14b3</code>):</strong>
 <code>scripts/check-doc-versions.ps1</code> ya compara
 <code>web/package.json</code> (líneas 156-165), además de
 <code>product-facts.ts</code> y <code>releases.ts</code>;
 <code>docs/roadmap.md</code> §1.1 ya registra
 <code>PD-01</code>…<code>PD-16</code>; <code>docs/README.md</code> ya
-indexa este plan. No se reaplican; se verifican en el gate y se
-versionan en el commit de la fase.</li>
+indexa este plan. No se reaplican; se verifican en el gate.</li>
 <li><strong>ADR del programa:</strong> crear los once ADR
 (<code>docs/adr/0028</code>…<code>0038</code>) con el mapeo PD→ADR de la
 tabla 4.1 y registrarlos en <code>docs/roadmap.md</code> §1.1 antes de
 encender cualquier fase.</li>
-<li><strong>Pendiente:</strong> crear
-<code>web/lib/config/flags.ts</code> con
+<li><strong>Creado y versionado en Fase 0
+(<code>5cb3469</code>):</strong> <code>web/lib/config/flags.ts</code>
+con
 <code>isFeatureEnabled(name: FeatureFlag, env = process.env): boolean</code>,
 lista tipada de las once banderas <code>FEATURE_*</code> y guardia para
-route handlers (bandera apagada = 404 y UI/nav oculta enlaces). Solo
+route handlers (bandera apagada = 404 y UI/nav oculta enlaces), junto
+con <code>web/lib/config/__tests__/flags.test.ts</code>. Solo
 <code>'1'</code> activa; <code>'0'</code> o ausente apaga; cualquier
 otro valor falla con error de configuración. Un cambio de bandera no
 reescribe datos. El agente solo usa banderas equivalentes cuando aplique
@@ -35525,9 +35527,11 @@ CPU/mes, 1M invocaciones, 100 GB de Fast Data Transfer, 1 GB de Blob,
 dependencia nueva se verifica antes de instalar.</li>
 <li>Medir la base Neon: CU-horas del mes, storage y tamaño. No se leen
 secretos. Medir Vercel con el CSV/captura del propietario si el CLI no
-expone agregados sin <code>VERCEL_TOKEN</code>; la remedición a 24 h y 7
-días y el presupuesto quedan como pendientes de cierre hasta tener esos
-datos (PD-16).</li>
+expone agregados sin <code>VERCEL_TOKEN</code>. La medición de 24 h
+completas tras la acción 5 ya se hizo (2026-12-16) y PD-17 aprobó el
+presupuesto; la remedición de 7 días posteriores a R-2 queda pendiente
+hasta la ventana completa 2026-12-17 ~04:17 UTC → 2026-12-24 04:17 UTC
+(PD-16).</li>
 <li>Confirmar que el árbol no tiene trabajo ajeno sin versionar antes de
 cada commit.</li>
 </ol>
@@ -37279,17 +37283,19 @@ CU-h</strong>, muy por debajo de 70 CU-h.</li>
 <li><strong>Opción A (recomendada):</strong> definir PD-16 con el
 criterio medible de esta sección (ritmo ≤1,5 CU-h/día durante 7 días +
 proyección mensual ≤70 CU-h + aprobación del propietario). Si la
-remedición a 7 días (~2026-12-22) confirma el ritmo, la fase 1 se abre
-en enero con el contador nuevo bajo el umbral.</li>
+remedición a 7 días (ventana completa hasta 2026-12-24 04:17 UTC)
+confirma el ritmo, la fase 1 puede abrirse tras la aprobación del
+propietario.</li>
 <li><strong>Opción B:</strong> mantener la lectura literal de PD-16
 (acumulado mensual &lt;70 CU-h) y abrir la fase 1 solo cuando el
 acumulado de enero esté medido y proyectado ≤70 CU-h. Esto agrega ≈1–2
 semanas de espera a la fase 1, pero da la evidencia más directa.</li>
 <li><strong>Medición requerida antes de abrir la fase 1:</strong> 7 días
-completos posteriores a R-1 y R-2: <code>compute_time_seconds</code>,
+completos posteriores a R-1 y R-2 (ventana posterior a R-2: 2026-12-17
+~04:17 UTC → 2026-12-24 04:17 UTC): <code>compute_time_seconds</code>,
 <code>active_time_seconds</code>, despertares/día y ratio; la ventana de
-24 h completas tras la acción 5 vence el 2026-12-16 12:36 UTC y la de 7
-días el 2026-12-22.</li>
+24 h completas tras la acción 5 ya se midió el 2026-12-16 14:38 UTC
+(2026-12-15 12:36 UTC → 2026-12-16 12:36 UTC).</li>
 </ul>
 <h3 id="dependencias-y-orden">2. Dependencias y orden</h3>
 <ul>
