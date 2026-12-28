@@ -17,6 +17,7 @@ el incidente de `v0.1.16` (tag movido y release reemplazada).
 
 | Tag | Tipo de tag | Publicada (UTC) | Assets | Notas |
 |---|---|---|---|---|
+| `v0.1.18` | anotado | Pendiente de tag y push (N2) | — | Release única con fases 0–11; migraciones aditivas 0025–0030. Fila registrada antes de crear el tag. |
 | `v0.1.17` | anotado | 2026-12-13T16:04:38Z | 5 | Setup Windows SHA-256 `1f6ca8b6bf5e334594aaabe186b48d467db9d523f7b32028bafdd3e811352685`. Corrige el falso código 19 al actualizar Windows. Fila registrada después de crear el tag. |
 | `v0.1.16` | **ligero** | 2026-12-12T14:29:00Z | 5 | Republicada: el tag se movió de `24f97ba` a `725dbd9` y se reemplazaron los assets de la release ya publicada. Excepción registrada en `versioning.md`. |
 | `v0.1.15` | anotado | 2026-12-08T21:43:47Z | 5 | Sustituye a `v0.1.13`, que no publicó assets. |

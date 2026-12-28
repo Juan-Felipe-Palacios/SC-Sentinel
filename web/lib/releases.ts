@@ -20,6 +20,37 @@ export interface ReleaseNote {
 
 export const RELEASES: ReleaseNote[] = [
   {
+    version: "0.1.18",
+    date: "28 dic 2026",
+    title: "RBAC, PDF, tendencias, multi-dispositivo, SIEM, auto-update, reglas, planes, ML y OpenAPI",
+    summary:
+      "Release única con once mejoras: roles operator/admin, export PDF, canales Slack y Teams, tendencias diarias, vistas multi-dispositivo, cola SIEM, auto-update del agente, reglas de alerta configurables, retención configurable, anomalías con línea base local y contrato OpenAPI con visor.",
+    highlight:
+      "Una release con migraciones aditivas 0025–0030 y todas las banderas FEATURE_* apagadas por defecto.",
+    groups: {
+      added: [
+        "RBAC con roles admin y operator y matriz de permisos por ruta.",
+        "Exportación PDF en JavaScript puro con topes configurables.",
+        "Canales Slack y Teams por device con deduplicación y reintentos.",
+        "Tendencias diarias agregadas y selector de devices con vistas agregadas.",
+        "Cola SIEM con allowlist, reintentos y backpressure.",
+        "Auto-update opt-in del agente con verificación SHA-256, respaldo y rollback.",
+        "Reglas de alerta configurables con DSL validado y motor de evaluación.",
+        "Retención y topes de exportación configurables por entorno.",
+        "Anomalías contra línea base local de 168 horas e interpretación de IA acotada.",
+        "Contrato OpenAPI 3.1 y visor /docs/api solo para administración.",
+      ],
+      changed: [
+        "Migraciones aditivas 0025 a 0030; retención de candidatos y comandos de línea base: 30 días.",
+        "Nueva dependencia web yaml para el visor OpenAPI.",
+      ],
+      security: [
+        "El contrato público no documenta el secreto de administración ni las rutas internas de device o cron.",
+        "Las banderas FEATURE_* quedan apagadas por defecto; el rollback es bandera más versión anterior.",
+      ],
+    },
+  },
+  {
     version: "0.1.17",
     date: "13 dic 2026",
     title: "Actualización de Windows sin falso código 19",

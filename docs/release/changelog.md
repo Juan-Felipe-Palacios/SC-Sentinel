@@ -2,6 +2,44 @@
 
 Formato: Keep a Changelog 1.1 (semantic entries) publicado también en cada GitHub Release.
 
+## [0.1.18] - 2026-12-28
+
+Release única con once mejoras. Excepción SemVer registrada en `docs/release/versioning.md`:
+se mantiene 0.1.18 (patch) con el mismo criterio que 0.1.16; todas las migraciones son
+aditivas (0025 a 0030) y todas las banderas `FEATURE_*` quedan apagadas por defecto.
+
+### Added
+- (Web/Agente) RBAC con roles admin y operator, sesiones resueltas contra `operators.role`
+  y matriz de permisos por ruta.
+- (Web) Exportación PDF en JS puro con topes configurables y registro en `export_logs`.
+- (Web) Canales Slack y Teams por device con deduplicación, reintentos y backpressure.
+- (Web) Tendencias diarias agregadas (`daily_trends`, 90 días) y selector de devices con
+  vistas agregadas de hasta 20 devices.
+- (Agente/Web) Cola SIEM (`siem_outbox`, 7 días) con allowlist, reintentos y syslog del agente.
+- (Agente) Auto-update opt-in con URL HTTPS, verificación SHA-256, respaldo con ACL, health
+  check y rollback; runbook en `docs/runbooks/auto-update.md`.
+- (Web) Reglas de alertas configurables con DSL Zod, CRUD, motor de evaluación y
+  `alert_rule_state` (90 días). Se documenta `docs/runbooks/retention.md`.
+- (Web) Retención y topes de exportación configurables por entorno (`readRetentionConfig`).
+- (Agente/Web) Anomalías contra línea base SQLite local de 168 horas (mediana/MAD),
+  alerta determinista, interpretación de IA acotada (50/día, 10 por lote) y comandos de
+  línea base con polling/ack.
+- (Web) Contrato OpenAPI 3.1 (`docs/api/openapi.yaml`), `GET /api/openapi` y visor
+  `/docs/api` solo para administración con CSP mínima.
+
+### Changed
+- Migraciones aditivas 0025 a 0030. Retención nueva: `anomaly_candidates` y
+  `baseline_commands` 30 días; `alert_rules` permanece hasta su eliminación.
+- `/legal/privacy` lista todas las tablas y plazos nuevos.
+- Aviso de terceros: nueva dependencia `yaml` (MIT) en la web para el visor OpenAPI.
+- Versión 0.1.18 en agente, web, runbooks de instalación y notas públicas.
+
+### Security
+- El contrato OpenAPI público no documenta `x-sc-admin-secret` ni las rutas internas de
+  device, cron o autenticación; el visor no hace requests externos.
+- Las banderas `FEATURE_*` quedan apagadas por defecto; el rollback es bandera más
+  versión anterior.
+
 ## [0.1.17] - 2026-12-13
 
 ### Fixed

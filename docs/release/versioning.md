@@ -80,6 +80,13 @@ assets de la primera publicación; los assets vigentes sí coinciden con el mani
 `SHA256SUMS.txt` de la release actual. Esta entrada deja el registro en lugar de reescribir
 la historia del tag.
 
+## Excepción registrada: `v0.1.18` (2026-12-28)
+
+La release 0.1.18 agrupa once mejoras (fases 0–11 del plan de release) en un solo número
+patch, con el mismo tratamiento que `v0.1.16`: el plan aprobado por el propietario fija
+`0.1.18` para evitar releases intermedias y las migraciones son aditivas. Si el propietario
+prefiere `0.2.0`, se cambia antes del tag; un tag publicado no se mueve.
+
 Controles que rigen desde `v0.1.16`:
 
 1. **Tag anotado obligatorio:** el CI falla si `repos/{repo}/git/ref/tags/vX.Y.Z` apunta a
