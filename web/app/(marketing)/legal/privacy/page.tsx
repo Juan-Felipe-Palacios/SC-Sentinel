@@ -38,6 +38,8 @@ const retention = [
   ["Tendencias diarias agregadas (daily_trends)", "90 días"],
   ["Cola de eventos SIEM (siem_outbox)", "7 días"],
   ["Estado de reglas de alertas (alert_rule_state)", "90 días"],
+  ["Candidatos de anomalía (anomaly_candidates)", "30 días"],
+  ["Comandos de línea base (baseline_commands)", "30 días"],
 ];
 
 const terceros = [

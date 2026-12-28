@@ -55,6 +55,8 @@ export const RETENTION_DAYS = {
   dailyTrends: 90,
   siemOutbox: 7,
   alertRuleState: 90,
+  anomalyCandidates: 30,
+  baselineCommands: 30,
 } as const;
 
 export type RetentionTable = keyof typeof RETENTION_DAYS;
@@ -108,6 +110,8 @@ export async function runRetentionCleanup(now: Date = new Date()): Promise<Clean
     dailyTrends: retentionCutoff(effectiveDays.dailyTrends, now),
     siemOutbox: retentionCutoff(effectiveDays.siemOutbox, now),
     alertRuleState: retentionCutoff(effectiveDays.alertRuleState, now),
+    anomalyCandidates: retentionCutoff(effectiveDays.anomalyCandidates, now),
+    baselineCommands: retentionCutoff(effectiveDays.baselineCommands, now),
   };
 
   // 1. Alertas colgadas de ventanas más viejas que 30 días.
@@ -256,6 +260,18 @@ export async function runRetentionCleanup(now: Date = new Date()): Promise<Clean
     RETURNING rule_id
   `);
 
+  // 8j. Candidatos de anomalía y comandos de línea base (30 días).
+  const anomalyCandidatesResult = await db.execute(sql`
+    DELETE FROM anomaly_candidates
+    WHERE created_at < ${cutoffs.anomalyCandidates}
+    RETURNING id
+  `);
+  const baselineCommandsResult = await db.execute(sql`
+    DELETE FROM baseline_commands
+    WHERE created_at < ${cutoffs.baselineCommands}
+    RETURNING id
+  `);
+
   // 9. Tamaño total de la DB para el umbral de 400 MB (spec §12.4). No crítico si falla.
   let databaseBytes: number | null = null;
   try {
@@ -288,6 +304,8 @@ export async function runRetentionCleanup(now: Date = new Date()): Promise<Clean
       dailyTrends: dailyTrendsResult.rows.length,
       siemOutbox: siemOutboxResult.rows.length,
       alertRuleState: alertRuleStateResult.rows.length,
+      anomalyCandidates: anomalyCandidatesResult.rows.length,
+      baselineCommands: baselineCommandsResult.rows.length,
     },
     keptWindowsDueToAlerts: Number(keptResult.rows[0]?.kept ?? 0),
     durationMs: Date.now() - started,

@@ -84,6 +84,7 @@ pub struct AgentConfig {
     pub ot: OtSection,
     pub siem: SiemSection,
     pub auto_update: AutoUpdateSection,
+    pub ml: MlSection,
 }
 
 #[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
@@ -280,6 +281,24 @@ impl Default for SiemSection {
             syslog_port: 514,
             syslog_tls: true,
             allow_private: false,
+        }
+    }
+}
+
+/// Línea base local de anomalías (Fase 10, ADR-0038). Habilitada por defecto;
+/// no emite candidatos hasta tener 168 horas de línea base.
+#[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields, default)]
+pub struct MlSection {
+    pub enabled: bool,
+    pub baseline_path: PathBuf,
+}
+
+impl Default for MlSection {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            baseline_path: PathBuf::from("./config/baseline.sqlite"),
         }
     }
 }
@@ -509,6 +528,12 @@ impl AgentConfig {
         if let Some(url) = lookup("AUTO_UPDATE_MANIFEST_URL") {
             self.auto_update.manifest_url = url.trim().to_string();
         }
+        if let Some(raw) = lookup("ML_ENABLED") {
+            self.ml.enabled = parse_bool("ML_ENABLED", &raw)?;
+        }
+        if let Some(path) = lookup("ML_BASELINE_PATH") {
+            self.ml.baseline_path = PathBuf::from(path.trim());
+        }
         self.validate()?;
         Ok(self)
     }
@@ -636,6 +661,13 @@ impl AgentConfig {
             }
         }
         validate_public_https_url("auto_update.manifest_url", &self.auto_update.manifest_url)?;
+        if self.ml.baseline_path.as_os_str().is_empty() {
+            return Err(ConfigError::Invalid {
+                field: "ml.baseline_path",
+                value: self.ml.baseline_path.display().to_string(),
+                expected: "ruta del SQLite de línea base",
+            });
+        }
         self.validate_detection()?;
         self.validate_collector()?;
         // La validación OT es aislable: un error aquí deshabilita OT pero no

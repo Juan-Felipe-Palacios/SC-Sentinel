@@ -195,6 +195,7 @@ fn snapshot_con_clase_c() -> WindowSnapshot {
         health: health(),
         totals: None,
         ot: Some(ot_block),
+        anomaly_candidate: None,
     }
 }
 

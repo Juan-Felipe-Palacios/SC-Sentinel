@@ -1,7 +1,7 @@
 //! sc-sentinel-agent — daemon headless SCNet.
 
 use clap::Parser;
-use sc_agent::update;
+use sc_agent::{anomaly, baseline, update};
 use sc_aggregate::{AggregatedWindow, AggregatorConfig, CaptureCounters, WindowAggregator};
 use sc_capture::{
     list_interfaces, local_ips_for_interface, run_live_with_updates, run_offline,
@@ -1115,6 +1115,24 @@ pub(crate) async fn run_agent(args: Args) -> i32 {
         }
     };
 
+    // Línea base local de anomalías (Fase 10): SQLite por device. Un fallo al
+    // abrirla no detiene el agente; solo desactiva los candidatos.
+    let ml_store = if config.ml.enabled {
+        match baseline::BaselineStore::open(&config.ml.baseline_path) {
+            Ok(store) => Some(Arc::new(Mutex::new(store))),
+            Err(error) => {
+                tracing::warn!(
+                    event = "baseline_open_failed",
+                    %error,
+                    "no se pudo abrir la línea base de anomalías; se sigue sin candidatos"
+                );
+                None
+            }
+        }
+    } else {
+        None
+    };
+
     // §9: publica el tamaño real del spool (0 = vacío) en cada snapshot de health.
     let spool_health = health.clone();
     let spool_stats = spool.clone();
@@ -1197,6 +1215,12 @@ pub(crate) async fn run_agent(args: Args) -> i32 {
     // El mismo token del device autentica la descarga de la blacklist gestionada.
     let managed_token = api_key.clone();
     let siem_runtime = siem::SiemRuntime::new(&config.siem, &endpoint, managed_token.clone());
+    let control_runtime = anomaly::ControlRuntime::new(
+        &endpoint,
+        managed_token.clone(),
+        ml_store.clone(),
+        device.id.clone(),
+    );
     let update_runtime = update::UpdateRuntime::new(&config.auto_update);
     let client = match IngestClient::new(endpoint, api_key) {
         Ok(client) => client,
@@ -1218,7 +1242,9 @@ pub(crate) async fn run_agent(args: Args) -> i32 {
     let spool_clone = spool.clone();
     let device_clone = device.clone();
     let status_windows = status_shared.clone();
+    let ml_store_spooler = ml_store.clone();
     let spooler_handle = tokio::spawn(async move {
+        let mut anomaly_tracker = anomaly::AnomalyTracker::new();
         let mut ot_detector = ot_detector;
         let mut detector_config = detector_config;
         let mut bl_rx = bl_rx;
@@ -1251,6 +1277,20 @@ pub(crate) async fn run_agent(args: Args) -> i32 {
             } = frame;
             let detected =
                 sc_detect::detect_and_apply(&window, &signals, &detector_config, &mut snapshot);
+            if let Some(store) = &ml_store_spooler {
+                let store = store.lock().await;
+                if !snapshot.alerts.is_empty() {
+                    let _ = store.freeze(&device_clone.id);
+                }
+                if let Some(candidate) = anomaly_tracker.observe(
+                    &store,
+                    &device_clone.id,
+                    &window.start.to_rfc3339(),
+                    &snapshot,
+                ) {
+                    snapshot.anomaly_candidate = Some(candidate);
+                }
+            }
             // OT pasivo (M6): alimenta el detector con las observaciones normalizadas
             // capturadas en esta ventana y pobla `snapshot.ot`.
             if !ot_observations.is_empty() {
@@ -1552,6 +1592,7 @@ pub(crate) async fn run_agent(args: Args) -> i32 {
         spool_sync,
         client,
         siem_runtime,
+        control_runtime,
         device.id.clone(),
         status_shared,
         shutdown_rx,
@@ -1765,6 +1806,7 @@ async fn sync_loop(
     spool: Arc<Mutex<Spool>>,
     client: IngestClient,
     siem_runtime: Option<siem::SiemRuntime>,
+    control_runtime: Option<anomaly::ControlRuntime>,
     device_id: String,
     status: Arc<StatusShared>,
     mut shutdown: watch::Receiver<bool>,
@@ -1789,6 +1831,10 @@ async fn sync_loop(
 
         // El poll syslog sigue el intervalo de sync configurado (ADR-0036).
         if let Some(runtime) = &siem_runtime {
+            runtime.run_once().await;
+        }
+        // Comandos de línea base (approve/reset) al mismo ritmo (Fase 10).
+        if let Some(runtime) = &control_runtime {
             runtime.run_once().await;
         }
 

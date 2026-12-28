@@ -24,6 +24,8 @@ describe('lib/cleanup/retention', () => {
       dailyTrends: 90,
       siemOutbox: 7,
       alertRuleState: 90,
+      anomalyCandidates: 30,
+      baselineCommands: 30,
     });
   });
 

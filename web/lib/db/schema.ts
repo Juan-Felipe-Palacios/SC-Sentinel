@@ -360,6 +360,40 @@ export const alertRuleState = pgTable('alert_rule_state', {
   pk: primaryKey({ columns: [table.ruleId, table.deviceId] }),
 }));
 
+// Candidatos de anomalía (Fase 10, ADR-0038). Retención 30 días.
+export const anomalyCandidates = pgTable('anomaly_candidates', {
+  id: serial('id').primaryKey(),
+  deviceId: text('device_id')
+    .notNull()
+    .references(() => devices.id, { onDelete: 'cascade' }),
+  windowStart: timestamp('window_start', { withTimezone: true }).notNull(),
+  signals: jsonb('signals').notNull(),
+  score: numeric('score').notNull(),
+  status: text('status').default('pending').notNull(),
+  interpretation: jsonb('interpretation'),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+}, (table) => ({
+  deviceWindowIdx: uniqueIndex('anomaly_candidates_device_window_idx').on(
+    table.deviceId,
+    table.windowStart
+  ),
+  statusCreatedIdx: index('anomaly_candidates_status_created_idx').on(table.status, table.createdAt),
+}));
+
+// Comandos de línea base para el agente (Fase 10). Retención 30 días.
+export const baselineCommands = pgTable('baseline_commands', {
+  id: serial('id').primaryKey(),
+  deviceId: text('device_id')
+    .notNull()
+    .references(() => devices.id, { onDelete: 'cascade' }),
+  action: text('action').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  deliveredAt: timestamp('delivered_at', { withTimezone: true }),
+  ackedAt: timestamp('acked_at', { withTimezone: true }),
+}, (table) => ({
+  pendingIdx: index('baseline_commands_pending_idx').on(table.deviceId, table.createdAt),
+}));
+
 // Serie diaria agregada por device (Fase 4, ADR-0032). Solo clase A/B.
 export const dailyTrends = pgTable('daily_trends', {
   deviceId: text('device_id')

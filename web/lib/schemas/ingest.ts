@@ -291,6 +291,31 @@ export const OtBlockSchema = z
     }
   });
 
+/** Candidato de anomalía local `anomaly-candidate.v1` (Fase 10, ADR-0038). */
+export const AnomalySignalSchema = z
+  .object({
+    field: z.enum(['bytes_in', 'bytes_out', 'packets', 'hosts_observed', 'alert_count']),
+    value: z.number().min(0),
+    baseline: z.number().min(0),
+    score: z.number(),
+  })
+  .strict();
+
+export const AnomalyCandidateSchema = z
+  .object({
+    device_id: z.string().min(1).max(64),
+    window_start: z.string().datetime({ offset: true }),
+    score: z.number(),
+    baseline: z
+      .object({
+        hours: z.literal(168),
+        samples: z.number().int().min(168),
+      })
+      .strict(),
+    signals: z.array(AnomalySignalSchema).min(1).max(5),
+  })
+  .strict();
+
 // Primera pasada (E7): el core acepta `ot` como `unknown` y el bloque se valida
 // aparte con `OtBlockSchema`. Así un bloque OT malformado se descarta (y se
 // registra) sin tumbar la ventana completa: el contrato prohíbe 4xx por `ot`
@@ -304,6 +329,7 @@ export const WindowSnapshotSchema = z.object({
   alerts: z.array(AlertSchema).max(50),
   health: AgentHealthSchema,
   ot: z.unknown().optional(),
+  anomaly_candidate: AnomalyCandidateSchema.optional(),
 });
 
 export const DeviceIdentitySchema = z.object({
@@ -345,4 +371,6 @@ export type AsnStat = z.infer<typeof AsnStatSchema>;
 export type Totals = z.infer<typeof TotalsSchema>;
 export type Alert = z.infer<typeof AlertSchema>;
 export type AgentHealth = z.infer<typeof AgentHealthSchema>;
+export type AnomalyCandidate = z.infer<typeof AnomalyCandidateSchema>;
+export type AnomalySignal = z.infer<typeof AnomalySignalSchema>;
 

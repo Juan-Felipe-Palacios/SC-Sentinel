@@ -33,6 +33,7 @@ const NAV_ITEMS: NavEntry[] = [
   { label: 'OT', href: '/ot', icon: Network },
   { label: 'Alertas', href: '/dashboard/alerts', icon: ShieldAlert },
   { label: 'Reglas', href: '/dashboard/alerts/rules', icon: ShieldAlert },
+  { label: 'Anomalías', href: '/dashboard/anomalies', icon: Activity },
   { label: 'Tendencias', href: '/trends', icon: TrendingUp },
   { label: 'Evals de IA', href: '/dashboard/evals', icon: BarChart3 },
   { label: 'Exports', href: '/dashboard/admin/exports', icon: BarChart3 },
@@ -43,7 +44,7 @@ const NAV_ITEMS: NavEntry[] = [
 
 export function Sidebar() {
   const pathname = usePathname();
-  const { role, trendsEnabled, alertRulesEnabled } = useDashboardRole();
+  const { role, trendsEnabled, alertRulesEnabled, mlEnabled } = useDashboardRole();
   const isGuest = role === 'guest';
   const isOperator = role === 'operator';
   // Configuración expone devices y tokens: solo administración. Con RBAC activo,
@@ -51,6 +52,7 @@ export function Sidebar() {
   const navItems = NAV_ITEMS.filter((item) => {
     if (item.href === '/trends' && (!trendsEnabled || isGuest)) return false;
     if (item.href === '/dashboard/alerts/rules' && (!alertRulesEnabled || isGuest)) return false;
+    if (item.href === '/dashboard/anomalies' && (!mlEnabled || isGuest)) return false;
     if (isGuest) return item.href !== '/dashboard/settings';
     if (isOperator) {
       return (

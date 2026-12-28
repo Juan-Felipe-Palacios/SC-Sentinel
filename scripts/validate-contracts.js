@@ -35,6 +35,8 @@ function validate(value, schema, canonical, errors, pathStr) {
       errors.push(`${canonical || pathStr}: ${propertyCount} propiedades < minProperties ${schema.minProperties}`);
     if (schema.maxProperties != null && propertyCount > schema.maxProperties)
       errors.push(`${canonical || pathStr}: ${propertyCount} propiedades > maxProperties ${schema.maxProperties}`);
+    if (schema.const !== undefined && value !== schema.const)
+      errors.push(`${pathStr}: se esperaba const ${JSON.stringify(schema.const)}`);
     return true;
   }
   if (schema.type === "array") {
@@ -48,6 +50,7 @@ function validate(value, schema, canonical, errors, pathStr) {
   }
   if (schema.type === "string") {
     if (typeof value !== "string") return errors.push(`${canonical || pathStr}: se esperaba string`), false;
+    if (schema.const !== undefined && value !== schema.const) errors.push(`${pathStr}: se esperaba const ${JSON.stringify(schema.const)}`);
     if (schema.enum && !schema.enum.includes(value)) errors.push(`${pathStr}: "${value}" no está en enum [${schema.enum.join(", ")}]`);
     if (schema.minLength != null && value.length < schema.minLength) errors.push(`${pathStr}: longitud ${value.length} < minLength ${schema.minLength}`);
     if (schema.maxLength != null && value.length > schema.maxLength) errors.push(`${pathStr}: longitud ${value.length} > maxLength ${schema.maxLength}`);
@@ -57,6 +60,7 @@ function validate(value, schema, canonical, errors, pathStr) {
   if (schema.type === "integer" || schema.type === "number") {
     if (typeof value !== "number" || (schema.type === "integer" && !Number.isInteger(value)))
       return errors.push(`${pathStr}: se esperaba ${schema.type}`), false;
+    if (schema.const !== undefined && value !== schema.const) errors.push(`${pathStr}: se esperaba const ${JSON.stringify(schema.const)}`);
     if (schema.minimum != null && value < schema.minimum) errors.push(`${pathStr}: ${value} < minimum ${schema.minimum}`);
     if (schema.maximum != null && value > schema.maximum) errors.push(`${pathStr}: ${value} > maximum ${schema.maximum}`);
     return true;
@@ -115,6 +119,7 @@ validateValid("snapshot-ot-valid", "window-snapshot.v1.schema.json", "examples/s
 // Contrato `totals` (Fase 4, ADR-0031): con y sin totales son válidos.
 validateValid("snapshot-with-totals", "window-snapshot.v1.schema.json", "examples/snapshot-with-totals.json");
 validateValid("snapshot-without-totals", "window-snapshot.v1.schema.json", "examples/snapshot-without-totals.json");
+validateValid("snapshot-with-anomaly", "window-snapshot.v1.schema.json", "examples/snapshot-with-anomaly.json");
 validateInvalid("snapshot-ot-malformed", "window-snapshot.v1.schema.json", "examples/snapshot-ot-malformed.json");
 validateInvalid("snapshot-ot-oversize", "window-snapshot.v1.schema.json", "examples/snapshot-ot-oversize.json");
 // El envelope completo de /api/ingest (§5.1) se valida desde M2 con ajv.

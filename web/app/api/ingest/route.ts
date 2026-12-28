@@ -12,6 +12,8 @@ import { readIngestBody } from '@/lib/ingest/read-body';
 import { logServerError } from '@/lib/logging/error';
 import { enqueueSiemEvent } from '@/lib/siem/outbox';
 import { evaluateAlertRules } from '@/lib/alerts/engine';
+import { registerAnomalyCandidate } from '@/lib/query/anomalies';
+import { scheduleAnomalyInterpretation } from '@/lib/ai/anomaly-interpretation';
 
 async function enqueueIngestRejected(deviceId: string, reason: string): Promise<void> {
   try {
@@ -294,6 +296,19 @@ async function processOneWindow(
         });
       } catch (error) {
         logServerError('alert_rules_evaluate_failed', error, { includeMessage: true });
+      }
+    }
+    if (windowInserted && envelope.snapshot.anomaly_candidate) {
+      try {
+        const registered = await registerAnomalyCandidate({
+          deviceId: envelope.device.id,
+          windowId: envelope.window.id,
+          windowStart: new Date(envelope.window.start),
+          candidate: envelope.snapshot.anomaly_candidate,
+        });
+        if (registered?.inserted) scheduleAnomalyInterpretation();
+      } catch (error) {
+        logServerError('anomaly_candidate_register_failed', error, { includeMessage: true });
       }
     }
     return { status: windowInserted ? 'processed' : 'duplicate', heuristicAdded };

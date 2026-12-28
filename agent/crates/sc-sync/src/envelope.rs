@@ -127,6 +127,7 @@ mod tests {
             health: bare_health(),
             totals: None,
             ot: None,
+            anomaly_candidate: None,
         }
     }
 

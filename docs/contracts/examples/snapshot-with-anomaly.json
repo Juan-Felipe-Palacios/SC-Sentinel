@@ -1,0 +1,39 @@
+{
+  "top_hosts": [],
+  "top_ports": [],
+  "top_countries": [],
+  "totals": {
+    "bytes_in": 1500,
+    "bytes_out": 700,
+    "packets": 42
+  },
+  "alerts": [],
+  "health": {
+    "capture_status": "ok",
+    "packets_seen": 42,
+    "packets_dropped": 0,
+    "parse_errors": 0,
+    "queue_depth": 0,
+    "spool_bytes": 0,
+    "cpu_percent": 0,
+    "memory_bytes": 0,
+    "last_error": null
+  },
+  "anomaly_candidate": {
+    "device_id": "dev_local_ot",
+    "window_start": "2026-12-28T10:00:00Z",
+    "score": 7.4,
+    "baseline": {
+      "hours": 168,
+      "samples": 168
+    },
+    "signals": [
+      {
+        "field": "bytes_in",
+        "value": 1500,
+        "baseline": 420,
+        "score": 7.4
+      }
+    ]
+  }
+}

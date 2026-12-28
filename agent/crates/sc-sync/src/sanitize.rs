@@ -163,6 +163,12 @@ pub(crate) fn sanitize_snapshot_class_c(snapshot: &WindowSnapshot) -> WindowSnap
         }
     }
 
+    // El candidato de anomalía solo lleva agregados y su device_id interno;
+    // no contiene clase C, pero se sanea por defensa en profundidad.
+    if let Some(candidate) = &mut clean.anomaly_candidate {
+        candidate.device_id = sanitize_class_c_value(&candidate.device_id);
+    }
+
     clean
 }
 

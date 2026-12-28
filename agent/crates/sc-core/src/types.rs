@@ -259,6 +259,32 @@ pub struct WindowTotals {
     pub packets: u64,
 }
 
+/// Línea base del candidato (Fase 10): 168 horas y muestras >= 168.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AnomalyBaseline {
+    pub hours: u32,
+    pub samples: u64,
+}
+
+/// Señal anómala del candidato, solo clase A/B (sin IP, host, MAC ni payload).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct AnomalySignal {
+    pub field: String,
+    pub value: f64,
+    pub baseline: f64,
+    pub score: f64,
+}
+
+/// Candidato de anomalía `anomaly-candidate.v1` (Fase 10, ADR-0038).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct AnomalyCandidate {
+    pub device_id: String,
+    pub window_start: String,
+    pub score: f64,
+    pub baseline: AnomalyBaseline,
+    pub signals: Vec<AnomalySignal>,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct WindowSnapshot {
     pub top_hosts: Vec<HostStats>,
@@ -272,6 +298,8 @@ pub struct WindowSnapshot {
     pub totals: Option<WindowTotals>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ot: Option<OtBlock>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub anomaly_candidate: Option<AnomalyCandidate>,
 }
 
 /// Identidad del dispositivo en el envelope de ingest (`examples/ingest-request.valid.json`).
@@ -372,6 +400,7 @@ mod tests {
             health: sample_health(),
             totals: None,
             ot: None,
+            anomaly_candidate: None,
         }
     }
 

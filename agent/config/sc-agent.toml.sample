@@ -106,3 +106,7 @@ cooldown_windows = 120
 # Auto-update opt-in: desactivado por defecto (ADR-0035).
 enabled = false
 manifest_url = "https://github.com/Juan-Felipe-Palacios/SC-Sentinel/releases/latest/download/auto-update.json"
+
+[ml]
+enabled = true
+baseline_path = "./config/baseline.sqlite"

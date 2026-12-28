@@ -123,6 +123,30 @@ test('Contrato totals (Fase 4, ADR-0031): opcional y compatible', async (t) => {
   });
 });
 
+test('Contrato anomaly_candidate (Fase 10, ADR-0038): opcional y acotado', async (t) => {
+  const { WindowSnapshotSchema } = await import('../web/lib/schemas/ingest.ts');
+
+  await t.test('snapshot con candidato válido pasa', () => {
+    const result = WindowSnapshotSchema.safeParse(readExample('snapshot-with-anomaly.json'));
+    assert.equal(result.success, true, JSON.stringify(result.error?.issues));
+    assert.equal(result.data.anomaly_candidate?.baseline.hours, 168);
+    assert.equal(result.data.anomaly_candidate?.signals.length, 1);
+  });
+
+  await t.test('snapshot sin candidato sigue validando y rechaza campos extra', () => {
+    assert.equal(WindowSnapshotSchema.safeParse(readExample('snapshot-with-totals.json')).success, true);
+    const invalid = readExample('snapshot-with-anomaly.json');
+    invalid.anomaly_candidate.extra = true;
+    assert.equal(WindowSnapshotSchema.safeParse(invalid).success, false);
+    const badHours = readExample('snapshot-with-anomaly.json');
+    badHours.anomaly_candidate.baseline.hours = 24;
+    assert.equal(WindowSnapshotSchema.safeParse(badHours).success, false);
+    const badSignal = readExample('snapshot-with-anomaly.json');
+    badSignal.anomaly_candidate.signals[0].field = 'hostname';
+    assert.equal(WindowSnapshotSchema.safeParse(badSignal).success, false);
+  });
+});
+
 test('Contrato ot (M6 E2): fixtures contra WindowSnapshotSchema', async (t) => {
   const { WindowSnapshotSchema, OtBlockSchema } = await import('../web/lib/schemas/ingest.ts');
 

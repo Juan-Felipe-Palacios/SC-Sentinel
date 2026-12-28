@@ -109,6 +109,7 @@ fn sample_envelope() -> IngestEnvelope {
         },
         totals: None,
         ot: None,
+        anomaly_candidate: None,
     };
     build_envelope(
         &DeviceInfo {

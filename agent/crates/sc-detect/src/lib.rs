@@ -929,6 +929,7 @@ mod tests {
             health: health(),
             totals: None,
             ot: None,
+            anomaly_candidate: None,
         };
 
         let result = detect_and_apply(
