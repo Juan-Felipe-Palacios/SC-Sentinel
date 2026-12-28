@@ -13,8 +13,6 @@ import type { AlertExportItem } from './alerts';
 
 export const EXPORT_ROW_LIMIT = 10_000;
 export const EXPORT_PDF_ROW_LIMIT = 2_000;
-// LIMIT limit+1: si el resultado trae una fila extra, hay desborde y el route responde 413.
-const LIMIT_WITH_OVERFLOW = EXPORT_ROW_LIMIT + 1;
 
 export class ExportTooLargeError extends Error {
   status = 413;
@@ -41,7 +39,7 @@ function parseRiskScore(value: string | null): number | null {
   return Number.isFinite(parsed) ? parsed : null;
 }
 
-export async function queryHostsExport(range: QueryRange = '1h', deviceId?: string | null, database: QueryDb = defaultQueryDb, now: Date = new Date(), bounds?: RangeBounds): Promise<ExportHostsResult> {
+export async function queryHostsExport(range: QueryRange = '1h', deviceId?: string | null, database: QueryDb = defaultQueryDb, now: Date = new Date(), bounds?: RangeBounds, rowLimit: number = EXPORT_ROW_LIMIT): Promise<ExportHostsResult> {
   if (!deviceId) return { rows: 0, hosts: [] };
   const { start, end } = bounds ?? getRangeBounds(range, now);
   const rows = await queryRows<HostRow>(
@@ -62,7 +60,7 @@ export async function queryHostsExport(range: QueryRange = '1h', deviceId?: stri
           AND fw.start_at < ${end.toISOString()}::timestamptz
         GROUP BY hs.host_key
         ORDER BY SUM(hs.bytes_in + hs.bytes_out) DESC
-        LIMIT ${LIMIT_WITH_OVERFLOW}`
+        LIMIT ${rowLimit + 1}`
   );
   const hosts = rows.map((row) => ({
     host_key: row.host_key,
@@ -75,7 +73,7 @@ export async function queryHostsExport(range: QueryRange = '1h', deviceId?: stri
     first_seen: isoOrNull(row.first_seen),
     last_seen: isoOrNull(row.last_seen),
   }));
-  if (hosts.length > EXPORT_ROW_LIMIT) throw new ExportTooLargeError();
+  if (hosts.length > rowLimit) throw new ExportTooLargeError();
   return { rows: hosts.length, hosts };
 }
 
@@ -102,7 +100,7 @@ export async function queryAlertsExport(range: QueryRange = '1h', deviceId?: str
   return { rows: alerts.length, alerts };
 }
 
-export async function queryWindowsExport(range: QueryRange = '1h', deviceId?: string | null, database: QueryDb = defaultQueryDb, now: Date = new Date(), bounds?: RangeBounds): Promise<ExportWindowsResult> {
+export async function queryWindowsExport(range: QueryRange = '1h', deviceId?: string | null, database: QueryDb = defaultQueryDb, now: Date = new Date(), bounds?: RangeBounds, rowLimit: number = EXPORT_ROW_LIMIT): Promise<ExportWindowsResult> {
   if (!deviceId) return { rows: 0, windows: [] };
   const { start, end } = bounds ?? getRangeBounds(range, now);
   const rows = await queryRows<{ window_id: string; start_at: Date | string | null; end_at: Date | string | null; sequence: number | string | null }>(
@@ -113,7 +111,7 @@ export async function queryWindowsExport(range: QueryRange = '1h', deviceId?: st
           AND start_at >= ${start.toISOString()}::timestamptz
           AND start_at < ${end.toISOString()}::timestamptz
         ORDER BY start_at ASC
-        LIMIT ${LIMIT_WITH_OVERFLOW}`
+        LIMIT ${rowLimit + 1}`
   );
   const windows = rows.map((row) => ({
     window_id: row.window_id,
@@ -121,6 +119,6 @@ export async function queryWindowsExport(range: QueryRange = '1h', deviceId?: st
     end_at: isoOrNull(row.end_at),
     sequence: bigintToNumber(row.sequence),
   }));
-  if (windows.length > EXPORT_ROW_LIMIT) throw new ExportTooLargeError();
+  if (windows.length > rowLimit) throw new ExportTooLargeError();
   return { rows: windows.length, windows };
 }

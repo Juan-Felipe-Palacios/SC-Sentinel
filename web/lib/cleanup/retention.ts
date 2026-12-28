@@ -2,6 +2,7 @@
 
 import { sql } from 'drizzle-orm';
 import { db } from '@/lib/db';
+import { readRetentionConfig } from '@/lib/config/retention';
 
 /**
  * Política de retención (spec §12.1 / runbook docs/runbooks/database-cleanup.md).
@@ -79,26 +80,34 @@ export interface CleanupReport {
  */
 export async function runRetentionCleanup(now: Date = new Date()): Promise<CleanupReport> {
   const started = Date.now();
+  const config = readRetentionConfig();
+  const effectiveDays: Record<RetentionTable, number> = {
+    ...RETENTION_DAYS,
+    flowWindows: config.retentionFlowWindowsDays,
+    dailyTrends: config.retentionDailyTrendsDays,
+    siemOutbox: config.retentionSiemOutboxDays,
+    alertRuleState: config.retentionAlertRuleStateDays,
+  };
 
   const cutoffs = {
-    flowWindows: retentionCutoff(RETENTION_DAYS.flowWindows, now),
-    hostStats: retentionCutoff(RETENTION_DAYS.hostStats, now),
-    asnStats: retentionCutoff(RETENTION_DAYS.asnStats, now),
-    alerts: retentionCutoff(RETENTION_DAYS.alerts, now),
-    alertAudit: retentionCutoff(RETENTION_DAYS.alertAudit, now),
-    agentHealth: retentionCutoff(RETENTION_DAYS.agentHealth, now),
-    aiInsights: retentionCutoff(RETENTION_DAYS.aiInsights, now),
-    ingestBatches: retentionCutoff(RETENTION_DAYS.ingestBatches, now),
-    blacklistManaged: retentionCutoff(RETENTION_DAYS.blacklistManaged, now),
-    securityAuthFailures: retentionCutoff(RETENTION_DAYS.securityAuthFailures, now),
-    exportLogs: retentionCutoff(RETENTION_DAYS.exportLogs, now),
-    chatMessages: retentionCutoff(RETENTION_DAYS.chatMessages, now),
-    chatConversations: retentionCutoff(RETENTION_DAYS.chatConversations, now),
-    trustAccessLogs: retentionCutoff(RETENTION_DAYS.trustAccessLogs, now),
-    securityAlertState: retentionCutoff(RETENTION_DAYS.securityAlertState, now),
-    dailyTrends: retentionCutoff(RETENTION_DAYS.dailyTrends, now),
-    siemOutbox: retentionCutoff(RETENTION_DAYS.siemOutbox, now),
-    alertRuleState: retentionCutoff(RETENTION_DAYS.alertRuleState, now),
+    flowWindows: retentionCutoff(effectiveDays.flowWindows, now),
+    hostStats: retentionCutoff(effectiveDays.hostStats, now),
+    asnStats: retentionCutoff(effectiveDays.asnStats, now),
+    alerts: retentionCutoff(effectiveDays.alerts, now),
+    alertAudit: retentionCutoff(effectiveDays.alertAudit, now),
+    agentHealth: retentionCutoff(effectiveDays.agentHealth, now),
+    aiInsights: retentionCutoff(effectiveDays.aiInsights, now),
+    ingestBatches: retentionCutoff(effectiveDays.ingestBatches, now),
+    blacklistManaged: retentionCutoff(effectiveDays.blacklistManaged, now),
+    securityAuthFailures: retentionCutoff(effectiveDays.securityAuthFailures, now),
+    exportLogs: retentionCutoff(effectiveDays.exportLogs, now),
+    chatMessages: retentionCutoff(effectiveDays.chatMessages, now),
+    chatConversations: retentionCutoff(effectiveDays.chatConversations, now),
+    trustAccessLogs: retentionCutoff(effectiveDays.trustAccessLogs, now),
+    securityAlertState: retentionCutoff(effectiveDays.securityAlertState, now),
+    dailyTrends: retentionCutoff(effectiveDays.dailyTrends, now),
+    siemOutbox: retentionCutoff(effectiveDays.siemOutbox, now),
+    alertRuleState: retentionCutoff(effectiveDays.alertRuleState, now),
   };
 
   // 1. Alertas colgadas de ventanas más viejas que 30 días.

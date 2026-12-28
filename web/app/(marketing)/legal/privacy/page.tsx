@@ -115,6 +115,13 @@ export default function Privacy() {
           </table>
         </div>
         <p className="text-sm leading-relaxed text-sc-text-muted">
+          Los plazos de retención y los topes de exportación se configuran por entorno
+          (<code>RETENTION_FLOW_WINDOWS_DAYS</code>, <code>RETENTION_DAILY_TRENDS_DAYS</code>,{" "}
+          <code>RETENTION_SIEM_OUTBOX_DAYS</code>, <code>RETENTION_ALERT_RULE_STATE_DAYS</code>,{" "}
+          <code>EXPORT_PDF_ROW_LIMIT</code> y <code>EXPORT_TABULAR_ROW_LIMIT</code>); los valores de la tabla son
+          los de por defecto. Un valor inválido impide el arranque del servidor.
+        </p>
+        <p className="text-sm leading-relaxed text-sc-text-muted">
           La purga es automática, todos los días a las 03:00 UTC. Si el spool local del agente supera su cota
           (500 MB / 7 días), se descartan primero los datos más antiguos (FIFO) y la pérdida queda reflejada
           en la salud del agente: nunca es una pérdida silenciosa.

@@ -11,7 +11,8 @@ import { checkGuestRequestLimit, guestRateLimitResponse } from '@/lib/rate-limit
 import { resolveDeviceId } from '@/lib/query/device';
 import { queryOverview } from '@/lib/query/overview';
 import { resolveQueryBounds } from '@/lib/query/range';
-import { EXPORT_PDF_ROW_LIMIT, EXPORT_ROW_LIMIT, queryAlertsExport, queryHostsExport, queryWindowsExport, ExportTooLargeError } from '@/lib/query/export';
+import { queryAlertsExport, queryHostsExport, queryWindowsExport, ExportTooLargeError } from '@/lib/query/export';
+import { readRetentionConfig } from '@/lib/config/retention';
 import { escapeCsvCell, overviewToCsv } from '@/lib/export/csv';
 import { csvStreamFromRows } from '@/lib/export/stream';
 import { buildXlsxBufferMulti, rowsFromAlerts, rowsFromHosts, rowsFromOverview, rowsFromWindows } from '@/lib/export/xlsx';
@@ -52,6 +53,7 @@ export async function GET(request: NextRequest) {
     );
   }
   const { metric, range, format, device_id } = parsed.data;
+  const { exportPdfRowLimit, exportTabularRowLimit } = readRetentionConfig();
 
   if (format === 'pdf') {
     if (!isFeatureEnabled('FEATURE_PDF')) return featureNotFoundResponse('FEATURE_PDF');
@@ -93,7 +95,7 @@ export async function GET(request: NextRequest) {
       let pdfBytes: Uint8Array;
       let rowCount: number;
       if (metric === 'alerts') {
-        const result = await queryAlertsExport(range, deviceId, undefined, undefined, bounds, EXPORT_PDF_ROW_LIMIT);
+        const result = await queryAlertsExport(range, deviceId, undefined, undefined, bounds, exportPdfRowLimit);
         rowCount = result.rows;
         pdfBytes = await renderPdf({
           title: `SC-Sentinel — Alertas (${range})`,
@@ -152,20 +154,20 @@ export async function GET(request: NextRequest) {
     }
 
     if (format === 'xlsx') {
-      const windows = (await queryWindowsExport(range, deviceId, undefined, undefined, bounds)).windows;
+      const windows = (await queryWindowsExport(range, deviceId, undefined, undefined, bounds, exportTabularRowLimit)).windows;
       let buffer: Buffer;
       let rowCount = windows.length;
       if (metric === 'hosts') {
-        const hosts = (await queryHostsExport(range, deviceId, undefined, undefined, bounds)).hosts;
+        const hosts = (await queryHostsExport(range, deviceId, undefined, undefined, bounds, exportTabularRowLimit)).hosts;
         rowCount += hosts.length;
         buffer = buildXlsxBufferMulti({ Hosts: rowsFromHosts(hosts), Windows: rowsFromWindows(windows) });
       } else if (metric === 'alerts') {
-        const alerts = (await queryAlertsExport(range, deviceId, undefined, undefined, bounds)).alerts;
+        const alerts = (await queryAlertsExport(range, deviceId, undefined, undefined, bounds, exportTabularRowLimit)).alerts;
         rowCount += alerts.length;
         buffer = buildXlsxBufferMulti({ Alerts: rowsFromAlerts(alerts), Windows: rowsFromWindows(windows) });
       } else {
         const overview = await queryOverview(range, deviceId, undefined, undefined, bounds);
-        const hosts = (await queryHostsExport(range, deviceId, undefined, undefined, bounds)).hosts;
+        const hosts = (await queryHostsExport(range, deviceId, undefined, undefined, bounds, exportTabularRowLimit)).hosts;
         rowCount += hosts.length;
         buffer = buildXlsxBufferMulti({
           Overview: rowsFromOverview(overview),
@@ -203,12 +205,12 @@ export async function GET(request: NextRequest) {
     let rows: string[];
     let rowCount = 0;
     if (metric === 'hosts') {
-      const result = await queryHostsExport(range, deviceId, undefined, undefined, bounds);
+      const result = await queryHostsExport(range, deviceId, undefined, undefined, bounds, exportTabularRowLimit);
       rowCount = result.rows;
       header = 'host_key,ip,country,bytes_in,bytes_out,packets,risk_score,first_seen,last_seen';
       rows = result.hosts.map((h) => [h.host_key, h.ip, h.country, h.bytes_in, h.bytes_out, h.packets, h.risk_score, h.first_seen, h.last_seen].map(escapeCsvCell).join(','));
     } else {
-      const result = await queryAlertsExport(range, deviceId, undefined, undefined, bounds);
+      const result = await queryAlertsExport(range, deviceId, undefined, undefined, bounds, exportTabularRowLimit);
       rowCount = result.rows;
       header = 'id,window_id,rule_id,severity,title,created_at';
       rows = result.alerts.map((a) => [a.id, a.window_id, a.rule_id, a.severity, a.title, a.created_at].map(escapeCsvCell).join(','));
@@ -226,7 +228,7 @@ export async function GET(request: NextRequest) {
     });
   } catch (error) {
     if (error instanceof ExportTooLargeError) {
-      const limit = format === 'pdf' ? EXPORT_PDF_ROW_LIMIT : EXPORT_ROW_LIMIT;
+      const limit = format === 'pdf' ? exportPdfRowLimit : exportTabularRowLimit;
       return NextResponse.json(
         { error: 'dataset_too_large', message: `Dataset demasiado grande, filtra por fecha (limit ${limit} filas).` },
         { status: 413, headers: noStoreHeaders }

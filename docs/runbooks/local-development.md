@@ -451,3 +451,26 @@ no lleva IP ni MAC, sólo host keys.
 6. `web/.local-db/` está en `web/.gitignore`: no se versiona ni se borra con
    `git clean -fdx` sin querer (sí con `-x`, cuidado).
 
+
+---
+
+## 10. Retención y exportación configurables (Fase 9)
+
+La retención y los topes de exportación se leen del entorno al arrancar el
+servidor (`web/instrumentation.ts` llama a `readRetentionConfig()`). Un valor
+inválido falla el arranque con un mensaje que nombra la variable; no hay
+default silencioso. Los valores por defecto coinciden con la política publicada
+en `/legal/privacy`.
+
+| Variable | Default | Rango | Aplica a |
+|---|---:|---|---|
+| `RETENTION_FLOW_WINDOWS_DAYS` | 7 | 1–3650 | `flow_windows` y ventanas |
+| `RETENTION_DAILY_TRENDS_DAYS` | 90 | 1–3650 | `daily_trends` |
+| `RETENTION_SIEM_OUTBOX_DAYS` | 7 | 1–3650 | `siem_outbox` |
+| `RETENTION_ALERT_RULE_STATE_DAYS` | 90 | 1–3650 | `alert_rule_state` |
+| `EXPORT_PDF_ROW_LIMIT` | 2000 | 1–10000 | Export PDF |
+| `EXPORT_TABULAR_ROW_LIMIT` | 10000 | 1–10000 | Export CSV/XLSX |
+
+La limpieza siguiente aplica el plazo nuevo; cambiar un plazo no reescribe
+datos históricos. Los topes de PDF y tabular se mantienen separados. No hay
+tabla, migración ni API nuevas.

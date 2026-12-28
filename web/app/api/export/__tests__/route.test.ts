@@ -465,7 +465,7 @@ describe('GET /api/export sin regresión CSV/XLSX', () => {
       'al_secret,win_secret,r_ot_1,high,Anomalía OT,2026-12-25T12:00:00.000Z\n'
     );
     expect(body).not.toContain('status');
-    expect(queryAlertsExport).toHaveBeenCalledWith('1h', 'dev_default', undefined, undefined, undefined);
+    expect(queryAlertsExport).toHaveBeenCalledWith('1h', 'dev_default', undefined, undefined, undefined, 10_000);
     expect(logExport).toHaveBeenCalledWith(expect.objectContaining({
       format: 'csv',
       rowCount: 1,
