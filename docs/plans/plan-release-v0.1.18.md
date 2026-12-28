@@ -613,7 +613,7 @@ La fuente única de inclusiones y exclusiones es la extensión raíz `x-sc-inter
 5. **Docs:** `docs/README.md`, `/legal/privacy` con todas las tablas nuevas y los runbooks nuevos `docs/runbooks/release-v0.1.18.md` (procedimiento de despliegue con `main` congelada, worktree limpio, orden web→agente, migraciones aditivas, rollback por fase y regla de no mover tag), `docs/runbooks/siem.md`, `docs/runbooks/auto-update.md` y `docs/runbooks/retention.md`.
 6. **Atlas:** regenerar `docs/atlas.html` y `docs/atlas.pdf`; verificar que el PDF abra.
 7. **Gates:** Rust, web, contratos, migraciones, PowerShell y escaneo de secretos (solo conteos).
-8. **Migraciones:** `0025`–`0030` en rama Neon y luego en producción con N3; rollback documentado.
+8. **Migraciones:** `0025`–`0028` ya están en producción; `0029_alert_rules.sql` y `0030_anomaly_candidates.sql` se prueban en una rama Neon (N3: dry-run, aplicación y ledger sin drift, tablas e índices verificados) y luego se aplican en producción con N3 y verificación posterior (ledger 31/31 sin drift, tablas e índices creados y `/api/cron/cleanup` responde 200) **antes** de desplegar la web, porque la limpieza ya consulta `alert_rule_state`, `anomaly_candidates` y `baseline_commands` aunque las banderas estén apagadas; rollback documentado.
 9. **Commits y banderas:** un commit por bloque lógico (agente, web, docs/release); mensajes con alcance real. Verificar que todas las `FEATURE_*` estén apagadas por defecto y documentar cuáles se activan en esta release; el rollback es bandera + versión anterior.
 10. **Tag y push:** tag anotado y push solo con N2. El workflow exige tag anotado y fila en el ledger; las notas salen del changelog del tag.
 11. **Assets:** descargar los assets publicados, verificar SHA contra `SHA256SUMS.txt` y ejecutar `verify-agent.ps1` sobre el ZIP publicado, no sobre el local. Verificar que el workflow publicó `auto-update.json` y que `AUTO_UPDATE_MANIFEST_URL` apunta a la URL estable.
@@ -715,7 +715,7 @@ Resultado esperado si se aplican R-1 y R-2: **24–31 despertares/día → 0,64�
 - Multi-dispositivo (fase 5) antes de SIEM (fase 6); planes (fase 9) no depende de multi-dispositivo porque la retención se aplica por device sin selector.
 - Alertas configurables (fase 8) antes de ML (fase 10, que depende de `4, 8`): el LLM solo interpreta candidatos que ya pasaron el piso determinista.
 - OpenAPI (fase 11) al final de las fases funcionales (`1`–`10`): si se genera antes, no incluye PDF, Teams, tendencias, SIEM ni planes.
-- Release (fase 12) al final (`0`–`11`): espera todos los gates y las migraciones `0025`–`0030` probadas en rama Neon.
+- Release (fase 12) al final (`0`–`11`): espera todos los gates, las migraciones `0025`–`0030` probadas en rama Neon y `0029`–`0030` aplicadas y verificadas en producción antes de desplegar la web.
 
 ### 3. Riesgos y mitigaciones
 
@@ -814,7 +814,7 @@ Decisiones propias del programa (`PD-01`–`PD-15`; `PD-16` es la restricción d
 v0.1.18 se considera publicable solo si:
 
 1. Los gates de las trece fases están en verde y registrados con comando y salida.
-2. Las migraciones `0025`–`0030` se probaron en una rama de Neon y tienen rollback documentado.
+2. Las migraciones `0025`–`0030` se probaron en una rama de Neon, tienen rollback documentado y `0029`–`0030` se aplicaron y verificaron en producción antes de desplegar la web (ledger sin drift, tablas e índices y cron de limpieza en 200).
 3. `/legal/privacy` incluye todas las tablas nuevas y sus plazos.
 4. El contrato web→agente se desplegó en el orden correcto y el rollback conserva las ventanas.
 5. Los assets publicados se verificaron por SHA y `verify-agent.ps1` se ejecutó sobre el ZIP publicado.

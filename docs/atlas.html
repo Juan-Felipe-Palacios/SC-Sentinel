@@ -36877,8 +36877,17 @@ tag), <code>docs/runbooks/siem.md</code>,
 <code>docs/atlas.pdf</code>; verificar que el PDF abra.</li>
 <li><strong>Gates:</strong> Rust, web, contratos, migraciones,
 PowerShell y escaneo de secretos (solo conteos).</li>
-<li><strong>Migraciones:</strong> <code>0025</code>–<code>0030</code> en
-rama Neon y luego en producción con N3; rollback documentado.</li>
+<li><strong>Migraciones:</strong> <code>0025</code>–<code>0028</code> ya
+están en producción; <code>0029_alert_rules.sql</code> y
+<code>0030_anomaly_candidates.sql</code> se prueban en una rama Neon
+(N3: dry-run, aplicación y ledger sin drift, tablas e índices
+verificados) y luego se aplican en producción con N3 y verificación
+posterior (ledger 31/31 sin drift, tablas e índices creados y
+<code>/api/cron/cleanup</code> responde 200) <strong>antes</strong> de
+desplegar la web, porque la limpieza ya consulta
+<code>alert_rule_state</code>, <code>anomaly_candidates</code> y
+<code>baseline_commands</code> aunque las banderas estén apagadas;
+rollback documentado.</li>
 <li><strong>Commits y banderas:</strong> un commit por bloque lógico
 (agente, web, docs/release); mensajes con alcance real. Verificar que
 todas las <code>FEATURE_*</code> estén apagadas por defecto y documentar
@@ -37293,8 +37302,9 @@ piso determinista.</li>
 (<code>1</code>–<code>10</code>): si se genera antes, no incluye PDF,
 Teams, tendencias, SIEM ni planes.</li>
 <li>Release (fase 12) al final (<code>0</code>–<code>11</code>): espera
-todos los gates y las migraciones <code>0025</code>–<code>0030</code>
-probadas en rama Neon.</li>
+todos los gates, las migraciones <code>0025</code>–<code>0030</code>
+probadas en rama Neon y <code>0029</code>–<code>0030</code> aplicadas y
+verificadas en producción antes de desplegar la web.</li>
 </ul>
 <h3 id="riesgos-y-mitigaciones-2">3. Riesgos y mitigaciones</h3>
 <table>
@@ -37737,7 +37747,10 @@ explícita.</li>
 <li>Los gates de las trece fases están en verde y registrados con
 comando y salida.</li>
 <li>Las migraciones <code>0025</code>–<code>0030</code> se probaron en
-una rama de Neon y tienen rollback documentado.</li>
+una rama de Neon, tienen rollback documentado y
+<code>0029</code>–<code>0030</code> se aplicaron y verificaron en
+producción antes de desplegar la web (ledger sin drift, tablas e índices
+y cron de limpieza en 200).</li>
 <li><code>/legal/privacy</code> incluye todas las tablas nuevas y sus
 plazos.</li>
 <li>El contrato web→agente se desplegó en el orden correcto y el
