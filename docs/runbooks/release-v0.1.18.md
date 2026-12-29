@@ -153,3 +153,37 @@ Orden operativo para las restantes: primero push N2 del código de la fase y
 migraciones en producción cuando aplique; después variables prerrequisito;
 activar una bandera por vez con `FEATURE_*` en `1` y verificar salud; el
 rollback es volver la bandera a `0` (sin deploy).
+
+## 9. Prueba local real de webhooks/LLM y términos consultados (2026-12-29)
+
+Prueba local con PGlite aislado (`SC_DEV_DB=pglite`, `SC_DEV_DB_DIR` en
+temporal, `SC_DEV_AUTH=1`, `FEATURE_TEAMS=1`, `FEATURE_ML=1`), sin tocar Neon
+ni leer valores de `.env.local`. Datos sintéticos clase A/B: 320.000 bytes y
+700 paquetes en `w_local_0001`; sin IP, host real ni datos clase C.
+
+- Webhooks: 3 `POST /api/ingest` sin token devolvieron 401; el tercero disparó
+  `auth_failure_burst`. Logs: `security_alert_webhook` con `outcome=sent`,
+  `attempts=1` en canales `generic` y `teams`. Estado persistido en
+  `security_alert_state` (`auth_failure_burst`, `global`, ambos canales
+  `sent`).
+- LLM: `POST /api/ai/analyze` devolvió 200 `status=ok`; Gemini
+  `gemini-3.6-flash` y `gemini-3.5-flash` respondieron 503 y la cadena cayó a
+  Groq `openai/gpt-oss-120b` (`ai_provider_fallback`). Medido: 725 tokens de
+  entrada, 1.212 de salida, 2.277 ms, `risk_level=high`, `cost_usd=0`; fila en
+  `ai_insights` para `dev_local_ot`. Encabezados de cuota observados:
+  `x-ratelimit-limit-requests=100`, `remaining=97`,
+  `x-ratelimit-limit-tokens=8000`, `remaining=6556`.
+
+Términos y límites consultados en fuentes oficiales el 2026-12-29:
+
+| Proveedor | URLs consultadas | Hallazgo relevante |
+|---|---|---|
+| Gemini API | `https://ai.google.dev/gemini-api/terms` (redirige a `https://aistudio.google.com/docs/terms`) | En *Unpaid Services*, Google usa prompts/respuestas para mejorar productos y revisión humana; no enviar información sensible, confidencial ni personal. Solo se enviaron agregados sintéticos A/B. |
+| OpenRouter | `https://openrouter.ai/terms`, `https://openrouter.ai/docs/guides/privacy/provider-logging` | Retención, registro y entrenamiento dependen del proveedor de cada endpoint; los modelos gratuitos tienen un ajuste separado. Solo apto para datos A/B no sensibles. |
+| Groq | `https://console.groq.com/docs/legal`, `https://console.groq.com/docs/legal/services-agreement`, `https://console.groq.com/docs/legal/ai-policy` | Groq Services Agreement: no permite usar Inputs/Outputs para entrenar o ajustar modelos salvo permiso o instrucción explícita; el índice legal enlaza los Service Specific Terms. Los términos del sitio (`https://groq.com/terms-of-use`) son distintos del contrato de API. |
+| Slack | `https://api.slack.com/main-services-agreement`, `https://docs.slack.dev/apis/web-api/rate-limits/` | Límite documentado: ~1 mensaje/segundo por canal, ráfagas cortas y `Retry-After` ante 429. La prueba local entregó por canal `generic` (no se detectó host Slack), así que los términos de Slack no se ejercitaron en esa prueba. |
+| Microsoft Teams / Workflows | `https://learn.microsoft.com/en-us/microsoftteams/platform/webhooks-and-connectors/how-to/add-incoming-webhook`, `https://learn.microsoft.com/en-us/power-automate/limits-and-config` | Conectores entrantes clásicos retirados en mayo de 2026; usar Workflows. Límite >4 req/s con backoff; no se usó conector personalizado ni licencia prémium. La prueba local entregó por el canal `teams`. |
+
+Estado: la prueba real se hizo solo en local; la entrega real desde Vercel
+Production no se verificó en esta fecha y las URLs de webhook no están
+configuradas allí.

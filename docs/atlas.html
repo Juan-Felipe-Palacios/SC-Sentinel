@@ -4867,6 +4867,11 @@ href="#estado-de-las-banderas-en-vercel-production-revisión-2026-12-28"
 id="toc-estado-de-las-banderas-en-vercel-production-revisión-2026-12-28">8.
 Estado de las banderas en Vercel Production (revisión
 2026-12-28)</a></li>
+<li><a
+href="#prueba-local-real-de-webhooksllm-y-términos-consultados-2026-12-29"
+id="toc-prueba-local-real-de-webhooksllm-y-términos-consultados-2026-12-29">9.
+Prueba local real de webhooks/LLM y términos consultados
+(2026-12-29)</a></li>
 </ul></li>
 <li><a href="#runbook-diagnóstico-de-la-retención-en-producción"
 id="toc-runbook-diagnóstico-de-la-retención-en-producción">Runbook —
@@ -54117,6 +54122,101 @@ fase y migraciones en producción cuando aplique; después variables
 prerrequisito; activar una bandera por vez con <code>FEATURE_*</code> en
 <code>1</code> y verificar salud; el rollback es volver la bandera a
 <code>0</code> (sin deploy).</p>
+<h2
+id="prueba-local-real-de-webhooksllm-y-términos-consultados-2026-12-29">9.
+Prueba local real de webhooks/LLM y términos consultados
+(2026-12-29)</h2>
+<p>Prueba local con PGlite aislado (<code>SC_DEV_DB=pglite</code>,
+<code>SC_DEV_DB_DIR</code> en temporal, <code>SC_DEV_AUTH=1</code>,
+<code>FEATURE_TEAMS=1</code>, <code>FEATURE_ML=1</code>), sin tocar Neon
+ni leer valores de <code>.env.local</code>. Datos sintéticos clase A/B:
+320.000 bytes y 700 paquetes en <code>w_local_0001</code>; sin IP, host
+real ni datos clase C.</p>
+<ul>
+<li>Webhooks: 3 <code>POST /api/ingest</code> sin token devolvieron 401;
+el tercero disparó <code>auth_failure_burst</code>. Logs:
+<code>security_alert_webhook</code> con <code>outcome=sent</code>,
+<code>attempts=1</code> en canales <code>generic</code> y
+<code>teams</code>. Estado persistido en
+<code>security_alert_state</code> (<code>auth_failure_burst</code>,
+<code>global</code>, ambos canales <code>sent</code>).</li>
+<li>LLM: <code>POST /api/ai/analyze</code> devolvió 200
+<code>status=ok</code>; Gemini <code>gemini-3.6-flash</code> y
+<code>gemini-3.5-flash</code> respondieron 503 y la cadena cayó a Groq
+<code>openai/gpt-oss-120b</code> (<code>ai_provider_fallback</code>).
+Medido: 725 tokens de entrada, 1.212 de salida, 2.277 ms,
+<code>risk_level=high</code>, <code>cost_usd=0</code>; fila en
+<code>ai_insights</code> para <code>dev_local_ot</code>. Encabezados de
+cuota observados: <code>x-ratelimit-limit-requests=100</code>,
+<code>remaining=97</code>, <code>x-ratelimit-limit-tokens=8000</code>,
+<code>remaining=6556</code>.</li>
+</ul>
+<p>Términos y límites consultados en fuentes oficiales el
+2026-12-29:</p>
+<table>
+<colgroup>
+<col style="width: 33%" />
+<col style="width: 33%" />
+<col style="width: 33%" />
+</colgroup>
+<thead>
+<tr>
+<th>Proveedor</th>
+<th>URLs consultadas</th>
+<th>Hallazgo relevante</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Gemini API</td>
+<td><code>https://ai.google.dev/gemini-api/terms</code> (redirige a
+<code>https://aistudio.google.com/docs/terms</code>)</td>
+<td>En <em>Unpaid Services</em>, Google usa prompts/respuestas para
+mejorar productos y revisión humana; no enviar información sensible,
+confidencial ni personal. Solo se enviaron agregados sintéticos
+A/B.</td>
+</tr>
+<tr>
+<td>OpenRouter</td>
+<td><code>https://openrouter.ai/terms</code>,
+<code>https://openrouter.ai/docs/guides/privacy/provider-logging</code></td>
+<td>Retención, registro y entrenamiento dependen del proveedor de cada
+endpoint; los modelos gratuitos tienen un ajuste separado. Solo apto
+para datos A/B no sensibles.</td>
+</tr>
+<tr>
+<td>Groq</td>
+<td><code>https://console.groq.com/docs/legal</code>,
+<code>https://console.groq.com/docs/legal/services-agreement</code>,
+<code>https://console.groq.com/docs/legal/ai-policy</code></td>
+<td>Groq Services Agreement: no permite usar Inputs/Outputs para
+entrenar o ajustar modelos salvo permiso o instrucción explícita; el
+índice legal enlaza los Service Specific Terms. Los términos del sitio
+(<code>https://groq.com/terms-of-use</code>) son distintos del contrato
+de API.</td>
+</tr>
+<tr>
+<td>Slack</td>
+<td><code>https://api.slack.com/main-services-agreement</code>,
+<code>https://docs.slack.dev/apis/web-api/rate-limits/</code></td>
+<td>Incoming webhooks: ~1 mensaje/segundo por canal, ráfagas cortas y
+<code>Retry-After</code> ante 429. La prueba local entregó por canal
+<code>generic</code> (no se detectó host Slack).</td>
+</tr>
+<tr>
+<td>Microsoft Teams / Workflows</td>
+<td><code>https://learn.microsoft.com/en-us/microsoftteams/platform/webhooks-and-connectors/how-to/add-incoming-webhook</code>,
+<code>https://learn.microsoft.com/en-us/power-automate/limits-and-config</code></td>
+<td>Conectores entrantes clásicos retirados en mayo de 2026; usar
+Workflows. Límite &gt;4 req/s con backoff; no se usó conector
+personalizado ni licencia prémium. La prueba local entregó por el canal
+<code>teams</code>.</td>
+</tr>
+</tbody>
+</table>
+<p>Estado: la prueba real se hizo solo en local; la entrega real desde
+Vercel Production no se verificó en esta fecha y las URLs de webhook no
+están configuradas allí.</p>
 <h1 id="runbook-diagnóstico-de-la-retención-en-producción">Runbook —
 Diagnóstico de la retención en producción</h1>
 <p><strong>Fecha:</strong> 2026-12-02 <strong>Estado:</strong> cerrado.
