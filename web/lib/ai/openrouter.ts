@@ -3,7 +3,12 @@
 
 import { z } from 'zod';
 import type { AiFacts } from './facts';
-import { parseRetryAfter } from './rate-limit';
+import {
+  isModelCooling,
+  recordModelFailure,
+  recordModelSuccess,
+  retryAfterFromError,
+} from './rate-limit';
 import { logAiCall, logRateLimitHeaders } from './log';
 import { SERVER_ERROR_RETRY_DELAYS_MS, sleep } from './retry';
 
@@ -156,6 +161,10 @@ export async function callOpenRouterChain(
     });
 
   for (const model of models) {
+    if (isModelCooling('openrouter', model)) {
+      attempts.push({ model, error: 'model_cooling' });
+      continue;
+    }
     let retries = 0;
     for (;;) {
       const attemptStartedAt = Date.now();
@@ -178,10 +187,6 @@ export async function callOpenRouterChain(
           // El cuerpo del error de OpenRouter es corto y no contiene credenciales.
           const detail = await res.text().catch(() => '');
           attempts.push({ model, status: res.status, error: detail.slice(0, 160) });
-          if (res.status === 429) {
-            rateLimited = true;
-            retryAfterSeconds = parseRetryAfter(res.headers.get('retry-after'));
-          }
           // 503 transitorio: backoff 1 s / 2 s sobre el MISMO modelo antes de
           // rendirlo. Los demás errores pasan directo al siguiente modelo.
           if (res.status === 503 && retries < retryDelays.length) {
@@ -189,6 +194,21 @@ export async function callOpenRouterChain(
             retries += 1;
             await sleep(delay);
             continue;
+          }
+          if (res.status === 429) {
+            const retryAfter = retryAfterFromError({ headers: res.headers });
+            rateLimited = true;
+            retryAfterSeconds = retryAfter;
+            recordModelFailure('openrouter', model, {
+              rateLimited: true,
+              retryAfterSeconds: retryAfter,
+            });
+          } else if (
+            res.status >= 500 ||
+            res.status === 408 ||
+            res.status === 425
+          ) {
+            recordModelFailure('openrouter', model);
           }
           break;
         }
@@ -210,6 +230,7 @@ export async function callOpenRouterChain(
         }
         // Con un router la respuesta trae el modelo realmente usado ("openrouter/free").
         const usedModel = typeof payload.model === 'string' && payload.model ? payload.model : model;
+        recordModelSuccess('openrouter', model);
         logAiCall({
           provider: 'openrouter',
           model: usedModel,
@@ -230,6 +251,7 @@ export async function callOpenRouterChain(
       } catch (error) {
         // Timeout, red o body inválido: probamos el siguiente modelo (§11.3).
         attempts.push({ model, error: error instanceof Error ? error.name : 'unknown_error' });
+        recordModelFailure('openrouter', model);
         break;
       }
     }

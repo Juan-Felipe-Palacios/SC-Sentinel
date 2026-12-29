@@ -27,9 +27,9 @@ Escenarios predefinidos con playbook. Regla transversal del spec §8.1: **nunca 
 ## 4. IA en `degraded` persistente
 
 1. Confirmar con `/api/ai/analyze` (bajo demanda) si devuelve `status:"degraded"`.
-2. Revisar los logs de Vercel con los eventos de IA (tabla 4.1 de `deployment.md`): `ai_chain_failed` (modelo + status por intento), `ai_provider_fallback` (motivo del cambio de proveedor) y `ai_ratelimit` (headers `x-ratelimit-*` para anticipar un 429).
+2. Revisar los logs de Vercel con los eventos de IA (tabla 4.1 de `deployment.md`): `ai_chain_failed` (modelo + status por intento), `ai_provider_fallback` (motivo del cambio de proveedor), `ai_ratelimit` (headers `x-ratelimit-*` para anticipar un 429), `ai_rate_limited` y `ai_circuit_open` (modelo enfriado o con circuit breaker abierto).
 3. Verificar la cadena de fallback completa: Gemini (`gemini-3.6-flash`/`3.5-flash`/`3.5-flash-lite`) → OpenRouter (`:free`) → Groq (`gpt-oss-120b`/`20b`); probar los keys individualmente (solo server-side).
-4. Si es límite de cuota del free tier: esperar ventana; el sistema permanece 100% determinista (no es out-of-service). El cron de IA reintenta cada 30 min con dedup por `facts_hash` y un cooldown por proveedor (1–5 min) respeta `Retry-After`.
+4. Si es límite de cuota del free tier: esperar ventana; el sistema permanece 100% determinista (no es out-of-service). El cron de IA reintenta cada 30 min con dedup por `facts_hash`. El enrutamiento enfría solo el modelo afectado (429 con `Retry-After`/`X-RateLimit-Reset`, 1–5 min) y abre el circuit breaker del modelo tras 2 fallos de disponibilidad (30 s con backoff hasta 300 s); la cadena prueba el siguiente modelo del proveedor antes de cambiar de proveedor.
 
 ## 5. Violación de privacidad (IP real/hostname en la nube)
 
@@ -54,7 +54,7 @@ Escenarios predefinidos con playbook. Regla transversal del spec §8.1: **nunca 
 |---|---|---|
 | Vercel caído | Sin dashboard ni ingesta | Spool absorbe todo (hasta 500 MB/7 d); al volver drena |
 | Neon caído / cold start | POST con error temporal | Backoff del agente; dashboard vacío temporal |
-| Un proveedor IA sin servicio (Gemini/OpenRouter/Groq) | `ai_status: degraded` | La cadena salta al siguiente proveedor; si caen todos, producto sigue 100% determinista |
+| Un modelo IA sin servicio (5xx/timeout) o sin cuota (429) | `ai_status: degraded` solo si fallan todos | El circuit breaker salta ese modelo y la cadena prueba el siguiente modelo del proveedor y luego el siguiente proveedor; si caen todos, el producto sigue 100% determinista |
 
 ## Post-mortems (obligatorio si hay pérdida de datos)
 

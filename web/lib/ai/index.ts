@@ -34,11 +34,18 @@ export {
   type ProviderEntry,
 } from './providers';
 export {
+  DEFAULT_CIRCUIT_COOLDOWN_MS,
+  DEFAULT_CIRCUIT_FAILURE_THRESHOLD,
   DEFAULT_RATE_LIMIT_COOLDOWN_MS,
+  MAX_CIRCUIT_COOLDOWN_MS,
+  isCircuitOpen,
   isCooling,
+  isModelCooling,
   isRateLimitError,
   markRateLimited,
   parseRetryAfter,
+  recordModelFailure,
+  recordModelSuccess,
   resetRateLimits,
 } from './rate-limit';
 export { canonicalJson, factsHash } from './hash';

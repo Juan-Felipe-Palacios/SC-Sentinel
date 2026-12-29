@@ -46473,6 +46473,13 @@ evaluación y <code>alert_rule_state</code> (90 días). Se documenta
 <li>(Web) Contrato OpenAPI 3.1 (<code>docs/api/openapi.yaml</code>),
 <code>GET /api/openapi</code> y visor <code>/docs/api</code> solo para
 administración con CSP mínima.</li>
+<li>(Web/IA) Enrutamiento multi-proveedor con fallback automático y
+circuit breaker por modelo en análisis y chat: el 429 enfría solo el
+modelo afectado (<code>Retry-After</code> o
+<code>X-RateLimit-Reset</code>) y la cadena prueba el siguiente modelo
+del proveedor antes de cambiar de proveedor; 2 fallos de disponibilidad
+abren el circuito 30 s con backoff hasta 300 s y half-open; un éxito lo
+cierra. Log nuevo <code>ai_circuit_open</code>.</li>
 </ul>
 <h3 id="changed">Changed</h3>
 <ul>
@@ -47528,7 +47535,14 @@ log de IA (diagnóstico sin secretos)</h3>
 <tr>
 <td><code>ai_rate_limited</code></td>
 <td>429 detectado</td>
-<td><code>target</code>, <code>retry_after_s</code>,
+<td><code>target</code> (<code>proveedor:modelo</code> o proveedor si
+todos sus modelos están enfriados), <code>retry_after_s</code>,
+<code>cooldown_ms</code></td>
+</tr>
+<tr>
+<td><code>ai_circuit_open</code></td>
+<td>circuit breaker abierto por fallos de disponibilidad</td>
+<td><code>target</code>, <code>failures</code>,
 <code>cooldown_ms</code></td>
 </tr>
 <tr>
@@ -51667,8 +51681,10 @@ devuelve <code>status:"degraded"</code>.</li>
 <li>Revisar los logs de Vercel con los eventos de IA (tabla 4.1 de
 <code>deployment.md</code>): <code>ai_chain_failed</code> (modelo +
 status por intento), <code>ai_provider_fallback</code> (motivo del
-cambio de proveedor) y <code>ai_ratelimit</code> (headers
-<code>x-ratelimit-*</code> para anticipar un 429).</li>
+cambio de proveedor), <code>ai_ratelimit</code> (headers
+<code>x-ratelimit-*</code> para anticipar un 429),
+<code>ai_rate_limited</code> y <code>ai_circuit_open</code> (modelo
+enfriado o con circuit breaker abierto).</li>
 <li>Verificar la cadena de fallback completa: Gemini
 (<code>gemini-3.6-flash</code>/<code>3.5-flash</code>/<code>3.5-flash-lite</code>)
 → OpenRouter (<code>:free</code>) → Groq
@@ -51676,8 +51692,12 @@ cambio de proveedor) y <code>ai_ratelimit</code> (headers
 individualmente (solo server-side).</li>
 <li>Si es límite de cuota del free tier: esperar ventana; el sistema
 permanece 100% determinista (no es out-of-service). El cron de IA
-reintenta cada 30 min con dedup por <code>facts_hash</code> y un
-cooldown por proveedor (1–5 min) respeta <code>Retry-After</code>.</li>
+reintenta cada 30 min con dedup por <code>facts_hash</code>. El
+enrutamiento enfría solo el modelo afectado (429 con
+<code>Retry-After</code>/<code>X-RateLimit-Reset</code>, 1–5 min) y abre
+el circuit breaker del modelo tras 2 fallos de disponibilidad (30 s con
+backoff hasta 300 s); la cadena prueba el siguiente modelo del proveedor
+antes de cambiar de proveedor.</li>
 </ol>
 <h2 id="violación-de-privacidad-ip-realhostname-en-la-nube">5. Violación
 de privacidad (IP real/hostname en la nube)</h2>
@@ -51737,10 +51757,11 @@ de proveedor (Vercel / Neon / proveedores IA)</h2>
 <td>Backoff del agente; dashboard vacío temporal</td>
 </tr>
 <tr>
-<td>Un proveedor IA sin servicio (Gemini/OpenRouter/Groq)</td>
-<td><code>ai_status: degraded</code></td>
-<td>La cadena salta al siguiente proveedor; si caen todos, producto
-sigue 100% determinista</td>
+<td>Un modelo IA sin servicio (5xx/timeout) o sin cuota (429)</td>
+<td><code>ai_status: degraded</code> solo si fallan todos</td>
+<td>El circuit breaker salta ese modelo y la cadena prueba el siguiente
+modelo del proveedor y luego el siguiente proveedor; si caen todos, el
+producto sigue 100% determinista</td>
 </tr>
 </tbody>
 </table>
@@ -67837,9 +67858,11 @@ contrato</td>
 </tr>
 <tr>
 <td>Límite de cuota free (Gemini/OpenRouter/Groq)</td>
-<td>cooldown por proveedor (429 + <code>Retry-After</code>) + cadena de
-fallback; presupuesto diario opcional <code>AI_DAILY_CALL_BUDGET</code>;
-agotado → modo determinista puro</td>
+<td>cooldown por modelo (429 +
+<code>Retry-After</code>/<code>X-RateLimit-Reset</code>), circuit
+breaker por modelo ante fallos de disponibilidad + cadena de fallback;
+presupuesto diario opcional <code>AI_DAILY_CALL_BUDGET</code>; agotado →
+modo determinista puro</td>
 </tr>
 <tr>
 <td>DB fría (Neon cold start)</td>
@@ -68054,9 +68077,19 @@ colgado no se coma el budget de la función).</li>
 (<code>gemini-3.6-flash</code> → <code>gemini-3.5-flash</code> →
 <code>gemini-3.5-flash-lite</code>) → OpenRouter (<code>:free</code>) →
 Groq (<code>gpt-oss-120b</code> → <code>gpt-oss-20b</code>), saltando
-los proveedores en cooldown por 429.</li>
-<li>Backoff exponencial 1 s / 2 s ante 5xx/503; el 429 activa cooldown
-por proveedor respetando <code>Retry-After</code>.</li>
+los modelos en cooldown o con el circuito abierto.</li>
+<li>Enrutamiento por modelo: el 429 enfría solo el modelo afectado
+respetando <code>Retry-After</code> (o <code>X-RateLimit-Reset</code> si
+es epoch) y la cadena prueba el siguiente modelo del mismo proveedor
+antes de cambiar de proveedor. El cooldown agregado del proveedor solo
+se marca si todos sus modelos quedaron enfriados.</li>
+<li>Circuit breaker por modelo: 2 fallos de disponibilidad consecutivos
+(5xx, 408/425, timeout o red) abren el circuito 30 s con backoff
+exponencial 30 s → 60 s → 120 s → 240 s → tope 300 s; al vencer pasa a
+half-open (un intento de prueba) y un éxito lo cierra y limpia los
+fallos. Aplica al pipeline de análisis y al chat.</li>
+<li>Backoff exponencial 1 s / 2 s ante 5xx/503 dentro del mismo
+modelo.</li>
 <li>Si todos fallan: <code>ai_status=degraded</code>, el sistema sigue
 funcionando 100%.</li>
 <li>Presupuesto diario opcional de llamadas:
@@ -68069,7 +68102,8 @@ además por el schema de salida).</li>
 modelo, tokens de entrada/salida, latencia),
 <code>ai_provider_fallback</code> (motivo del cambio),
 <code>ai_ratelimit</code> (headers <code>x-ratelimit-*</code>),
-<code>ai_rate_limited</code>, <code>ai_cron</code>.</li>
+<code>ai_rate_limited</code>, <code>ai_circuit_open</code>,
+<code>ai_cron</code>.</li>
 </ul>
 <h3 id="almacenamiento">11.4 Almacenamiento</h3>
 <ul>
@@ -68984,9 +69018,10 @@ hay ventanas nuevas desde el último análisis (§5.4, §11.3).</li>
 <li>Cadena multi-proveedor (§11.3): Gemini (<code>3.6-flash</code> →
 <code>3.5-flash</code> → <code>3.5-flash-lite</code>, timeout 15 s) →
 OpenRouter (<code>:free</code>) → Groq (<code>gpt-oss-120b</code> →
-<code>20b</code>), con cooldown por proveedor ante 429 (respeta
-<code>Retry-After</code>) y backoff exponencial 1 s / 2 s ante
-5xx/503.</li>
+<code>20b</code>), con cooldown por modelo ante 429 (respeta
+<code>Retry-After</code>/<code>X-RateLimit-Reset</code>), circuit
+breaker por modelo (umbral 2 fallos, backoff 30 s → 300 s, half-open) y
+backoff exponencial 1 s / 2 s ante 5xx/503.</li>
 <li>Presupuesto diario opcional <code>AI_DAILY_CALL_BUDGET</code>; dedup
 por <code>facts_hash</code> (5 min) en
 <code>/api/ai/analyze</code>.</li>
@@ -68995,8 +69030,9 @@ por <code>facts_hash</code> (5 min) en
 <code>json_validate_failed</code>).</li>
 <li>Logging estructurado sin secretos: <code>ai_call</code>,
 <code>ai_provider_fallback</code>, <code>ai_ratelimit</code>,
-<code>ai_rate_limited</code>, <code>ai_cron</code>,
-<code>chat_ok</code>, <code>chat_fallback</code>.</li>
+<code>ai_rate_limited</code>, <code>ai_circuit_open</code>,
+<code>ai_cron</code>, <code>chat_ok</code>,
+<code>chat_fallback</code>.</li>
 <li>Chat: contexto acotado a 8 mensajes / 1.200 chars por mensaje;
 límite de invitados 100 chats/día (además de rate limits por
 minuto/hora).</li>

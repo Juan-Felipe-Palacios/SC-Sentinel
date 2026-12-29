@@ -13,9 +13,12 @@ import {
 } from '@/lib/ai/providers';
 import {
   isCooling,
+  isModelCooling,
   isRateLimitError,
   markRateLimited,
   parseRetryAfter,
+  recordModelFailure,
+  recordModelSuccess,
   retryAfterFromError,
 } from '@/lib/ai/rate-limit';
 import {
@@ -380,11 +383,22 @@ function buildChatChain(init: Pick<ChatLlmInit, 'provider' | 'models'>): Provide
   return buildProviderChain({ models: init.models });
 }
 
+/** Fallo de disponibilidad del modelo (red, timeout, 408/425 o 5xx). */
+function isChatAvailabilityFailure(status: number | undefined): boolean {
+  return (
+    status === undefined ||
+    status === 408 ||
+    status === 425 ||
+    (status >= 500 && status <= 599)
+  );
+}
+
 /**
  * Genera la respuesta del asistente. Emite `delta` durante el stream y un
  * último evento `usage` con el modelo efectivo y los tokens consumidos.
- * Ante un 429 marca al proveedor en cooldown y sigue con el siguiente de la
- * cadena en lugar de fallar la conversación.
+ * Ante un 429 o un fallo repetido de disponibilidad enfría solo ese modelo y
+ * sigue con el siguiente modelo/proveedor de la cadena en lugar de fallar la
+ * conversación.
  */
 export async function* streamChatCompletion(
   messages: ChatLlmMessage[],
@@ -401,10 +415,13 @@ export async function* streamChatCompletion(
   let missingKey = false;
   let rateLimited = false;
   let coolingSkipped = false;
+  const isEntryUnavailable = (entry: ProviderEntry): boolean =>
+    isCooling(entry.provider) ||
+    entry.models.every((model) => isModelCooling(entry.provider, model));
 
   try {
     for (const entry of chain) {
-      if (isCooling(entry.provider)) {
+      if (isEntryUnavailable(entry)) {
         coolingSkipped = true;
         continue;
       }
@@ -416,7 +433,14 @@ export async function* streamChatCompletion(
         continue;
       }
 
+      let entryRateLimited = false;
+      let entryRetryAfterSeconds: number | null = null;
+
       for (const model of entry.models) {
+        if (isModelCooling(entry.provider, model)) {
+          coolingSkipped = true;
+          continue;
+        }
         let emitted = false;
         try {
           const stream =
@@ -447,23 +471,48 @@ export async function* streamChatCompletion(
             if (chunk.type === 'delta') emitted = true;
             yield chunk;
           }
+          recordModelSuccess(entry.provider, model);
           return;
         } catch (error) {
           if (isAbortError(error) || emitted) throw error;
           lastError = error;
 
-          const status = error instanceof ChatLlmError ? error.status : undefined;
+          const status =
+            error instanceof ChatLlmError && error.status !== undefined
+              ? error.status
+              : providerStatus(error);
           if (status === 429 || isRateLimitError(error)) {
-            rateLimited = true;
-            markRateLimited(
-              entry.provider,
+            const retryAfter =
               error instanceof ChatLlmError
-                ? error.retryAfterSeconds
-                : retryAfterFromError(error)
-            );
-            break; // cuota agotada: salta al siguiente proveedor
+                ? error.retryAfterSeconds ?? retryAfterFromError(error)
+                : retryAfterFromError(error);
+            rateLimited = true;
+            entryRateLimited = true;
+            if (
+              retryAfter !== null &&
+              (entryRetryAfterSeconds === null || retryAfter > entryRetryAfterSeconds)
+            ) {
+              entryRetryAfterSeconds = retryAfter;
+            }
+            recordModelFailure(entry.provider, model, {
+              rateLimited: true,
+              retryAfterSeconds: retryAfter,
+            });
+            continue; // cuota agotada del modelo: prueba el siguiente del proveedor
+          }
+          if (isChatAvailabilityFailure(status)) {
+            recordModelFailure(entry.provider, model);
           }
         }
+      }
+
+      // El cooldown agregado del proveedor solo se marca si todos sus modelos
+      // quedaron enfriados por cuota en este intento.
+      if (
+        entryRateLimited &&
+        entry.models.every((model) => isModelCooling(entry.provider, model))
+      ) {
+        markRateLimited(entry.provider, entryRetryAfterSeconds);
       }
 
       // Fase 4: registra por qué se abandonó este proveedor (sin secretos).
@@ -471,7 +520,7 @@ export async function* streamChatCompletion(
       // `continue` de cooling/missing-key no llegan acá).
       const nextEntry = chain
         .slice(chain.indexOf(entry) + 1)
-        .find((candidate) => !isCooling(candidate.provider));
+        .find((candidate) => !isEntryUnavailable(candidate));
       if (nextEntry) {
         const fallbackReason =
           (lastError instanceof ChatLlmError && lastError.status === 429) ||

@@ -26,6 +26,11 @@ aditivas (0025 a 0030) y todas las banderas `FEATURE_*` quedan apagadas por defe
   línea base con polling/ack.
 - (Web) Contrato OpenAPI 3.1 (`docs/api/openapi.yaml`), `GET /api/openapi` y visor
   `/docs/api` solo para administración con CSP mínima.
+- (Web/IA) Enrutamiento multi-proveedor con fallback automático y circuit breaker por
+  modelo en análisis y chat: el 429 enfría solo el modelo afectado (`Retry-After` o
+  `X-RateLimit-Reset`) y la cadena prueba el siguiente modelo del proveedor antes de
+  cambiar de proveedor; 2 fallos de disponibilidad abren el circuito 30 s con backoff
+  hasta 300 s y half-open; un éxito lo cierra. Log nuevo `ai_circuit_open`.
 
 ### Changed
 - Migraciones aditivas 0025 a 0030. Retención nueva: `anomaly_candidates` y

@@ -7,8 +7,11 @@ import Groq from 'groq-sdk';
 import type { AiFacts } from './facts';
 import {
   isCooling,
+  isModelCooling,
   isRateLimitError,
   markRateLimited,
+  recordModelFailure,
+  recordModelSuccess,
   retryAfterFromError,
 } from './rate-limit';
 import { logAiCall, logRateLimitHeaders } from './log';
@@ -72,7 +75,8 @@ const GEMINI_TIMEOUT_MS = 15_000;
 
 /** Status HTTP del error del proveedor, si lo expone (ApiError de gemini, GroqError, …). */
 function errorStatus(error: unknown): number | undefined {
-  const status = (error as { status?: unknown } | null)?.status;
+  const candidate = error as { status?: unknown; statusCode?: unknown } | null;
+  const status = candidate?.status ?? candidate?.statusCode;
   return typeof status === 'number' ? status : undefined;
 }
 
@@ -80,6 +84,14 @@ function errorStatus(error: unknown): number | undefined {
 function isRetryableServerError(error: unknown): boolean {
   const status = errorStatus(error);
   return status !== undefined && status >= 500 && status <= 599;
+}
+
+/** Fallo de disponibilidad que alimenta el circuit breaker del modelo. */
+function isAvailabilityFailure(error: unknown): boolean {
+  if (isRateLimitError(error)) return true;
+  const status = errorStatus(error);
+  // Red/timeout sin status, 408/425 o 5xx: el modelo no está disponible.
+  return status === undefined || status === 408 || status === 425 || (status >= 500 && status <= 599);
 }
 
 /**
@@ -224,6 +236,10 @@ export async function callGeminiChain(
   let retryAfterSeconds: number | null = null;
 
   for (const model of models) {
+    if (isModelCooling('gemini', model)) {
+      attempts.push({ model, error: 'model_cooling' });
+      continue;
+    }
     let retries = 0;
     for (;;) {
       const attemptStartedAt = Date.now();
@@ -249,6 +265,7 @@ export async function callGeminiChain(
           attempts.push({ model, error: 'invalid_output' });
           break;
         }
+        recordModelSuccess('gemini', model);
         logAiCall({
           provider: 'gemini',
           model,
@@ -278,6 +295,12 @@ export async function callGeminiChain(
         if (isRateLimitError(error)) {
           rateLimited = true;
           retryAfterSeconds = retryAfterFromError(error);
+          recordModelFailure('gemini', model, {
+            rateLimited: true,
+            retryAfterSeconds,
+          });
+        } else if (isAvailabilityFailure(error)) {
+          recordModelFailure('gemini', model);
         }
         break;
       }
@@ -316,6 +339,10 @@ export async function callGroqChain(
   let retryAfterSeconds: number | null = null;
 
   for (const model of models) {
+    if (isModelCooling('groq', model)) {
+      attempts.push({ model, error: 'model_cooling' });
+      continue;
+    }
     let retries = 0;
     for (;;) {
       const attemptStartedAt = Date.now();
@@ -353,6 +380,7 @@ export async function callGroqChain(
           break;
         }
         const usedModel = typeof completion.model === 'string' && completion.model ? completion.model : model;
+        recordModelSuccess('groq', model);
         logAiCall({
           provider: 'groq',
           model: usedModel,
@@ -382,6 +410,12 @@ export async function callGroqChain(
         if (isRateLimitError(error)) {
           rateLimited = true;
           retryAfterSeconds = retryAfterFromError(error);
+          recordModelFailure('groq', model, {
+            rateLimited: true,
+            retryAfterSeconds,
+          });
+        } else if (isAvailabilityFailure(error)) {
+          recordModelFailure('groq', model);
         }
         break;
       }
@@ -431,9 +465,12 @@ export async function callAiChain(
 
   let rateLimited = false;
   let retryAfterSeconds: number | null = null;
+  const isEntryUnavailable = (entry: ProviderEntry): boolean =>
+    isCooling(entry.provider) ||
+    entry.models.every((model) => isModelCooling(entry.provider, model));
 
   for (const entry of chain) {
-    if (isCooling(entry.provider)) continue;
+    if (isEntryUnavailable(entry)) continue;
 
     let result: AiChainResult;
     switch (entry.provider) {
@@ -465,14 +502,18 @@ export async function callAiChain(
     if (result.rateLimited) {
       rateLimited = true;
       retryAfterSeconds = result.retryAfterSeconds ?? retryAfterSeconds;
-      markRateLimited(entry.provider, result.retryAfterSeconds);
+      // El cooldown es por modelo; el agregado del proveedor solo se marca
+      // cuando todos sus modelos quedaron enfriados.
+      if (entry.models.every((model) => isModelCooling(entry.provider, model))) {
+        markRateLimited(entry.provider, result.retryAfterSeconds);
+      }
     }
 
     // Fase 4: motivo del cambio de proveedor, para diagnosticar en producción
     // por qué se abandonó el primario (sin secretos).
     const nextEntry = chain
       .slice(chain.indexOf(entry) + 1)
-      .find((candidate) => !isCooling(candidate.provider));
+      .find((candidate) => !isEntryUnavailable(candidate));
     if (nextEntry) {
       console.log(
         JSON.stringify({
@@ -485,7 +526,7 @@ export async function callAiChain(
     }
   }
 
-  if (chain.length === 0 || chain.every((entry) => isCooling(entry.provider))) {
+  if (chain.length === 0 || chain.every(isEntryUnavailable)) {
     console.warn(
       JSON.stringify({
         event: 'ai_chain_failed',

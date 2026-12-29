@@ -10,6 +10,8 @@ import { logServerError } from '@/lib/logging/error';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
+// La cadena puede intentar varios modelos/proveedores antes del fallback determinista.
+export const maxDuration = 60;
 
 const noStoreHeaders = { 'Cache-Control': 'no-store, max-age=0' };
 

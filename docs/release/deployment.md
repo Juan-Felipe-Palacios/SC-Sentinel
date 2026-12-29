@@ -67,7 +67,8 @@ GitHub (main) ──► Vercel (sc-sentinel.vercel.app)
 | `ai_call` | cada llamada exitosa a un proveedor | `provider`, `model`, `input_tokens`, `output_tokens`, `latency_ms` |
 | `ai_provider_fallback` | el primario falla y se cambia de proveedor | `from`, `to`, `reason` (`rate_limited` \| `error`) |
 | `ai_ratelimit` | respuesta con headers de cuota | `provider`, `model`, headers `x-ratelimit-*` (para anticipar el 429) |
-| `ai_rate_limited` | 429 detectado | `target`, `retry_after_s`, `cooldown_ms` |
+| `ai_rate_limited` | 429 detectado | `target` (`proveedor:modelo` o proveedor si todos sus modelos están enfriados), `retry_after_s`, `cooldown_ms` |
+| `ai_circuit_open` | circuit breaker abierto por fallos de disponibilidad | `target`, `failures`, `cooldown_ms` |
 | `ai_chain_failed` | un proveedor agotó sus modelos | `provider`, `attempts` (modelo + status + mensaje) |
 | `ai_cron` | fin de cada ejecución del cron | `status` (`ok` \| `cached` \| `degraded` \| `no_data`), `duration_ms` |
 | `ai_cron_no_new_data` | early-return por falta de datos | `last_window_start`, `covered_until` |

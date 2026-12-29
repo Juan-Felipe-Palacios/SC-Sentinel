@@ -98,7 +98,7 @@ describe('streamChatCompletion', () => {
     });
   });
 
-  it('salta al siguiente proveedor cuando el primario responde 429', async () => {
+  it('ante 429 prueba el siguiente modelo del mismo proveedor antes de cambiarse', async () => {
     vi.stubEnv('AI_PROVIDER', 'groq');
     vi.stubEnv('GROQ_API_KEY', 'gsk_test');
     vi.stubEnv('OPENROUTER_API_KEY', 'sk-or-test');
@@ -124,13 +124,96 @@ describe('streamChatCompletion', () => {
 
     expect(fetchImpl).toHaveBeenCalledTimes(2);
     expect(String(fetchImpl.mock.calls[0][0])).toContain('api.groq.com');
-    expect(String(fetchImpl.mock.calls[1][0])).toContain('openrouter.ai');
+    expect(String(fetchImpl.mock.calls[1][0])).toContain('api.groq.com');
+    const secondBody = JSON.parse(String((fetchImpl.mock.calls[1][1] as RequestInit).body));
+    expect(secondBody.model).toBe('openai/gpt-oss-20b');
+    expect(chunks.at(-1)).toMatchObject({
+      type: 'usage',
+      provider: 'groq',
+      model: 'openai/gpt-oss-20b',
+    });
+    // El modelo agotado queda en cooldown, pero el proveedor sigue disponible.
+    expect(isCooling('groq')).toBe(false);
+  });
+
+  it('salta al siguiente proveedor cuando todos los modelos del primario responden 429', async () => {
+    vi.stubEnv('AI_PROVIDER', 'groq');
+    vi.stubEnv('GROQ_API_KEY', 'gsk_test');
+    vi.stubEnv('OPENROUTER_API_KEY', 'sk-or-test');
+    vi.stubEnv('GEMINI_API_KEY', '');
+    vi.stubEnv('GOOGLE_AI_API_KEY', '');
+
+    const limit = () =>
+      new Response('rate_limit_exceeded', {
+        status: 429,
+        headers: { 'retry-after': '30' },
+      });
+    const fetchImpl = vi
+      .fn()
+      .mockResolvedValueOnce(limit())
+      .mockResolvedValueOnce(limit())
+      .mockResolvedValueOnce(new Response(sseStream(OK_SSE), { status: 200 }));
+
+    const chunks = [];
+    for await (const chunk of streamChatCompletion(messages, {
+      fetchImpl: fetchImpl as unknown as typeof fetch,
+    })) {
+      chunks.push(chunk);
+    }
+
+    expect(fetchImpl).toHaveBeenCalledTimes(3);
+    expect(String(fetchImpl.mock.calls[0][0])).toContain('api.groq.com');
+    expect(String(fetchImpl.mock.calls[1][0])).toContain('api.groq.com');
+    expect(String(fetchImpl.mock.calls[2][0])).toContain('openrouter.ai');
     expect(chunks.at(-1)).toMatchObject({
       type: 'usage',
       provider: 'openrouter',
     });
     // El proveedor rate-limiteado queda en cooldown para las siguientes llamadas.
     expect(isCooling('groq')).toBe(true);
+  });
+
+  it('abre el circuit breaker del modelo tras dos fallos y lo salta en la llamada siguiente', async () => {
+    vi.stubEnv('AI_PROVIDER', 'groq');
+    vi.stubEnv('GROQ_API_KEY', 'gsk_test');
+    vi.stubEnv('OPENROUTER_API_KEY', '');
+    vi.stubEnv('GEMINI_API_KEY', '');
+    vi.stubEnv('GOOGLE_AI_API_KEY', '');
+
+    const fetchImpl = vi.fn(async (_url: string, init?: RequestInit) => {
+      const body = JSON.parse(String(init?.body)) as { model: string };
+      if (body.model === 'bad-model') {
+        return new Response('upstream error', { status: 503 });
+      }
+      return new Response(sseStream(OK_SSE), { status: 200 });
+    });
+
+    async function drain() {
+      const chunks = [];
+      for await (const chunk of streamChatCompletion(messages, {
+        provider: 'groq',
+        models: ['bad-model', 'good-model'],
+        apiKey: 'test-key',
+        fetchImpl: fetchImpl as unknown as typeof fetch,
+      })) {
+        chunks.push(chunk);
+      }
+      return chunks.at(-1);
+    }
+
+    // Primer fallo del modelo: circuito cerrado, reintenta en la llamada siguiente.
+    expect(await drain()).toMatchObject({ model: 'good-model' });
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+    // Segundo fallo: se abre el circuito del modelo (no del proveedor).
+    expect(await drain()).toMatchObject({ model: 'good-model' });
+    expect(fetchImpl).toHaveBeenCalledTimes(4);
+    // Tercera llamada: `bad-model` se salta y solo se invoca `good-model`.
+    expect(await drain()).toMatchObject({ model: 'good-model' });
+    expect(fetchImpl).toHaveBeenCalledTimes(5);
+    const lastBody = JSON.parse(
+      String((fetchImpl.mock.calls[4][1] as RequestInit).body)
+    ) as { model: string };
+    expect(lastBody.model).toBe('good-model');
   });
 
   it('registra el status HTTP del proveedor en chat_fallback', async () => {

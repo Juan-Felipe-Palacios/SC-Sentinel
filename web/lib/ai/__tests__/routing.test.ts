@@ -4,7 +4,14 @@ import {
   callAiChain,
   PROVIDER_DEFAULT_MODELS,
 } from '@/lib/ai/providers';
-import { isCooling, markRateLimited, resetRateLimits } from '@/lib/ai/rate-limit';
+import {
+  DEFAULT_CIRCUIT_FAILURE_THRESHOLD,
+  isCooling,
+  isModelCooling,
+  markRateLimited,
+  recordModelFailure,
+  resetRateLimits,
+} from '@/lib/ai/rate-limit';
 import type { AiFacts } from '@/lib/ai/facts';
 
 const facts: AiFacts = {
@@ -164,6 +171,55 @@ describe('callAiChain multi-proveedor', () => {
     expect(result.rateLimited).toBe(true);
     expect(result.output).toBeNull();
     expect(isCooling('groq')).toBe(true);
+  });
+
+  it('ante 429 en un modelo de Gemini prueba el siguiente modelo del mismo proveedor', async () => {
+    vi.stubEnv('AI_PROVIDER', 'gemini');
+    vi.stubEnv('GEMINI_API_KEY', 'goog_x');
+    vi.stubEnv('GROQ_API_KEY', '');
+    vi.stubEnv('OPENROUTER_API_KEY', '');
+
+    const generateContent = vi
+      .fn()
+      .mockRejectedValueOnce(rateLimitError())
+      .mockResolvedValueOnce({ text: JSON.stringify(validOutput) });
+    const geminiClient = { models: { generateContent } };
+
+    const result = await callAiChain(facts, { geminiClient });
+
+    expect(result.ok).toBe(true);
+    expect(result.model).toBe('gemini-3.5-flash');
+    expect(generateContent).toHaveBeenCalledTimes(2);
+    expect(generateContent.mock.calls[0][0].model).toBe('gemini-3.6-flash');
+    expect(generateContent.mock.calls[1][0].model).toBe('gemini-3.5-flash');
+    // Solo se enfría el modelo que devolvió 429; el proveedor sigue disponible.
+    expect(isModelCooling('gemini', 'gemini-3.6-flash', Date.now())).toBe(true);
+    expect(isCooling('gemini')).toBe(false);
+    expect(isModelCooling('gemini', 'gemini-3.5-flash', Date.now())).toBe(false);
+  });
+
+  it('salta un modelo con el circuito abierto y usa el siguiente del proveedor', async () => {
+    vi.stubEnv('AI_PROVIDER', 'gemini');
+    vi.stubEnv('GEMINI_API_KEY', 'goog_x');
+    vi.stubEnv('GROQ_API_KEY', '');
+    vi.stubEnv('OPENROUTER_API_KEY', '');
+
+    for (let i = 0; i < DEFAULT_CIRCUIT_FAILURE_THRESHOLD; i++) {
+      recordModelFailure('gemini', 'gemini-3.6-flash');
+    }
+    expect(isModelCooling('gemini', 'gemini-3.6-flash', Date.now())).toBe(true);
+
+    const generateContent = vi
+      .fn()
+      .mockResolvedValueOnce({ text: JSON.stringify(validOutput) });
+    const geminiClient = { models: { generateContent } };
+
+    const result = await callAiChain(facts, { geminiClient });
+
+    expect(result.ok).toBe(true);
+    expect(result.model).toBe('gemini-3.5-flash');
+    expect(generateContent).toHaveBeenCalledTimes(1);
+    expect(generateContent.mock.calls[0][0].model).toBe('gemini-3.5-flash');
   });
 
   it('con provider explícito no sale del proveedor indicado', async () => {
