@@ -38,7 +38,11 @@ export const RELEASES: ReleaseNote[] = [
         "Reglas de alerta configurables con DSL validado y motor de evaluación.",
         "Retención y topes de exportación configurables por entorno.",
         "Anomalías contra línea base local de 168 horas e interpretación de IA acotada.",
+        "Enrutamiento de IA multi-proveedor con fallback automático, circuit breaker por modelo y presupuesto global de 48 s en análisis y chat.",
         "Contrato OpenAPI 3.1 y visor /docs/api solo para administración.",
+      ],
+      fixed: [
+        "gemini-3.5-flash-lite como tercer respaldo de Gemini cuando los modelos Flash devuelven 429 o 503.",
       ],
       changed: [
         "Migraciones aditivas 0025 a 0030; retención de candidatos y comandos de línea base: 30 días.",
