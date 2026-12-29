@@ -285,7 +285,7 @@ jobs:
           if ($LASTEXITCODE -ne 0 -or -not $ledger) {
             throw "No se pudo leer docs/release/published-versions.md en $env:TAG"
           }
-          $pattern = '(?m)^\|\s*' + [regex]::Escape($env:TAG) + '\s*\|'
+          $pattern = '(?m)^\|\s*`?' + [regex]::Escape($env:TAG) + '`?\s*\|'
           if ($ledger -notmatch $pattern) {
             throw "El ledger no registra $env:TAG; agregar la fila antes de crear el tag"
           }
