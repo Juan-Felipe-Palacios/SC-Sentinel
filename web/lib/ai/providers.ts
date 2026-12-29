@@ -274,10 +274,9 @@ export async function callGeminiChain(
             responseMimeType: 'application/json',
             temperature: 0.2,
             maxOutputTokens: AI_OUTPUT_MAX_TOKENS,
-            abortSignal:
-              init.deadline !== undefined
-                ? AbortSignal.timeout(Math.max(1, Math.min(GEMINI_TIMEOUT_MS, attemptBudgetMs)))
-                : undefined,
+            abortSignal: AbortSignal.timeout(
+              Math.max(1, Math.min(GEMINI_TIMEOUT_MS, attemptBudgetMs))
+            ),
           },
         });
         const raw = typeof response.text === 'function' ? response.text() : response.text;
@@ -310,10 +309,19 @@ export async function callGeminiChain(
           },
         };
       } catch (error) {
+        if (isRateLimitError(error)) {
+          attempts.push({ model, ...describeAiError(error) });
+          rateLimited = true;
+          retryAfterSeconds = retryAfterFromError(error);
+          recordModelFailure('gemini', model, {
+            rateLimited: true,
+            retryAfterSeconds,
+          });
+          break;
+        }
         // 5xx transitorio (p. ej. gemini 503 "high demand"): backoff 1 s / 2 s.
         if (
           retries < retryDelays.length &&
-          !isRateLimitError(error) &&
           isRetryableServerError(error) &&
           remainingMs(init.deadline) > retryDelays[retries] + MIN_ATTEMPT_BUDGET_MS
         ) {
@@ -322,15 +330,13 @@ export async function callGeminiChain(
           await sleep(delay);
           continue;
         }
+        // Un corte por presupuesto no es fallo del modelo: no alimenta el circuito.
+        if (init.deadline !== undefined && remainingMs(init.deadline) < MIN_ATTEMPT_BUDGET_MS) {
+          attempts.push({ model, error: 'deadline_exceeded' });
+          break;
+        }
         attempts.push({ model, ...describeAiError(error) });
-        if (isRateLimitError(error)) {
-          rateLimited = true;
-          retryAfterSeconds = retryAfterFromError(error);
-          recordModelFailure('gemini', model, {
-            rateLimited: true,
-            retryAfterSeconds,
-          });
-        } else if (isAvailabilityStatus(errorStatus(error))) {
+        if (isAvailabilityStatus(errorStatus(error))) {
           recordModelFailure('gemini', model);
         }
         break;
@@ -444,10 +450,19 @@ export async function callGroqChain(
           },
         };
       } catch (error) {
+        if (isRateLimitError(error)) {
+          attempts.push({ model, ...describeAiError(error) });
+          rateLimited = true;
+          retryAfterSeconds = retryAfterFromError(error);
+          recordModelFailure('groq', model, {
+            rateLimited: true,
+            retryAfterSeconds,
+          });
+          break;
+        }
         // 5xx transitorio: backoff 1 s / 2 s antes de pasar al siguiente modelo.
         if (
           retries < retryDelays.length &&
-          !isRateLimitError(error) &&
           isRetryableServerError(error) &&
           remainingMs(init.deadline) > retryDelays[retries] + MIN_ATTEMPT_BUDGET_MS
         ) {
@@ -456,15 +471,13 @@ export async function callGroqChain(
           await sleep(delay);
           continue;
         }
+        // Un corte por presupuesto no es fallo del modelo: no alimenta el circuito.
+        if (init.deadline !== undefined && remainingMs(init.deadline) < MIN_ATTEMPT_BUDGET_MS) {
+          attempts.push({ model, error: 'deadline_exceeded' });
+          break;
+        }
         attempts.push({ model, ...describeAiError(error) });
-        if (isRateLimitError(error)) {
-          rateLimited = true;
-          retryAfterSeconds = retryAfterFromError(error);
-          recordModelFailure('groq', model, {
-            rateLimited: true,
-            retryAfterSeconds,
-          });
-        } else if (isAvailabilityStatus(errorStatus(error))) {
+        if (isAvailabilityStatus(errorStatus(error))) {
           recordModelFailure('groq', model);
         }
         break;
@@ -603,7 +616,7 @@ export async function callAiChain(
         chain: chain.map((entry) => entry.provider),
       })
     );
-  } else if (budgetExhausted || chainDeadline - Date.now() < MIN_ATTEMPT_BUDGET_MS) {
+  } else if (budgetExhausted || remainingMs(chainDeadline) < MIN_ATTEMPT_BUDGET_MS) {
     console.warn(
       JSON.stringify({
         event: 'ai_chain_failed',

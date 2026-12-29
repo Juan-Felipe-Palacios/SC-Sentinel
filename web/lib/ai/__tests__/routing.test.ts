@@ -262,6 +262,8 @@ describe('callAiChain multi-proveedor', () => {
     expect(generateContent).toHaveBeenCalledTimes(1);
     expect(fetchImpl).toHaveBeenCalledTimes(1);
     expect(elapsed).toBeLessThan(1_000);
+    // El corte por presupuesto no cuenta como fallo del modelo.
+    expect(isModelCooling('gemini', 'gemini-3.6-flash')).toBe(false);
   });
 
   it('corta la cadena al agotar el presupuesto sin probar todos los modelos', async () => {
@@ -301,6 +303,9 @@ describe('callAiChain multi-proveedor', () => {
     expect(generateContent).toHaveBeenCalledTimes(1);
     expect(fetchImpl).toHaveBeenCalledTimes(1);
     expect(elapsed).toBeLessThan(1_000);
+    // Los cortes por presupuesto no abren el circuit breaker de los modelos.
+    expect(isModelCooling('gemini', 'gemini-3.6-flash')).toBe(false);
+    expect(isModelCooling('openrouter', 'openrouter/free')).toBe(false);
   });
 
   it('con provider explícito no sale del proveedor indicado', async () => {

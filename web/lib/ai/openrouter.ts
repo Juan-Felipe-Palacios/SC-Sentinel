@@ -268,6 +268,11 @@ export async function callOpenRouterChain(
           },
         };
       } catch (error) {
+        // Un corte por presupuesto no es fallo del modelo: no alimenta el circuito.
+        if (init.deadline !== undefined && remainingMs(init.deadline) < MIN_ATTEMPT_BUDGET_MS) {
+          attempts.push({ model, error: 'deadline_exceeded' });
+          break;
+        }
         // Timeout, red o body inválido: probamos el siguiente modelo (§11.3).
         attempts.push({ model, error: error instanceof Error ? error.name : 'unknown_error' });
         recordModelFailure('openrouter', model);
