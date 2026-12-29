@@ -281,7 +281,7 @@ jobs:
           if ($type -ne 'tag') {
             throw "El tag $env:TAG no es anotado (objeto '$type'). Crear con: git tag -a $env:TAG -m 'SC-Sentinel $env:TAG'"
           }
-          $ledger = gh api "repos/$repo/contents/docs/release/published-versions.md?ref=$env:TAG" -H 'Accept: application/vnd.github.raw'
+          $ledger = (gh api "repos/$repo/contents/docs/release/published-versions.md?ref=$env:TAG" -H 'Accept: application/vnd.github.raw') -join "`n"
           if ($LASTEXITCODE -ne 0 -or -not $ledger) {
             throw "No se pudo leer docs/release/published-versions.md en $env:TAG"
           }
