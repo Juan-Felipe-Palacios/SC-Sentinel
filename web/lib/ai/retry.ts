@@ -7,6 +7,16 @@
 /** Esperas entre reintentos, en orden. Fuera de este arreglo no se reintenta. */
 export const SERVER_ERROR_RETRY_DELAYS_MS: readonly number[] = [1_000, 2_000];
 
+/** Tiempo mínimo para iniciar un intento; por debajo se rinde el presupuesto. */
+export const MIN_ATTEMPT_BUDGET_MS = 100;
+
+/** Tiempo restante hasta un plazo absoluto (epoch ms); infinito si no hay plazo. */
+export function remainingMs(deadline: number | undefined): number {
+  return deadline === undefined
+    ? Number.POSITIVE_INFINITY
+    : Math.max(0, deadline - Date.now());
+}
+
 export function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }

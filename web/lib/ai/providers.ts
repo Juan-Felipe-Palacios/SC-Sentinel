@@ -17,7 +17,12 @@ import {
   retryAfterFromError,
 } from './rate-limit';
 import { logAiCall, logRateLimitHeaders } from './log';
-import { SERVER_ERROR_RETRY_DELAYS_MS, sleep } from './retry';
+import {
+  MIN_ATTEMPT_BUDGET_MS,
+  SERVER_ERROR_RETRY_DELAYS_MS,
+  remainingMs,
+  sleep,
+} from './retry';
 import {
   AI_OUTPUT_MAX_TOKENS,
   AI_TIMEOUT_MS,
@@ -74,6 +79,14 @@ export function geminiApiKey(env: NodeJS.ProcessEnv = process.env): string | und
 // tope un solo intento se come los 60 s de la función de Vercel. Los Flash sanos
 // responden en 2–4 s.
 const GEMINI_TIMEOUT_MS = 15_000;
+
+/**
+ * Presupuesto total de la cadena de IA: deja margen para la base y el límite
+ * de 60 s de la función de Vercel (`maxDuration`). Se reparte entre los
+ * eslabones disponibles para que un proveedor colgado no deje sin turno a los
+ * respaldos.
+ */
+export const AI_CHAIN_BUDGET_MS = 48_000;
 
 /** 5xx (excluye 429): vale la pena un reintento rápido — suelen ser transitorios. */
 function isRetryableServerError(error: unknown): boolean {
@@ -194,7 +207,10 @@ export interface GroqResponseLike {
 export interface GroqClientLike {
   chat: {
     completions: {
-      create: (args: Record<string, unknown>) => Promise<GroqResponseLike>;
+      create: (
+        args: Record<string, unknown>,
+        options?: { timeout?: number }
+      ) => Promise<GroqResponseLike>;
     };
   };
 }
@@ -207,6 +223,8 @@ export async function callGeminiChain(
     models?: string[];
     apiKey?: string;
     language?: AiLanguage;
+    /** Plazo absoluto (epoch ms) para toda la cadena de este proveedor. */
+    deadline?: number;
     /** Overrides de test: esperas del backoff ante 5xx (default 1 s / 2 s). */
     retryDelaysMs?: number[];
   } = {}
@@ -231,12 +249,21 @@ export async function callGeminiChain(
   let retryAfterSeconds: number | null = null;
 
   for (const model of models) {
+    if (remainingMs(init.deadline) < MIN_ATTEMPT_BUDGET_MS) {
+      attempts.push({ model, error: 'deadline_exceeded' });
+      break;
+    }
     if (isModelCooling('gemini', model)) {
       attempts.push({ model, error: 'model_cooling' });
       continue;
     }
     let retries = 0;
     for (;;) {
+      const attemptBudgetMs = remainingMs(init.deadline);
+      if (attemptBudgetMs < MIN_ATTEMPT_BUDGET_MS) {
+        attempts.push({ model, error: 'deadline_exceeded' });
+        break;
+      }
       const attemptStartedAt = Date.now();
       try {
         const response = await client.models.generateContent({
@@ -247,6 +274,10 @@ export async function callGeminiChain(
             responseMimeType: 'application/json',
             temperature: 0.2,
             maxOutputTokens: AI_OUTPUT_MAX_TOKENS,
+            abortSignal:
+              init.deadline !== undefined
+                ? AbortSignal.timeout(Math.max(1, Math.min(GEMINI_TIMEOUT_MS, attemptBudgetMs)))
+                : undefined,
           },
         });
         const raw = typeof response.text === 'function' ? response.text() : response.text;
@@ -280,7 +311,12 @@ export async function callGeminiChain(
         };
       } catch (error) {
         // 5xx transitorio (p. ej. gemini 503 "high demand"): backoff 1 s / 2 s.
-        if (retries < retryDelays.length && !isRateLimitError(error) && isRetryableServerError(error)) {
+        if (
+          retries < retryDelays.length &&
+          !isRateLimitError(error) &&
+          isRetryableServerError(error) &&
+          remainingMs(init.deadline) > retryDelays[retries] + MIN_ATTEMPT_BUDGET_MS
+        ) {
           const delay = retryDelays[retries];
           retries += 1;
           await sleep(delay);
@@ -314,6 +350,8 @@ export async function callGroqChain(
     models?: string[];
     apiKey?: string;
     language?: AiLanguage;
+    /** Plazo absoluto (epoch ms) para toda la cadena de este proveedor. */
+    deadline?: number;
     /** Overrides de test: esperas del backoff ante 5xx (default 1 s / 2 s). */
     retryDelaysMs?: number[];
   } = {}
@@ -334,24 +372,36 @@ export async function callGroqChain(
   let retryAfterSeconds: number | null = null;
 
   for (const model of models) {
+    if (remainingMs(init.deadline) < MIN_ATTEMPT_BUDGET_MS) {
+      attempts.push({ model, error: 'deadline_exceeded' });
+      break;
+    }
     if (isModelCooling('groq', model)) {
       attempts.push({ model, error: 'model_cooling' });
       continue;
     }
     let retries = 0;
     for (;;) {
+      const attemptBudgetMs = remainingMs(init.deadline);
+      if (attemptBudgetMs < MIN_ATTEMPT_BUDGET_MS) {
+        attempts.push({ model, error: 'deadline_exceeded' });
+        break;
+      }
       const attemptStartedAt = Date.now();
       try {
-        const pending = client.chat.completions.create({
-          model,
-          messages: [
-            { role: 'system', content: systemPrompt },
-            { role: 'user', content: userPrompt(facts) },
-          ],
-          response_format: { type: 'json_object' },
-          temperature: 0.2,
-          max_tokens: AI_OUTPUT_MAX_TOKENS,
-        }) as Promise<GroqResponseLike> & {
+        const pending = client.chat.completions.create(
+          {
+            model,
+            messages: [
+              { role: 'system', content: systemPrompt },
+              { role: 'user', content: userPrompt(facts) },
+            ],
+            response_format: { type: 'json_object' },
+            temperature: 0.2,
+            max_tokens: AI_OUTPUT_MAX_TOKENS,
+          },
+          { timeout: Math.max(1, Math.min(AI_TIMEOUT_MS, attemptBudgetMs)) }
+        ) as Promise<GroqResponseLike> & {
           withResponse?: () => Promise<{ data: GroqResponseLike; response: Response }>;
         };
         // El SDK expone `withResponse()` (headers de cuota). Los mocks de tests
@@ -395,7 +445,12 @@ export async function callGroqChain(
         };
       } catch (error) {
         // 5xx transitorio: backoff 1 s / 2 s antes de pasar al siguiente modelo.
-        if (retries < retryDelays.length && !isRateLimitError(error) && isRetryableServerError(error)) {
+        if (
+          retries < retryDelays.length &&
+          !isRateLimitError(error) &&
+          isRetryableServerError(error) &&
+          remainingMs(init.deadline) > retryDelays[retries] + MIN_ATTEMPT_BUDGET_MS
+        ) {
           const delay = retryDelays[retries];
           retries += 1;
           await sleep(delay);
@@ -435,9 +490,13 @@ export async function callAiChain(
     groqClient?: GroqClientLike;
     fetchImpl?: typeof fetch;
     openRouterApiKey?: string;
+    /** Override del presupuesto global de la cadena (ms), para pruebas. */
+    budgetMs?: number;
   } = {}
 ): Promise<AiChainResult> {
   const language = init.language ?? 'es';
+  const budgetMs = init.budgetMs ?? AI_CHAIN_BUDGET_MS;
+  const chainDeadline = Date.now() + budgetMs;
 
   // Clients/keys inyectados en tests: el proveedor debe entrar en la cadena
   // aunque el entorno no tenga su key.
@@ -460,9 +519,24 @@ export async function callAiChain(
 
   let rateLimited = false;
   let retryAfterSeconds: number | null = null;
+  let budgetExhausted = false;
 
-  for (const entry of chain) {
+  for (let index = 0; index < chain.length; index++) {
+    const entry = chain[index];
+    const now = Date.now();
+    const remaining = chainDeadline - now;
+    if (remaining < MIN_ATTEMPT_BUDGET_MS) {
+      budgetExhausted = true;
+      break;
+    }
     if (isEntryUnavailable(entry)) continue;
+
+    // Reparte el tiempo entre los eslabones disponibles que quedan: si el
+    // primero se cuelga, los respaldos conservan su turno antes de los 60 s.
+    const pendingEntries = chain
+      .slice(index)
+      .filter((candidate) => !isEntryUnavailable(candidate)).length;
+    const entryDeadline = now + Math.floor(remaining / Math.max(1, pendingEntries));
 
     let result: AiChainResult;
     switch (entry.provider) {
@@ -471,6 +545,7 @@ export async function callAiChain(
           client: init.geminiClient,
           models: entry.models,
           language,
+          deadline: entryDeadline,
         });
         break;
       case 'groq':
@@ -478,6 +553,7 @@ export async function callAiChain(
           client: init.groqClient,
           models: entry.models,
           language,
+          deadline: entryDeadline,
         });
         break;
       default:
@@ -486,6 +562,7 @@ export async function callAiChain(
           language,
           fetchImpl: init.fetchImpl,
           apiKey: init.openRouterApiKey,
+          deadline: entryDeadline,
         });
     }
 
@@ -504,7 +581,7 @@ export async function callAiChain(
     // Fase 4: motivo del cambio de proveedor, para diagnosticar en producción
     // por qué se abandonó el primario (sin secretos).
     const nextEntry = chain
-      .slice(chain.indexOf(entry) + 1)
+      .slice(index + 1)
       .find((candidate) => !isEntryUnavailable(candidate));
     if (nextEntry) {
       console.log(
@@ -523,6 +600,15 @@ export async function callAiChain(
       JSON.stringify({
         event: 'ai_chain_failed',
         reason: 'all_providers_cooling',
+        chain: chain.map((entry) => entry.provider),
+      })
+    );
+  } else if (budgetExhausted || chainDeadline - Date.now() < MIN_ATTEMPT_BUDGET_MS) {
+    console.warn(
+      JSON.stringify({
+        event: 'ai_chain_failed',
+        reason: 'deadline_exceeded',
+        budget_ms: budgetMs,
         chain: chain.map((entry) => entry.provider),
       })
     );

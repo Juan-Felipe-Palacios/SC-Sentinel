@@ -19,6 +19,7 @@ export {
   type AiLanguage,
 } from './openrouter';
 export {
+  AI_CHAIN_BUDGET_MS,
   AI_REQUEST_TIMEOUT_MS,
   PROVIDER_DEFAULT_MODELS,
   PROVIDER_FALLBACK_ORDER,

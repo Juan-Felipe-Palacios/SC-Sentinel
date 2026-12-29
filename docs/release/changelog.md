@@ -31,6 +31,9 @@ aditivas (0025 a 0030) y todas las banderas `FEATURE_*` quedan apagadas por defe
   `X-RateLimit-Reset`) y la cadena prueba el siguiente modelo del proveedor antes de
   cambiar de proveedor; 2 fallos de disponibilidad abren el circuito 30 s con backoff
   hasta 300 s y half-open; un éxito lo cierra. Log nuevo `ai_circuit_open`.
+  Presupuesto global de 48 s repartido entre los proveedores disponibles para que un
+  modelo colgado no agote los 60 s de Vercel antes del fallback; el chat no registra
+  fallos de circuito ante timeout o abort.
 
 ### Changed
 - Migraciones aditivas 0025 a 0030. Retención nueva: `anomaly_candidates` y

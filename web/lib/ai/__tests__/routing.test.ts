@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  AI_CHAIN_BUDGET_MS,
   buildProviderChain,
   callAiChain,
   PROVIDER_DEFAULT_MODELS,
@@ -220,6 +221,86 @@ describe('callAiChain multi-proveedor', () => {
     expect(result.model).toBe('gemini-3.5-flash');
     expect(generateContent).toHaveBeenCalledTimes(1);
     expect(generateContent.mock.calls[0][0].model).toBe('gemini-3.5-flash');
+  });
+
+  it('deja margen bajo los 60 s de Vercel con el presupuesto global', () => {
+    expect(AI_CHAIN_BUDGET_MS).toBeGreaterThan(0);
+    expect(AI_CHAIN_BUDGET_MS).toBeLessThanOrEqual(55_000);
+  });
+
+  it('un modelo Gemini colgado agota su parte y deja lugar a OpenRouter', async () => {
+    vi.stubEnv('AI_PROVIDER', 'gemini');
+    vi.stubEnv('GEMINI_API_KEY', 'goog_x');
+    vi.stubEnv('GROQ_API_KEY', '');
+    vi.stubEnv('OPENROUTER_API_KEY', 'sk-or-x');
+
+    const generateContent = vi.fn(
+      (args: { config?: Record<string, unknown> }) =>
+        new Promise<never>((_resolve, reject) => {
+          const signal = args.config?.['abortSignal'] as AbortSignal | undefined;
+          signal?.addEventListener('abort', () => reject(signal.reason));
+        })
+    );
+    const fetchImpl = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({ choices: [{ message: { content: JSON.stringify(validOutput) } }] }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      )
+    );
+
+    const started = Date.now();
+    const result = await callAiChain(facts, {
+      geminiClient: { models: { generateContent } },
+      fetchImpl: fetchImpl as unknown as typeof fetch,
+      budgetMs: 450,
+    });
+    const elapsed = Date.now() - started;
+
+    expect(result.ok).toBe(true);
+    expect(result.model).toBe('openrouter/free');
+    // Solo se intentó el primer modelo Gemini: su plazo se agotó y pasó al respaldo.
+    expect(generateContent).toHaveBeenCalledTimes(1);
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(elapsed).toBeLessThan(1_000);
+  });
+
+  it('corta la cadena al agotar el presupuesto sin probar todos los modelos', async () => {
+    vi.stubEnv('AI_PROVIDER', 'gemini');
+    vi.stubEnv('GEMINI_API_KEY', 'goog_x');
+    vi.stubEnv('GROQ_API_KEY', '');
+    vi.stubEnv('OPENROUTER_API_KEY', 'sk-or-x');
+
+    const generateContent = vi.fn(
+      (args: { config?: Record<string, unknown> }) =>
+        new Promise<never>((_resolve, reject) => {
+          const signal = args.config?.['abortSignal'] as AbortSignal | undefined;
+          signal?.addEventListener('abort', () => reject(signal.reason));
+        })
+    );
+    const fetchImpl = vi.fn(
+      (_url: string, init?: RequestInit) =>
+        new Promise<Response>((_resolve, reject) => {
+          const signal = init?.signal;
+          if (signal?.aborted) {
+            reject(signal.reason);
+            return;
+          }
+          signal?.addEventListener('abort', () => reject(signal?.reason));
+        })
+    );
+
+    const started = Date.now();
+    const result = await callAiChain(facts, {
+      geminiClient: { models: { generateContent } },
+      fetchImpl: fetchImpl as unknown as typeof fetch,
+      budgetMs: 450,
+    });
+    const elapsed = Date.now() - started;
+
+    expect(result.ok).toBe(false);
+    expect(generateContent).toHaveBeenCalledTimes(1);
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(elapsed).toBeLessThan(1_000);
   });
 
   it('con provider explícito no sale del proveedor indicado', async () => {

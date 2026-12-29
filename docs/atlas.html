@@ -46479,7 +46479,10 @@ modelo afectado (<code>Retry-After</code> o
 <code>X-RateLimit-Reset</code>) y la cadena prueba el siguiente modelo
 del proveedor antes de cambiar de proveedor; 2 fallos de disponibilidad
 abren el circuito 30 s con backoff hasta 300 s y half-open; un éxito lo
-cierra. Log nuevo <code>ai_circuit_open</code>.</li>
+cierra. Log nuevo <code>ai_circuit_open</code>. Presupuesto global de 48
+s repartido entre los proveedores disponibles para que un modelo colgado
+no agote los 60 s de Vercel antes del fallback; el chat no registra
+fallos de circuito ante timeout o abort.</li>
 </ul>
 <h3 id="changed">Changed</h3>
 <ul>
@@ -47547,9 +47550,12 @@ todos sus modelos están enfriados), <code>retry_after_s</code>,
 </tr>
 <tr>
 <td><code>ai_chain_failed</code></td>
-<td>un proveedor agotó sus modelos</td>
+<td>un proveedor agotó sus modelos o el presupuesto global de la
+cadena</td>
 <td><code>provider</code>, <code>attempts</code> (modelo + status +
-mensaje)</td>
+mensaje) o <code>reason</code> (<code>all_providers_cooling</code> |
+<code>deadline_exceeded</code>) con <code>budget_ms</code> y
+<code>chain</code></td>
 </tr>
 <tr>
 <td><code>ai_cron</code></td>
@@ -68071,8 +68077,14 @@ class="sourceCode json"><code class="sourceCode json"><span id="cb497-1"><a href
 <li>Cron cada 30 min (§5.4) con early-return si no hay ventanas nuevas
 desde el último análisis, o bajo demanda desde dashboard
 (<code>/api/ai/analyze</code>, §5.3).</li>
-<li>Timeout: 30 segundos (Gemini: 15 s por intento para que un modelo
-colgado no se coma el budget de la función).</li>
+<li>Timeout: presupuesto global de 48 s para toda la cadena (deja margen
+para la base y el límite de 60 s de Vercel), repartido entre los
+proveedores disponibles en partes iguales; cada intento usa como tope el
+tiempo restante de su proveedor (Gemini: 15 s por intento;
+OpenRouter/Groq: 30 s como máximo). Un modelo colgado agota solo su
+parte y la cadena pasa al siguiente proveedor; al vencer el presupuesto
+se registra <code>ai_chain_failed</code> con
+<code>reason=deadline_exceeded</code>.</li>
 <li>Cadena de fallback multi-proveedor: Gemini
 (<code>gemini-3.6-flash</code> → <code>gemini-3.5-flash</code> →
 <code>gemini-3.5-flash-lite</code>) → OpenRouter (<code>:free</code>) →
@@ -69018,7 +69030,8 @@ hay ventanas nuevas desde el último análisis (§5.4, §11.3).</li>
 <li>Cadena multi-proveedor (§11.3): Gemini (<code>3.6-flash</code> →
 <code>3.5-flash</code> → <code>3.5-flash-lite</code>, timeout 15 s) →
 OpenRouter (<code>:free</code>) → Groq (<code>gpt-oss-120b</code> →
-<code>20b</code>), con cooldown por modelo ante 429 (respeta
+<code>20b</code>), con presupuesto global de 48 s repartido entre
+proveedores disponibles, cooldown por modelo ante 429 (respeta
 <code>Retry-After</code>/<code>X-RateLimit-Reset</code>), circuit
 breaker por modelo (umbral 2 fallos, backoff 30 s → 300 s, half-open) y
 backoff exponencial 1 s / 2 s ante 5xx/503.</li>

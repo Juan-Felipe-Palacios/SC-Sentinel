@@ -655,7 +655,7 @@ La IA solo recibe hechos agregados y normalizados:
 ### 11.3 Política de ejecución
 
 - Cron cada 30 min (§5.4) con early-return si no hay ventanas nuevas desde el último análisis, o bajo demanda desde dashboard (`/api/ai/analyze`, §5.3).
-- Timeout: 30 segundos (Gemini: 15 s por intento para que un modelo colgado no se coma el budget de la función).
+- Timeout: presupuesto global de 48 s para toda la cadena (deja margen para la base y el límite de 60 s de Vercel), repartido entre los proveedores disponibles en partes iguales; cada intento usa como tope el tiempo restante de su proveedor (Gemini: 15 s por intento; OpenRouter/Groq: 30 s como máximo). Un modelo colgado agota solo su parte y la cadena pasa al siguiente proveedor; al vencer el presupuesto se registra `ai_chain_failed` con `reason=deadline_exceeded`.
 - Cadena de fallback multi-proveedor: Gemini (`gemini-3.6-flash` → `gemini-3.5-flash` → `gemini-3.5-flash-lite`) → OpenRouter (`:free`) → Groq (`gpt-oss-120b` → `gpt-oss-20b`), saltando los modelos en cooldown o con el circuito abierto.
 - Enrutamiento por modelo: el 429 enfría solo el modelo afectado respetando `Retry-After` (o `X-RateLimit-Reset` si es epoch) y la cadena prueba el siguiente modelo del mismo proveedor antes de cambiar de proveedor. El cooldown agregado del proveedor solo se marca si todos sus modelos quedaron enfriados.
 - Circuit breaker por modelo: 2 fallos de disponibilidad consecutivos (5xx, 408/425, timeout o red) abren el circuito 30 s con backoff exponencial 30 s → 60 s → 120 s → 240 s → tope 300 s; al vencer pasa a half-open (un intento de prueba) y un éxito lo cierra y limpia los fallos. Aplica al pipeline de análisis y al chat.
@@ -1311,7 +1311,7 @@ Neon Postgres · Vercel · Google Gemini · OpenRouter · Groq · MaxMind GeoIP 
 **v2.2 (2026-11-08) — consolidación IA free-tier:**
 
 - Cron de IA de 5 min → **30 min** vía GitHub Actions (`.github/workflows/ai-cron.yml`), con early-return cuando no hay ventanas nuevas desde el último análisis (§5.4, §11.3).
-- Cadena multi-proveedor (§11.3): Gemini (`3.6-flash` → `3.5-flash` → `3.5-flash-lite`, timeout 15 s) → OpenRouter (`:free`) → Groq (`gpt-oss-120b` → `20b`), con cooldown por modelo ante 429 (respeta `Retry-After`/`X-RateLimit-Reset`), circuit breaker por modelo (umbral 2 fallos, backoff 30 s → 300 s, half-open) y backoff exponencial 1 s / 2 s ante 5xx/503.
+- Cadena multi-proveedor (§11.3): Gemini (`3.6-flash` → `3.5-flash` → `3.5-flash-lite`, timeout 15 s) → OpenRouter (`:free`) → Groq (`gpt-oss-120b` → `20b`), con presupuesto global de 48 s repartido entre proveedores disponibles, cooldown por modelo ante 429 (respeta `Retry-After`/`X-RateLimit-Reset`), circuit breaker por modelo (umbral 2 fallos, backoff 30 s → 300 s, half-open) y backoff exponencial 1 s / 2 s ante 5xx/503.
 - Presupuesto diario opcional `AI_DAILY_CALL_BUDGET`; dedup por `facts_hash` (5 min) en `/api/ai/analyze`.
 - Respuesta máxima de análisis 1.000 → **4.000 tokens** (el tope viejo truncaba el JSON y Groq respondía 400 `json_validate_failed`).
 - Logging estructurado sin secretos: `ai_call`, `ai_provider_fallback`, `ai_ratelimit`, `ai_rate_limited`, `ai_circuit_open`, `ai_cron`, `chat_ok`, `chat_fallback`.

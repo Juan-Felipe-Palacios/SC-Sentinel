@@ -258,6 +258,76 @@ describe('streamChatCompletion', () => {
     });
   });
 
+  it('un abort del cliente no registra fallos ni prueba otro modelo', async () => {
+    vi.stubEnv('AI_PROVIDER', 'groq');
+    vi.stubEnv('GROQ_API_KEY', 'gsk_test');
+    vi.stubEnv('OPENROUTER_API_KEY', 'sk-or-test');
+    vi.stubEnv('GEMINI_API_KEY', '');
+    vi.stubEnv('GOOGLE_AI_API_KEY', '');
+
+    const controller = new AbortController();
+    const fetchImpl = vi.fn(
+      (_url: string, init?: RequestInit) =>
+        new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener('abort', () => reject(init.signal?.reason));
+          controller.abort();
+        })
+    );
+
+    async function drain() {
+      const generator = streamChatCompletion(messages, {
+        provider: 'groq',
+        models: ['model-a', 'model-b'],
+        apiKey: 'test-key',
+        signal: controller.signal,
+        fetchImpl: fetchImpl as unknown as typeof fetch,
+      });
+      await generator.next();
+    }
+
+    await expect(drain()).rejects.toThrow();
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(isModelCooling('groq', 'model-a')).toBe(false);
+    expect(isModelCooling('groq', 'model-b')).toBe(false);
+  });
+
+  it('usa X-RateLimit-Reset para enfriar el modelo ante un 429 del chat', async () => {
+    vi.stubEnv('AI_PROVIDER', 'groq');
+    vi.stubEnv('GROQ_API_KEY', 'gsk_test');
+    vi.stubEnv('OPENROUTER_API_KEY', 'sk-or-test');
+    vi.stubEnv('GEMINI_API_KEY', '');
+    vi.stubEnv('GOOGLE_AI_API_KEY', '');
+
+    const reset = String(Date.now() + 120_000);
+    const fetchImpl = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response('quota', {
+          status: 429,
+          headers: { 'x-ratelimit-reset': reset },
+        })
+      )
+      .mockResolvedValueOnce(new Response(sseStream(OK_SSE), { status: 200 }));
+
+    const chunks = [];
+    for await (const chunk of streamChatCompletion(messages, {
+      models: ['rate-model'],
+      fetchImpl: fetchImpl as unknown as typeof fetch,
+    })) {
+      chunks.push(chunk);
+    }
+
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+    expect(String(fetchImpl.mock.calls[0][0])).toContain('api.groq.com');
+    expect(String(fetchImpl.mock.calls[1][0])).toContain('openrouter.ai');
+    expect(chunks.at(-1)).toMatchObject({
+      type: 'usage',
+      provider: 'openrouter',
+    });
+    // Respeta el reset (~120 s) en lugar del cooldown por defecto de 60 s.
+    expect(isModelCooling('groq', 'rate-model', Date.now() + 90_000)).toBe(true);
+  });
+
   it('un timeout no registra fallos ni abre el circuit breaker de los modelos', async () => {
     vi.stubEnv('AI_PROVIDER', 'groq');
     vi.stubEnv('GROQ_API_KEY', 'gsk_test');

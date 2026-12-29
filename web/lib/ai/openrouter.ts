@@ -11,7 +11,12 @@ import {
   retryAfterFromError,
 } from './rate-limit';
 import { logAiCall, logRateLimitHeaders } from './log';
-import { SERVER_ERROR_RETRY_DELAYS_MS, sleep } from './retry';
+import {
+  MIN_ATTEMPT_BUDGET_MS,
+  SERVER_ERROR_RETRY_DELAYS_MS,
+  remainingMs,
+  sleep,
+} from './retry';
 
 // Router de modelos gratuitos de OpenRouter: elige uno disponible que soporte
 // structured outputs, así que no se rompe cuando retiran un modelo `:free`.
@@ -129,6 +134,8 @@ export async function callOpenRouterChain(
     apiKey?: string;
     models?: string[];
     language?: AiLanguage;
+    /** Plazo absoluto (epoch ms) para toda la cadena de este proveedor. */
+    deadline?: number;
     /** Overrides de test: esperas del backoff ante 503 (default 1 s / 2 s). */
     retryDelaysMs?: number[];
   } = {}
@@ -162,12 +169,21 @@ export async function callOpenRouterChain(
     });
 
   for (const model of models) {
+    if (remainingMs(init.deadline) < MIN_ATTEMPT_BUDGET_MS) {
+      attempts.push({ model, error: 'deadline_exceeded' });
+      break;
+    }
     if (isModelCooling('openrouter', model)) {
       attempts.push({ model, error: 'model_cooling' });
       continue;
     }
     let retries = 0;
     for (;;) {
+      const attemptBudgetMs = remainingMs(init.deadline);
+      if (attemptBudgetMs < MIN_ATTEMPT_BUDGET_MS) {
+        attempts.push({ model, error: 'deadline_exceeded' });
+        break;
+      }
       const attemptStartedAt = Date.now();
       try {
         const res = await fetchImpl(
@@ -179,7 +195,9 @@ export async function callOpenRouterChain(
               'Content-Type': 'application/json',
             },
             body: bodyFor(model),
-            signal: AbortSignal.timeout(AI_TIMEOUT_MS),
+            signal: AbortSignal.timeout(
+              Math.max(1, Math.min(AI_TIMEOUT_MS, attemptBudgetMs))
+            ),
           }
         );
         // Fase 4: headers de cuota para anticipar el próximo 429.
@@ -190,7 +208,11 @@ export async function callOpenRouterChain(
           attempts.push({ model, status: res.status, error: detail.slice(0, 160) });
           // 503 transitorio: backoff 1 s / 2 s sobre el MISMO modelo antes de
           // rendirlo. Los demás errores pasan directo al siguiente modelo.
-          if (res.status === 503 && retries < retryDelays.length) {
+          if (
+            res.status === 503 &&
+            retries < retryDelays.length &&
+            remainingMs(init.deadline) > retryDelays[retries] + MIN_ATTEMPT_BUDGET_MS
+          ) {
             const delay = retryDelays[retries];
             retries += 1;
             await sleep(delay);
