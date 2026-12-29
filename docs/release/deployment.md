@@ -36,7 +36,7 @@ GitHub (main) ──► Vercel (sc-sentinel.vercel.app)
 | `ADMIN_SECRET` | Vercel env (server) | contraseña del login admin + `x-sc-admin-secret` para tooling |
 | `AI_PROVIDER` | Vercel env (server, opcional) | `gemini` \| `openrouter` \| `groq`: proveedor **primario** de la cadena. Si falta, se detecta por la key presente. La cadena completa (Fase 2) es Gemini → OpenRouter → Groq y los respaldos entran solo si tienen key |
 | `OPENROUTER_API_KEY` | Vercel env (server; solo producción y previews) | jamás a browser (ADR-0005). Sin valor ⇒ ese eslabón se salta |
-| `GEMINI_API_KEY` (o `GOOGLE_AI_API_KEY`) | Vercel env (server, opcional) | Google AI Studio, SDK `@google/genai`; modelos por defecto `gemini-3.6-flash, gemini-3.5-flash` (timeout 15 s por intento; `gemini-3.8-flash` responde 503/timeout y `gemini-1.5-flash` está retirado) |
+| `GEMINI_API_KEY` (o `GOOGLE_AI_API_KEY`) | Vercel env (server, opcional) | Google AI Studio, SDK `@google/genai`; modelos por defecto `gemini-3.6-flash, gemini-3.5-flash, gemini-3.5-flash-lite` (timeout 15 s por intento; el lite es respaldo cuando los Flash devuelven 503 por alta demanda; `gemini-1.5-flash` está retirado) |
 | `GROQ_API_KEY` | Vercel env (server, opcional) | Groq, SDK `groq-sdk`; modelos por defecto `openai/gpt-oss-120b,openai/gpt-oss-20b` |
 | `AI_MODELS` | Vercel env (server, opcional) | modelos separados por comas; aplica solo al proveedor primario. Si falta, se usan los defaults del proveedor |
 | `AI_DAILY_CALL_BUDGET` | Vercel env (server, opcional) | fusible diario del cron de IA: máximo N insights/día (sugerido `150`). 0 o ausente = sin límite |

@@ -168,7 +168,12 @@ ni leer valores de `.env.local`. Datos sintéticos clase A/B: 320.000 bytes y
   `sent`).
 - LLM: `POST /api/ai/analyze` devolvió 200 `status=ok`; Gemini
   `gemini-3.6-flash` y `gemini-3.5-flash` respondieron 503 y la cadena cayó a
-  Groq `openai/gpt-oss-120b` (`ai_provider_fallback`). Medido: 725 tokens de
+  Groq `openai/gpt-oss-120b` (`ai_provider_fallback`).
+- Diagnóstico del 503 (sonda directa al SDK, 2026-12-29): `ApiError status=503`
+  con `{"error":{"code":503,"message":"This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.","status":"UNAVAILABLE"}}`
+  en ambos modelos: saturación temporal de Google, no un fallo del código. Para
+  resolverlo se agregó `gemini-3.5-flash-lite` como tercer respaldo dentro de
+  Gemini (respondió JSON válido en las mismas condiciones). Medido: 725 tokens de
   entrada, 1.212 de salida, 2.277 ms, `risk_level=high`, `cost_usd=0`; fila en
   `ai_insights` para `dev_local_ot`. Encabezados de cuota observados:
   `x-ratelimit-limit-requests=100`, `remaining=97`,

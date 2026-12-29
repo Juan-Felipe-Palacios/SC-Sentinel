@@ -34,6 +34,11 @@ aditivas (0025 a 0030) y todas las banderas `FEATURE_*` quedan apagadas por defe
 - Aviso de terceros: nueva dependencia `yaml` (MIT) en la web para el visor OpenAPI.
 - Versión 0.1.18 en agente, web, runbooks de instalación y notas públicas.
 
+### Fixed
+- (Web/IA) `gemini-3.5-flash-lite` como tercer respaldo dentro de Gemini: el 2026-12-29
+  `gemini-3.6-flash` y `gemini-3.5-flash` devolvieron 503 `UNAVAILABLE` por alta demanda
+  de Google; la cadena retoma Gemini antes de pasar a OpenRouter/Groq.
+
 ### Security
 - El contrato OpenAPI público no documenta `x-sc-admin-secret` ni las rutas internas de
   device, cron o autenticación; el visor no hace requests externos.

@@ -32,7 +32,9 @@ export const PROVIDER_DEFAULT_MODELS: Record<AiProvider, readonly string[]> = {
   // `gemini-1.5-flash` está retirado (404) y `gemini-3.8-flash` responde 503/timeout
   // (alta demanda de Google). 3.6 y 3.5 Flash responden con structured outputs,
   // mismos 65 536 tokens de salida que el resto de la familia Flash.
-  gemini: ['gemini-3.6-flash', 'gemini-3.5-flash'],
+  // `gemini-3.5-flash-lite` es el último respaldo dentro de Gemini: el 2026-12-29
+  // 3.6 y 3.5 devolvieron 503 UNAVAILABLE ("high demand") y el lite respondió JSON.
+  gemini: ['gemini-3.6-flash', 'gemini-3.5-flash', 'gemini-3.5-flash-lite'],
   // Groq retiró Llama 3.1/3.3 del tier self-serve: quedan los GPT-OSS.
   groq: ['openai/gpt-oss-120b', 'openai/gpt-oss-20b'],
 };

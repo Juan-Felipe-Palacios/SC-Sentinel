@@ -89,7 +89,11 @@ describe('getModelsFor', () => {
 
   it('cae a los defaults vigentes de cada proveedor', () => {
     vi.stubEnv('AI_MODELS', '');
-    expect(getModelsFor('gemini')).toEqual(['gemini-3.6-flash', 'gemini-3.5-flash']);
+    expect(getModelsFor('gemini')).toEqual([
+      'gemini-3.6-flash',
+      'gemini-3.5-flash',
+      'gemini-3.5-flash-lite',
+    ]);
     expect(getModelsFor('groq')).toEqual(['openai/gpt-oss-120b', 'openai/gpt-oss-20b']);
     expect(getModelsFor('openrouter')).toEqual(['openrouter/free']);
   });

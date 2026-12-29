@@ -656,7 +656,7 @@ La IA solo recibe hechos agregados y normalizados:
 
 - Cron cada 30 min (§5.4) con early-return si no hay ventanas nuevas desde el último análisis, o bajo demanda desde dashboard (`/api/ai/analyze`, §5.3).
 - Timeout: 30 segundos (Gemini: 15 s por intento para que un modelo colgado no se coma el budget de la función).
-- Cadena de fallback multi-proveedor: Gemini (`gemini-3.6-flash` → `gemini-3.5-flash`) → OpenRouter (`:free`) → Groq (`gpt-oss-120b` → `gpt-oss-20b`), saltando los proveedores en cooldown por 429.
+- Cadena de fallback multi-proveedor: Gemini (`gemini-3.6-flash` → `gemini-3.5-flash` → `gemini-3.5-flash-lite`) → OpenRouter (`:free`) → Groq (`gpt-oss-120b` → `gpt-oss-20b`), saltando los proveedores en cooldown por 429.
 - Backoff exponencial 1 s / 2 s ante 5xx/503; el 429 activa cooldown por proveedor respetando `Retry-After`.
 - Si todos fallan: `ai_status=degraded`, el sistema sigue funcionando 100%.
 - Presupuesto diario opcional de llamadas: `AI_DAILY_CALL_BUDGET` (0 o ausente = sin límite).
@@ -1309,7 +1309,7 @@ Neon Postgres · Vercel · Google Gemini · OpenRouter · Groq · MaxMind GeoIP 
 **v2.2 (2026-11-08) — consolidación IA free-tier:**
 
 - Cron de IA de 5 min → **30 min** vía GitHub Actions (`.github/workflows/ai-cron.yml`), con early-return cuando no hay ventanas nuevas desde el último análisis (§5.4, §11.3).
-- Cadena multi-proveedor (§11.3): Gemini (`3.6-flash` → `3.5-flash`, timeout 15 s) → OpenRouter (`:free`) → Groq (`gpt-oss-120b` → `20b`), con cooldown por proveedor ante 429 (respeta `Retry-After`) y backoff exponencial 1 s / 2 s ante 5xx/503.
+- Cadena multi-proveedor (§11.3): Gemini (`3.6-flash` → `3.5-flash` → `3.5-flash-lite`, timeout 15 s) → OpenRouter (`:free`) → Groq (`gpt-oss-120b` → `20b`), con cooldown por proveedor ante 429 (respeta `Retry-After`) y backoff exponencial 1 s / 2 s ante 5xx/503.
 - Presupuesto diario opcional `AI_DAILY_CALL_BUDGET`; dedup por `facts_hash` (5 min) en `/api/ai/analyze`.
 - Respuesta máxima de análisis 1.000 → **4.000 tokens** (el tope viejo truncaba el JSON y Groq respondía 400 `json_validate_failed`).
 - Logging estructurado sin secretos: `ai_call`, `ai_provider_fallback`, `ai_ratelimit`, `ai_rate_limited`, `ai_cron`, `chat_ok`, `chat_fallback`.
