@@ -4873,6 +4873,9 @@ href="#prueba-local-real-de-webhooksllm-y-términos-consultados-2026-12-29"
 id="toc-prueba-local-real-de-webhooksllm-y-términos-consultados-2026-12-29">9.
 Prueba local real de webhooks/LLM y términos consultados
 (2026-12-29)</a></li>
+<li><a href="#publicación-verificada-2026-12-29"
+id="toc-publicación-verificada-2026-12-29">10. Publicación verificada
+(2026-12-29)</a></li>
 </ul></li>
 <li><a href="#runbook-diagnóstico-de-la-retención-en-producción"
 id="toc-runbook-diagnóstico-de-la-retención-en-producción">Runbook —
@@ -47674,10 +47677,13 @@ publicada</h2>
 <tr>
 <td><code>v0.1.18</code></td>
 <td>anotado</td>
-<td>Pendiente de tag y push (N2)</td>
-<td>—</td>
-<td>Release única con fases 0–11; migraciones aditivas 0025–0030. Fila
-registrada antes de crear el tag.</td>
+<td>2026-12-29T11:16:34Z</td>
+<td>6</td>
+<td>Release única con fases 0–11; migraciones aditivas 0025–0030. Tag
+sobre <code>3355c68</code>; publicada por <code>workflow_dispatch</code>
+tras corregir la verificación del ledger en <code>9d1c2a4</code>. Setup
+Windows SHA-256
+<code>0364a540d40c4bcc4256f260ad67f2216c5c770249b5fb01d97ac1e424938e12</code>.</td>
 </tr>
 <tr>
 <td><code>v0.1.17</code></td>
@@ -54236,6 +54242,38 @@ personalizado ni licencia prémium. La prueba local entregó por el canal
 <p>Estado: la prueba real se hizo solo en local; la entrega real desde
 Vercel Production no se verificó en esta fecha y las URLs de webhook no
 están configuradas allí.</p>
+<h2 id="publicación-verificada-2026-12-29">10. Publicación verificada
+(2026-12-29)</h2>
+<ul>
+<li><strong>Neon:</strong>
+<code>scripts/apply-migrations.mjs --dry-run</code> y
+<code>scripts/verify-migration-ledger.mjs</code> dieron
+<code>pendientes: 0</code> y sin drift;
+<code>0029_alert_rules.sql</code> y
+<code>0030_anomaly_candidates.sql</code> ya estaban aplicadas en
+producción desde el 2026-12-28T21:04Z.</li>
+<li><strong>Web:</strong> <code>main</code> en <code>9d1c2a4</code>;
+Vercel Production sirvió el commit <code>9d1c2a4</code> en
+<code>sc-sentinel.vercel.app</code>. Banderas activas:
+<code>FEATURE_ALERT_RULES</code>, <code>FEATURE_ML</code>,
+<code>FEATURE_OPENAPI</code> (más las previas <code>PDF</code>,
+<code>TEAMS</code>, <code>TRENDS</code>, <code>MULTIDEVICE</code>). Sin
+<code>FEATURE_RBAC</code>, <code>FEATURE_SIEM</code>,
+<code>FEATURE_AUTO_UPDATE</code> ni <code>FEATURE_PLANS</code> por falta
+de prerrequisitos o secretos.</li>
+<li><strong>Release:</strong> tag anotado <code>v0.1.18</code> (objeto
+<code>5c49184</code> sobre el commit <code>3355c68</code>) publicado con
+<code>workflow_dispatch</code> corregido en <code>9d1c2a4</code> tras
+corregir la verificación del ledger (backticks y unión de líneas en
+PowerShell). Release no borrador ni prerrequisito, publicada el
+2026-12-29T11:16:34Z, con 6 assets. SHA-256 de los 6 assets contra
+<code>SHA256SUMS.txt</code>: 0 discrepancias.
+<code>verify-agent.ps1</code> sobre el ZIP y el setup publicados: TODO
+CORRECTO (0 avisos). Setup Windows:
+<code>0364a540d40c4bcc4256f260ad67f2216c5c770249b5fb01d97ac1e424938e12</code>.</li>
+<li><strong>Pruebas reales en producción pendientes:</strong> webhooks y
+LLM desde Vercel Production no se probaron en esta fecha.</li>
+</ul>
 <h1 id="runbook-diagnóstico-de-la-retención-en-producción">Runbook —
 Diagnóstico de la retención en producción</h1>
 <p><strong>Fecha:</strong> 2026-12-02 <strong>Estado:</strong> cerrado.

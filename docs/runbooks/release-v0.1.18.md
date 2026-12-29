@@ -192,3 +192,25 @@ Términos y límites consultados en fuentes oficiales el 2026-12-29:
 Estado: la prueba real se hizo solo en local; la entrega real desde Vercel
 Production no se verificó en esta fecha y las URLs de webhook no están
 configuradas allí.
+
+## 10. Publicación verificada (2026-12-29)
+
+- **Neon:** `scripts/apply-migrations.mjs --dry-run` y
+  `scripts/verify-migration-ledger.mjs` dieron `pendientes: 0` y sin drift;
+  `0029_alert_rules.sql` y `0030_anomaly_candidates.sql` ya estaban aplicadas
+  en producción desde el 2026-12-28T21:04Z.
+- **Web:** `main` en `9d1c2a4`; Vercel Production sirvió el commit `9d1c2a4` en
+  `sc-sentinel.vercel.app`. Banderas activas: `FEATURE_ALERT_RULES`,
+  `FEATURE_ML`, `FEATURE_OPENAPI` (más las previas `PDF`, `TEAMS`, `TRENDS`,
+  `MULTIDEVICE`). Sin `FEATURE_RBAC`, `FEATURE_SIEM`, `FEATURE_AUTO_UPDATE`
+  ni `FEATURE_PLANS` por falta de prerrequisitos o secretos.
+- **Release:** tag anotado `v0.1.18` (objeto `5c49184` sobre el commit
+  `3355c68`) publicado con `workflow_dispatch` corregido en `9d1c2a4` tras
+  corregir la verificación del ledger (backticks y unión de líneas en
+  PowerShell). Release no borrador ni prerrequisito, publicada el
+  2026-12-29T11:16:34Z, con 6 assets. SHA-256 de los 6 assets contra
+  `SHA256SUMS.txt`: 0 discrepancias. `verify-agent.ps1` sobre el ZIP y el
+  setup publicados: TODO CORRECTO (0 avisos). Setup Windows:
+  `0364a540d40c4bcc4256f260ad67f2216c5c770249b5fb01d97ac1e424938e12`.
+- **Pruebas reales en producción pendientes:** webhooks y LLM desde Vercel
+  Production no se probaron en esta fecha.
