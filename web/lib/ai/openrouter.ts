@@ -4,6 +4,7 @@
 import { z } from 'zod';
 import type { AiFacts } from './facts';
 import {
+  isAvailabilityStatus,
   isModelCooling,
   recordModelFailure,
   recordModelSuccess,
@@ -203,11 +204,7 @@ export async function callOpenRouterChain(
               rateLimited: true,
               retryAfterSeconds: retryAfter,
             });
-          } else if (
-            res.status >= 500 ||
-            res.status === 408 ||
-            res.status === 425
-          ) {
+          } else if (isAvailabilityStatus(res.status)) {
             recordModelFailure('openrouter', model);
           }
           break;

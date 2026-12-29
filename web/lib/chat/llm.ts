@@ -7,16 +7,17 @@ import {
   buildProviderChain,
   geminiApiKey,
   getModelsFor,
+  isEntryUnavailable,
   resolveProvider,
   type AiProvider,
   type ProviderEntry,
 } from '@/lib/ai/providers';
 import {
-  isCooling,
+  errorStatus,
+  isAvailabilityStatus,
   isModelCooling,
   isRateLimitError,
   markRateLimited,
-  parseRetryAfter,
   recordModelFailure,
   recordModelSuccess,
   retryAfterFromError,
@@ -52,19 +53,8 @@ export interface ChatFailureDetails {
   error: string;
 }
 
-/** Status HTTP numérico de errores de SDK que no son `ChatLlmError` (p. ej.
- * el `ApiError` de Gemini expone `code: 429` en lugar de `status`). */
-function providerStatus(error: unknown): number | undefined {
-  if (!error || typeof error !== 'object') return undefined;
-  const candidate = error as { status?: unknown; statusCode?: unknown; code?: unknown };
-  for (const value of [candidate.status, candidate.statusCode, candidate.code]) {
-    if (typeof value === 'number' && value >= 100 && value <= 599) return value;
-  }
-  return undefined;
-}
-
 export function describeChatFailure(error: unknown): ChatFailureDetails {
-  const status = providerStatus(error);
+  const status = errorStatus(error);
   if (error instanceof ChatLlmError) {
     return status === undefined
       ? { error: error.code }
@@ -251,7 +241,7 @@ async function* streamOpenAiCompatible(args: {
       'provider_http_error',
       `El proveedor de IA respondió con estado ${response.status}.`,
       response.status,
-      parseRetryAfter(response.headers.get('retry-after')) ?? undefined
+      retryAfterFromError({ headers: response.headers }) ?? undefined
     );
   }
 
@@ -383,16 +373,6 @@ function buildChatChain(init: Pick<ChatLlmInit, 'provider' | 'models'>): Provide
   return buildProviderChain({ models: init.models });
 }
 
-/** Fallo de disponibilidad del modelo (red, timeout, 408/425 o 5xx). */
-function isChatAvailabilityFailure(status: number | undefined): boolean {
-  return (
-    status === undefined ||
-    status === 408 ||
-    status === 425 ||
-    (status >= 500 && status <= 599)
-  );
-}
-
 /**
  * Genera la respuesta del asistente. Emite `delta` durante el stream y un
  * último evento `usage` con el modelo efectivo y los tokens consumidos.
@@ -415,9 +395,6 @@ export async function* streamChatCompletion(
   let missingKey = false;
   let rateLimited = false;
   let coolingSkipped = false;
-  const isEntryUnavailable = (entry: ProviderEntry): boolean =>
-    isCooling(entry.provider) ||
-    entry.models.every((model) => isModelCooling(entry.provider, model));
 
   try {
     for (const entry of chain) {
@@ -474,18 +451,14 @@ export async function* streamChatCompletion(
           recordModelSuccess(entry.provider, model);
           return;
         } catch (error) {
-          if (isAbortError(error) || emitted) throw error;
+          // Abort externo, timeout o stream ya iniciado: no se reintenta otro
+          // modelo ni se registra fallo (el modelo no llegó a responder mal).
+          if (isAbortError(error) || signal.aborted || emitted) throw error;
           lastError = error;
 
-          const status =
-            error instanceof ChatLlmError && error.status !== undefined
-              ? error.status
-              : providerStatus(error);
+          const status = errorStatus(error);
+          const retryAfter = retryAfterFromError(error);
           if (status === 429 || isRateLimitError(error)) {
-            const retryAfter =
-              error instanceof ChatLlmError
-                ? error.retryAfterSeconds ?? retryAfterFromError(error)
-                : retryAfterFromError(error);
             rateLimited = true;
             entryRateLimited = true;
             if (
@@ -500,7 +473,7 @@ export async function* streamChatCompletion(
             });
             continue; // cuota agotada del modelo: prueba el siguiente del proveedor
           }
-          if (isChatAvailabilityFailure(status)) {
+          if (isAvailabilityStatus(status)) {
             recordModelFailure(entry.provider, model);
           }
         }
@@ -523,8 +496,7 @@ export async function* streamChatCompletion(
         .find((candidate) => !isEntryUnavailable(candidate));
       if (nextEntry) {
         const fallbackReason =
-          (lastError instanceof ChatLlmError && lastError.status === 429) ||
-          (lastError !== null && isRateLimitError(lastError))
+          lastError !== null && isRateLimitError(lastError)
             ? 'rate_limited'
             : missingKey
               ? 'missing_key'
@@ -543,11 +515,7 @@ export async function* streamChatCompletion(
       }
     }
 
-    const lastIsRateLimit =
-      lastError !== null &&
-      (lastError instanceof ChatLlmError
-        ? lastError.status === 429
-        : isRateLimitError(lastError));
+    const lastIsRateLimit = lastError !== null && isRateLimitError(lastError);
 
     if ((rateLimited || coolingSkipped) && (lastError === null || lastIsRateLimit)) {
       throw new ChatLlmError(

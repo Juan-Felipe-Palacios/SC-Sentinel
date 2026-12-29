@@ -36,19 +36,36 @@ function modelTarget(provider: string, model: string): string {
   return `${provider}:${model}`;
 }
 
+/** Status HTTP numérico del error del proveedor (`status`, `statusCode` o `code`). */
+export function errorStatus(error: unknown): number | undefined {
+  if (!error || typeof error !== 'object') return undefined;
+  const candidate = error as { status?: unknown; statusCode?: unknown; code?: unknown };
+  for (const value of [candidate.status, candidate.statusCode, candidate.code]) {
+    if (typeof value === 'number' && value >= 100 && value <= 599) return value;
+  }
+  return undefined;
+}
+
+/** ¿El status es un fallo de disponibilidad (red/timeout sin status, 408, 425 o 5xx)? */
+export function isAvailabilityStatus(status: number | undefined): boolean {
+  return (
+    status === undefined ||
+    status === 408 ||
+    status === 425 ||
+    (status >= 500 && status <= 599)
+  );
+}
+
 /** ¿El error corresponde a un rate limit del proveedor (429)? */
 export function isRateLimitError(error: unknown): boolean {
   if (!error || typeof error !== 'object') return false;
   const candidate = error as {
-    status?: unknown;
-    statusCode?: unknown;
     code?: unknown;
     message?: unknown;
     name?: unknown;
   };
-  const status = candidate.status ?? candidate.statusCode;
-  if (status === 429) return true;
-  if (candidate.code === 429 || candidate.code === '429') return true;
+  if (errorStatus(error) === 429) return true;
+  if (candidate.code === '429') return true;
 
   const name = typeof candidate.name === 'string' ? candidate.name : '';
   if (/TooManyRequests|RateLimit/i.test(name)) return true;
@@ -150,36 +167,28 @@ export function isCooling(key: string, now: number = Date.now()): boolean {
   return true;
 }
 
-/**
- * ¿El modelo está en cooldown por cuota o con el circuito abierto?
- * El half-open se permite al vencer `openedUntil` conservando los fallos previos:
- * si el próximo intento falla, el circuito reabre con backoff mayor.
- */
-export function isModelCooling(
-  provider: string,
-  model: string,
-  now: number = Date.now()
-): boolean {
-  const target = modelTarget(provider, model);
-  if (isCooling(target, now)) return true;
-  const state = circuits.get(target);
-  if (!state || state.openedUntil === 0) return false;
-  if (state.openedUntil > now) return true;
-  state.openedUntil = 0; // half-open: deja pasar un intento de prueba
-  return false;
-}
-
-/** ¿El circuit breaker del modelo está abierto (fallos de disponibilidad)? */
+/** ¿El circuit breaker del modelo está abierto? (lectura sin efectos) */
 export function isCircuitOpen(
   provider: string,
   model: string,
   now: number = Date.now()
 ): boolean {
   const state = circuits.get(modelTarget(provider, model));
-  if (!state || state.openedUntil === 0) return false;
-  if (state.openedUntil > now) return true;
-  state.openedUntil = 0;
-  return false;
+  return state !== undefined && state.openedUntil > now;
+}
+
+/**
+ * ¿El modelo está en cooldown por cuota o con el circuito abierto?
+ * Al vencer `openedUntil` el circuito queda half-open: esta lectura deja pasar
+ * el intento y conserva los fallos previos; si vuelve a fallar, reabre con
+ * backoff mayor.
+ */
+export function isModelCooling(
+  provider: string,
+  model: string,
+  now: number = Date.now()
+): boolean {
+  return isCooling(modelTarget(provider, model), now) || isCircuitOpen(provider, model, now);
 }
 
 /** Un éxito cierra el circuito y borra el historial de fallos del modelo. */

@@ -6,6 +6,8 @@ import { GoogleGenAI } from '@google/genai';
 import Groq from 'groq-sdk';
 import type { AiFacts } from './facts';
 import {
+  errorStatus,
+  isAvailabilityStatus,
   isCooling,
   isModelCooling,
   isRateLimitError,
@@ -73,25 +75,10 @@ export function geminiApiKey(env: NodeJS.ProcessEnv = process.env): string | und
 // responden en 2–4 s.
 const GEMINI_TIMEOUT_MS = 15_000;
 
-/** Status HTTP del error del proveedor, si lo expone (ApiError de gemini, GroqError, …). */
-function errorStatus(error: unknown): number | undefined {
-  const candidate = error as { status?: unknown; statusCode?: unknown } | null;
-  const status = candidate?.status ?? candidate?.statusCode;
-  return typeof status === 'number' ? status : undefined;
-}
-
 /** 5xx (excluye 429): vale la pena un reintento rápido — suelen ser transitorios. */
 function isRetryableServerError(error: unknown): boolean {
   const status = errorStatus(error);
   return status !== undefined && status >= 500 && status <= 599;
-}
-
-/** Fallo de disponibilidad que alimenta el circuit breaker del modelo. */
-function isAvailabilityFailure(error: unknown): boolean {
-  if (isRateLimitError(error)) return true;
-  const status = errorStatus(error);
-  // Red/timeout sin status, 408/425 o 5xx: el modelo no está disponible.
-  return status === undefined || status === 408 || status === 425 || (status >= 500 && status <= 599);
 }
 
 /**
@@ -109,6 +96,14 @@ function describeAiError(error: unknown): { status?: number; error: string } {
 export interface ProviderEntry {
   provider: AiProvider;
   models: string[];
+}
+
+/** ¿El eslabón está fuera de servicio? Proveedor en cooldown o todos sus modelos. */
+export function isEntryUnavailable(entry: ProviderEntry): boolean {
+  return (
+    isCooling(entry.provider) ||
+    entry.models.every((model) => isModelCooling(entry.provider, model))
+  );
 }
 
 /**
@@ -299,7 +294,7 @@ export async function callGeminiChain(
             rateLimited: true,
             retryAfterSeconds,
           });
-        } else if (isAvailabilityFailure(error)) {
+        } else if (isAvailabilityStatus(errorStatus(error))) {
           recordModelFailure('gemini', model);
         }
         break;
@@ -414,7 +409,7 @@ export async function callGroqChain(
             rateLimited: true,
             retryAfterSeconds,
           });
-        } else if (isAvailabilityFailure(error)) {
+        } else if (isAvailabilityStatus(errorStatus(error))) {
           recordModelFailure('groq', model);
         }
         break;
@@ -465,9 +460,6 @@ export async function callAiChain(
 
   let rateLimited = false;
   let retryAfterSeconds: number | null = null;
-  const isEntryUnavailable = (entry: ProviderEntry): boolean =>
-    isCooling(entry.provider) ||
-    entry.models.every((model) => isModelCooling(entry.provider, model));
 
   for (const entry of chain) {
     if (isEntryUnavailable(entry)) continue;

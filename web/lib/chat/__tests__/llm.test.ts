@@ -7,7 +7,12 @@ import {
   resolveChatModelPlan,
   streamChatCompletion,
 } from '../llm';
-import { isCooling, markRateLimited, resetRateLimits } from '@/lib/ai/rate-limit';
+import {
+  isCooling,
+  isModelCooling,
+  markRateLimited,
+  resetRateLimits,
+} from '@/lib/ai/rate-limit';
 
 const messages: ChatLlmMessage[] = [
   { role: 'system', content: 'Sos un asistente.' },
@@ -251,6 +256,38 @@ describe('streamChatCompletion', () => {
       status: 503,
       error: 'provider_http_error',
     });
+  });
+
+  it('un timeout no registra fallos ni abre el circuit breaker de los modelos', async () => {
+    vi.stubEnv('AI_PROVIDER', 'groq');
+    vi.stubEnv('GROQ_API_KEY', 'gsk_test');
+    vi.stubEnv('OPENROUTER_API_KEY', 'sk-or-test');
+    vi.stubEnv('GEMINI_API_KEY', '');
+    vi.stubEnv('GOOGLE_AI_API_KEY', '');
+
+    const fetchImpl = vi.fn(
+      (_url: string, init?: RequestInit) =>
+        new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener('abort', () => reject(init.signal?.reason));
+        })
+    );
+
+    async function drain() {
+      const generator = streamChatCompletion(messages, {
+        provider: 'groq',
+        models: ['model-a', 'model-b'],
+        apiKey: 'test-key',
+        timeoutMs: 10,
+        fetchImpl: fetchImpl as unknown as typeof fetch,
+      });
+      await generator.next();
+    }
+
+    await expect(drain()).rejects.toThrow('chat_llm_timeout');
+    // Solo se intentó el primer modelo y ninguno quedó marcado como fallido.
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(isModelCooling('groq', 'model-a')).toBe(false);
+    expect(isModelCooling('groq', 'model-b')).toBe(false);
   });
 
   it('devuelve rate_limited cuando todos los proveedores están en cooldown', async () => {
