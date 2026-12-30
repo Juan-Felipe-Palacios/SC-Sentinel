@@ -18,8 +18,8 @@ eframe = { version = "0.27", default-features = false, features = ["glow", "defa
 egui = "0.27"
 # Bandeja del sistema Windows (menú Mostrar/Enrolar/Salir e icono con overlays).
 tray-icon = "0.15"
-# F3: poll al endpoint loopback /status del agente.
-reqwest = { version = "0.12", features = ["blocking", "json", "rustls-tls"], default-features = false }
+# F3: poll al endpoint loopback /status del agente con `std::net::TcpStream`
+# (HTTP/1.1 mínimo, solo http://). Sin reqwest/TLS: el endpoint es loopback.
 serde = { workspace = true }
 serde_json = { workspace = true }
 chrono = { workspace = true }
@@ -30,6 +30,9 @@ flate2 = "1.0"
 arboard = { version = "3.4", default-features = false }
 
 [target.'cfg(windows)'.dependencies]
+# HWND de la ventana principal desde `eframe::CreationContext` (ya en Cargo.lock
+# vía eframe 0.27) para que la bandeja restaure la ventana sin depender de update().
+raw-window-handle = "0.6"
 # Estado real del servicio por SCM (nunca parseando `sc.exe`).
 windows-sys = { version = "0.59", features = [
     "Win32_Foundation",

@@ -36,6 +36,31 @@ pub fn default_spool_path() -> PathBuf {
     }
 }
 
+/// Huella barata del fichero para no reabrir SQLite si el agente no escribió.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SpoolFingerprint {
+    modified: Option<std::time::SystemTime>,
+    len: u64,
+}
+
+/// Metadatos del spool; `Err` distingue ausencia o permiso denegado.
+pub fn spool_fingerprint(path: &Path) -> std::io::Result<SpoolFingerprint> {
+    let metadata = std::fs::metadata(path)?;
+    Ok(SpoolFingerprint {
+        modified: metadata.modified().ok(),
+        len: metadata.len(),
+    })
+}
+
+/// Resultado de una lectura del spool: datos, aviso de ACL y si la lectura
+/// falló (para reintentar aunque la huella no cambie).
+#[derive(Debug, Default)]
+pub struct SpoolRead {
+    pub windows: Vec<WindowSummary>,
+    pub permission_denied: bool,
+    pub failed: bool,
+}
+
 /// `true` si el spool existe pero no se puede leer por permisos (ACL).
 ///
 /// Distingue el caso «no hay datos» (fichero ausente) del caso «hay datos pero
@@ -54,29 +79,47 @@ pub fn spool_permission_denied(path: &Path) -> bool {
     }
 }
 
-/// Últimas `limit` ventanas con sus contadores, en orden cronológico.
-///
-/// Devuelve vacío si el fichero no existe, está bloqueado o no se puede leer:
-/// el llamador debe caer al ring-buffer.
-pub fn read_window_summaries(path: &Path, limit: usize) -> Vec<WindowSummary> {
-    let Ok(conn) = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY) else {
-        return Vec::new();
+/// Lectura con diagnóstico para la GUI: devuelve las últimas `limit` ventanas
+/// en orden cronológico y evita abrir el fichero dos veces (la comprobación de
+/// permisos solo se hace si SQLite no pudo abrir). Cualquier fallo deja
+/// `windows` vacío para que el llamador caiga al ring-buffer.
+pub fn read_spool(path: &Path, limit: usize) -> SpoolRead {
+    let conn = match Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY) {
+        Ok(conn) => conn,
+        Err(_) => {
+            return SpoolRead {
+                windows: Vec::new(),
+                permission_denied: spool_permission_denied(path),
+                failed: true,
+            };
+        }
     };
-    let Ok(mut statement) = conn.prepare(
+    match read_summaries(&conn, limit) {
+        Ok(windows) => SpoolRead {
+            windows,
+            permission_denied: false,
+            failed: false,
+        },
+        Err(_) => SpoolRead {
+            windows: Vec::new(),
+            permission_denied: false,
+            failed: true,
+        },
+    }
+}
+
+fn read_summaries(conn: &Connection, limit: usize) -> rusqlite::Result<Vec<WindowSummary>> {
+    let mut statement = conn.prepare(
         "SELECT payload FROM batches WHERE dead_letter = 0 ORDER BY created_at DESC LIMIT ?1",
-    ) else {
-        return Vec::new();
-    };
-    let Ok(rows) = statement.query_map([limit as i64], |row| row.get::<_, Vec<u8>>(0)) else {
-        return Vec::new();
-    };
+    )?;
+    let rows = statement.query_map([limit as i64], |row| row.get::<_, Vec<u8>>(0))?;
 
     let mut summaries: Vec<WindowSummary> = rows
         .filter_map(Result::ok)
         .filter_map(|payload| summary(&payload))
         .collect();
     summaries.reverse(); // la consulta viene del más nuevo al más viejo
-    summaries
+    Ok(summaries)
 }
 
 /// Resumen de un payload gzip+JSON del spool.
@@ -210,7 +253,8 @@ mod tests {
     }
 
     fn packets(path: &Path, limit: usize) -> Vec<u64> {
-        read_window_summaries(path, limit)
+        read_spool(path, limit)
+            .windows
             .into_iter()
             .map(|summary| summary.packets_seen)
             .collect()
@@ -258,7 +302,7 @@ mod tests {
             (1, full_payload("2026-11-12T21:00:00Z", 100, 3, 1)),
             (2, full_payload("2026-11-12T21:00:30Z", 120, 4, 2)),
         ]);
-        let summaries = read_window_summaries(&path, MAX_POINTS);
+        let summaries = read_spool(&path, MAX_POINTS).windows;
         assert_eq!(summaries.len(), 2);
         assert_eq!(summaries[0].packets_seen, 100);
         assert_eq!(summaries[0].packets_dropped, 3);
@@ -278,12 +322,39 @@ mod tests {
     #[test]
     fn un_resumen_sin_window_start_conserva_los_contadores() {
         let (path, _guard) = spool_with(&[(1, payload(10))]);
-        let summaries = read_window_summaries(&path, MAX_POINTS);
+        let summaries = read_spool(&path, MAX_POINTS).windows;
         assert_eq!(summaries.len(), 1);
         assert_eq!(summaries[0].start, None);
         assert_eq!(summaries[0].packets_seen, 10);
         assert_eq!(summaries[0].packets_dropped, 0);
         assert_eq!(summaries[0].parse_errors, 0);
+    }
+
+    #[test]
+    fn la_huella_cambia_al_escribir_y_la_lectura_diagnostica_el_aviso() {
+        let (path, _guard) = spool_with(&[(1, payload(10))]);
+        let first = spool_fingerprint(&path).expect("huella inicial");
+        let read = read_spool(&path, MAX_POINTS);
+        assert!(!read.failed);
+        assert!(!read.permission_denied);
+        assert_eq!(read.windows.len(), 1);
+        let conn = Connection::open(&path).unwrap();
+        conn.execute(
+            "INSERT INTO batches (id, payload, created_at, dead_letter) VALUES (?1, ?2, ?3, 0)",
+            rusqlite::params!["bat_2", payload(20), 2],
+        )
+        .unwrap();
+        let second = spool_fingerprint(&path).expect("huella tras escribir");
+        assert_ne!(first, second);
+    }
+
+    #[test]
+    fn un_spool_ausente_se_marca_como_fallido_sin_aviso_de_acl() {
+        let read = read_spool(Path::new("C:/no/existe/spool.sqlite"), 10);
+        assert!(read.failed);
+        assert!(!read.permission_denied);
+        assert!(read.windows.is_empty());
+        assert!(spool_fingerprint(Path::new("C:/no/existe/spool.sqlite")).is_err());
     }
 
     #[test]

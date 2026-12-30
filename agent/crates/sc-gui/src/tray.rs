@@ -2,20 +2,65 @@
 
 //! Icono de bandeja: menú Mostrar/Enrolar/Salir, doble clic para restaurar y
 //! overlay de color según el estado del agente.
+//!
+//! Los eventos de bandeja se atienden con handlers globales de `tray-icon` y
+//! `muda`, no dentro de `update()`: con la ventana minimizada eframe deja de
+//! llamar a `update()` y los eventos del menú quedaban sin drenar (por eso
+//! «Salir» no terminaba el proceso). Los handlers corren en el hilo de UI que
+//! creó el icono; «Salir» oculta el icono y sale directamente, y «Mostrar» /
+//! «Enrolar…» restauran la ventana con Win32 y dejan la acción pendiente para
+//! el siguiente frame.
 
-use crate::actions::{is_double_click, MenuAction, Overlay, MENU_ITEMS};
+use crate::actions::{is_double_click, menu_effect, MenuAction, MenuEffect, Overlay, MENU_ITEMS};
+use std::sync::atomic::{AtomicIsize, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::Instant;
-use tray_icon::menu::{Menu, MenuEvent, MenuId, MenuItem};
+use tray_icon::menu::{Menu, MenuEvent, MenuItem};
 use tray_icon::{Icon, TrayIcon, TrayIconBuilder, TrayIconEvent};
+
+/// `WM_USER_HIDE_TRAYICON` de `tray-icon 0.15` (ventana oculta de la bandeja).
+#[cfg(windows)]
+const WM_USER_HIDE_TRAYICON: u32 = 6006;
+
+struct TrayBridge {
+    ctx: egui::Context,
+    main_hwnd: AtomicIsize,
+    tray_hwnd: AtomicIsize,
+    pending: Mutex<Option<MenuAction>>,
+    last_click: Mutex<Option<Instant>>,
+}
+
+impl TrayBridge {
+    /// Restaura la ventana y deja la acción para que el próximo `update()` la
+    /// aplique (cambiar de pestaña, enfocar, etc.).
+    fn restore(&self, action: MenuAction) {
+        *self
+            .pending
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(action);
+        restore_window(self.main_hwnd.load(Ordering::Relaxed));
+        self.ctx.request_repaint();
+    }
+
+    /// «Salir»: quita el icono y termina el proceso aunque `update()` esté
+    /// detenido por la ventana minimizada.
+    fn quit(&self) {
+        hide_tray_icon(self.tray_hwnd.load(Ordering::Relaxed));
+        std::process::exit(0);
+    }
+}
 
 pub struct Tray {
     tray: TrayIcon,
-    items: Vec<(MenuId, MenuAction)>,
-    last_click: Option<Instant>,
+    bridge: Arc<TrayBridge>,
 }
 
 impl Tray {
-    pub fn new(tooltip: &str) -> Result<Self, String> {
+    pub fn new(
+        tooltip: &str,
+        ctx: &egui::Context,
+        main_hwnd: Option<isize>,
+    ) -> Result<Self, String> {
         let menu = Menu::new();
         let mut items = Vec::with_capacity(MENU_ITEMS.len());
         for (label, action) in MENU_ITEMS {
@@ -34,28 +79,30 @@ impl Tray {
             .build()
             .map_err(|error| error.to_string())?;
 
-        Ok(Self {
-            tray,
-            items,
-            last_click: None,
-        })
-    }
+        let bridge = Arc::new(TrayBridge {
+            ctx: ctx.clone(),
+            main_hwnd: AtomicIsize::new(main_hwnd.unwrap_or(0)),
+            tray_hwnd: AtomicIsize::new(find_tray_hwnd().unwrap_or(0)),
+            pending: Mutex::new(None),
+            last_click: Mutex::new(None),
+        });
 
-    /// Acciones disparadas desde el menú desde el último sondeo.
-    pub fn poll_menu(&self) -> Vec<MenuAction> {
-        let mut actions = Vec::new();
-        while let Ok(event) = MenuEvent::receiver().try_recv() {
-            if let Some((_, action)) = self.items.iter().find(|(id, _)| *id == event.id) {
-                actions.push(*action);
+        // `set_event_handler` usa un OnceCell global: se registra una sola vez
+        // con los ids reales que creó `Menu::new`.
+        let menu_bridge = Arc::clone(&bridge);
+        MenuEvent::set_event_handler(Some(move |event: MenuEvent| {
+            let Some((_, action)) = items.iter().find(|(id, _)| *id == event.id) else {
+                return;
+            };
+            match menu_effect(*action) {
+                MenuEffect::Show => menu_bridge.restore(MenuAction::Show),
+                MenuEffect::ShowEnrollTab => menu_bridge.restore(MenuAction::Enroll),
+                MenuEffect::Exit => menu_bridge.quit(),
             }
-        }
-        actions
-    }
+        }));
 
-    /// `true` si el usuario acaba de hacer doble clic con el botón izquierdo.
-    pub fn poll_double_click(&mut self) -> bool {
-        let mut double = false;
-        while let Ok(event) = TrayIconEvent::receiver().try_recv() {
+        let icon_bridge = Arc::clone(&bridge);
+        TrayIconEvent::set_event_handler(Some(move |event: TrayIconEvent| {
             if let TrayIconEvent::Click {
                 button: tray_icon::MouseButton::Left,
                 button_state: tray_icon::MouseButtonState::Up,
@@ -63,15 +110,30 @@ impl Tray {
             } = event
             {
                 let now = Instant::now();
-                if is_double_click(self.last_click, now) {
-                    double = true;
-                    self.last_click = None;
+                let mut last = icon_bridge
+                    .last_click
+                    .lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner());
+                if is_double_click(*last, now) {
+                    *last = None;
+                    drop(last);
+                    icon_bridge.restore(MenuAction::Show);
                 } else {
-                    self.last_click = Some(now);
+                    *last = Some(now);
                 }
             }
-        }
-        double
+        }));
+
+        Ok(Self { tray, bridge })
+    }
+
+    /// Acción de bandeja que quedó pendiente para aplicar en el próximo frame.
+    pub fn take_pending(&self) -> Option<MenuAction> {
+        self.bridge
+            .pending
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .take()
     }
 
     pub fn set_overlay(&self, overlay: Overlay) {
@@ -92,6 +154,102 @@ impl Tray {
     pub fn shutdown(self) {
         let _ = self.tray.set_visible(false);
     }
+}
+
+/// Restaura y enfoca la ventana principal sin depender de `update()`.
+fn restore_window(hwnd: isize) {
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::Foundation::HWND;
+        use windows_sys::Win32::UI::WindowsAndMessaging::{
+            SetForegroundWindow, ShowWindow, SW_RESTORE,
+        };
+        if hwnd == 0 {
+            return;
+        }
+        unsafe {
+            let hwnd = hwnd as HWND;
+            ShowWindow(hwnd, SW_RESTORE);
+            SetForegroundWindow(hwnd);
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = hwnd;
+    }
+}
+
+/// Oculta el icono de bandeja con el mismo mensaje que usa `TrayIcon::set_visible(false)`.
+fn hide_tray_icon(hwnd: isize) {
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::Foundation::HWND;
+        use windows_sys::Win32::UI::WindowsAndMessaging::SendMessageW;
+        if hwnd == 0 {
+            return;
+        }
+        unsafe {
+            SendMessageW(hwnd as HWND, WM_USER_HIDE_TRAYICON, 0, 0);
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = hwnd;
+    }
+}
+
+/// HWND de la ventana oculta que `tray-icon` crea para el icono (clase
+/// `tray_icon_app`) en este proceso. Se enumera solo el PID propio para no
+/// confundirse con otra instancia.
+#[cfg(windows)]
+fn find_tray_hwnd() -> Option<isize> {
+    use windows_sys::Win32::Foundation::{BOOL, HWND, LPARAM};
+    use windows_sys::Win32::System::Threading::GetCurrentProcessId;
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        EnumWindows, GetClassNameW, GetWindowThreadProcessId,
+    };
+
+    struct Search {
+        pid: u32,
+        found: HWND,
+    }
+
+    unsafe extern "system" fn enum_proc(hwnd: HWND, lparam: LPARAM) -> BOOL {
+        let search = &mut *(lparam as *mut Search);
+        let mut pid = 0u32;
+        GetWindowThreadProcessId(hwnd, &mut pid);
+        if pid != search.pid {
+            return 1;
+        }
+        let mut buffer = [0u16; 64];
+        let len = GetClassNameW(hwnd, buffer.as_mut_ptr(), buffer.len() as i32);
+        if len > 0 {
+            let class = String::from_utf16_lossy(&buffer[..len as usize]);
+            if class == "tray_icon_app" {
+                search.found = hwnd;
+                return 0;
+            }
+        }
+        1
+    }
+
+    let mut search = Search {
+        pid: unsafe { GetCurrentProcessId() },
+        found: std::ptr::null_mut(),
+    };
+    unsafe {
+        EnumWindows(Some(enum_proc), &mut search as *mut Search as LPARAM);
+    }
+    if search.found.is_null() {
+        None
+    } else {
+        Some(search.found as isize)
+    }
+}
+
+#[cfg(not(windows))]
+fn find_tray_hwnd() -> Option<isize> {
+    None
 }
 
 /// Genera el icono RGBA (32×32): disco cian con un punto de estado.

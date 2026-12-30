@@ -12,10 +12,10 @@ use crate::actions::{
 use crate::enroll::{self, EnrollRequest};
 use crate::scm;
 use crate::spool_history::{
-    default_spool_path, read_window_summaries, spool_permission_denied, PacketHistory,
+    default_spool_path, read_spool, spool_fingerprint, PacketHistory, SpoolFingerprint,
     WindowSummary, MAX_POINTS,
 };
-use crate::status_client::{fetch as fetch_status, status_url, Poller, StatusSnapshot};
+use crate::status_client::{status_url, Poller, StatusSnapshot};
 use crate::theme;
 use crate::tray::Tray;
 use crate::tray_balloon;
@@ -23,9 +23,13 @@ use chrono::Utc;
 use egui::{RichText, ViewportCommand};
 use std::time::{Duration, Instant};
 
-/// Cadencia de la consulta al SCM: una vez por segundo basta para ver arranques
-/// y paradas, y no satura el gestor de servicios.
-const SCM_QUERY_INTERVAL: Duration = Duration::from_secs(1);
+/// Latido de respaldo con la ventana visible: el poller pide repintado cuando
+/// cambia lo que se muestra; este latido solo refresca las edades relativas
+/// («hace N s») y el uptime aunque no llegue un cambio de datos.
+const REPAINT_INTERVAL: Duration = Duration::from_secs(5);
+
+/// Reintento de lectura del spool cuando falló o no hay fichero.
+const SPOOL_RETRY_INTERVAL: Duration = Duration::from_secs(5);
 
 /// Filas visibles de «Últimos resúmenes»; el resto sigue en el spool.
 const SUMMARY_ROWS: usize = 10;
@@ -38,9 +42,7 @@ pub struct GuiApp {
     last_overlay: Option<Overlay>,
     poller: Poller,
     snapshot: Option<StatusSnapshot>,
-    last_poll_ok: Option<Instant>,
     service: ServiceState,
-    last_scm_query: Option<Instant>,
     level: HealthLevel,
     /// `ToastEnabled` de Windows: `None` si la clave no existe (Windows 11).
     toast_enabled: Option<bool>,
@@ -50,7 +52,18 @@ pub struct GuiApp {
     history: PacketHistory,
     /// Resúmenes por ventana leídos del spool (vacío = usar `history`).
     spool_windows: Vec<WindowSummary>,
+    /// Huella del último spool leído con éxito: evita reabrir SQLite si no cambió.
+    spool_fingerprint: Option<SpoolFingerprint>,
+    /// La última lectura del spool falló (ausente/bloqueado): reintentar espaciado.
+    spool_failed: bool,
+    /// «Refrescar» pidió releer el spool aunque la huella no haya cambiado.
+    spool_force: bool,
     last_spool_read: Option<Instant>,
+    /// Caché de la pestaña Stats: se recalcula al cambiar los datos, no por frame.
+    chart_points: Vec<u64>,
+    chart_source: &'static str,
+    chart_degraded: bool,
+    summary_rows: Vec<(String, u64, u64, u64)>,
     // Wizard de enrolamiento (F4).
     enroll_device: String,
     enroll_token: String,
@@ -62,6 +75,11 @@ pub struct GuiApp {
     pending_balloon: Option<(String, String, Instant)>,
 }
 
+/// Sonda del SCM que usa el hilo del poller (fuera del hilo de UI).
+fn probe_service() -> ServiceState {
+    scm::query_service_state(scm::SERVICE_NAME)
+}
+
 impl GuiApp {
     pub fn new(cc: &eframe::CreationContext<'_>, balloon_test: Option<(String, String)>) -> Self {
         theme::apply(&cc.egui_ctx);
@@ -69,30 +87,38 @@ impl GuiApp {
         // cuando un cliente lo solicita: necesario para que Inspect.exe/UIA vean
         // los controles (P2 #6).
         cc.egui_ctx.enable_accesskit();
-        let tray = match Tray::new("SC-Sentinel") {
+        let tray = match Tray::new("SC-Sentinel", &cc.egui_ctx, main_window_hwnd(cc)) {
             Ok(tray) => Some(tray),
             Err(error) => {
                 eprintln!("sc-gui: no se pudo crear el icono de bandeja: {error}");
                 None
             }
         };
+        let repaint_ctx = cc.egui_ctx.clone();
         Self {
             tray,
             tab: Tab::default(),
             settings_section: SettingsSection::default(),
             quitting: false,
             last_overlay: None,
-            poller: Poller::spawn(status_url()),
+            poller: Poller::spawn(status_url(), probe_service, move || {
+                repaint_ctx.request_repaint();
+            }),
             snapshot: None,
-            last_poll_ok: None,
-            service: scm::query_service_state(scm::SERVICE_NAME),
-            last_scm_query: Some(Instant::now()),
+            service: ServiceState::Unknown,
             level: HealthLevel::Error,
             toast_enabled: tray_balloon::windows_notifications_enabled(),
-            spool_unreadable: spool_permission_denied(&default_spool_path()),
+            spool_unreadable: false,
             history: PacketHistory::default(),
-            spool_windows: read_window_summaries(&default_spool_path(), MAX_POINTS),
-            last_spool_read: Some(Instant::now()),
+            spool_windows: Vec::new(),
+            spool_fingerprint: None,
+            spool_failed: false,
+            spool_force: false,
+            last_spool_read: None,
+            chart_points: Vec::new(),
+            chart_source: "",
+            chart_degraded: false,
+            summary_rows: Vec::new(),
             enroll_device: String::new(),
             enroll_token: String::new(),
             enroll_token_saved: false,
@@ -105,7 +131,7 @@ impl GuiApp {
 
     /// Serie del gráfico y su procedencia: ventanas de `/status` → spool →
     /// ring-buffer. El último caso va marcado para avisar en pantalla.
-    fn chart_series(&self) -> (Vec<u64>, &'static str, bool) {
+    fn compute_chart_series(&self) -> (Vec<u64>, &'static str, bool) {
         if let Some(snapshot) = self.snapshot.as_ref() {
             if snapshot.windows.len() >= 2 {
                 return (
@@ -138,7 +164,7 @@ impl GuiApp {
     }
 
     /// Filas de «Últimos resúmenes»: ventanas de `/status` o, si no hay, el spool.
-    fn summary_rows(&self) -> Vec<(String, u64, u64, u64)> {
+    fn compute_summary_rows(&self) -> Vec<(String, u64, u64, u64)> {
         if let Some(snapshot) = self.snapshot.as_ref() {
             if !snapshot.windows.is_empty() {
                 return snapshot
@@ -172,7 +198,42 @@ impl GuiApp {
             .collect()
     }
 
-    /// Drena el poller, refresca el SCM y recalcula el semáforo.
+    fn rebuild_stats_cache(&mut self) {
+        let (points, source, degraded) = self.compute_chart_series();
+        self.chart_points = points;
+        self.chart_source = source;
+        self.chart_degraded = degraded;
+        self.summary_rows = self.compute_summary_rows();
+    }
+
+    /// Lee el spool solo si cambió su huella (tamaño/mtime) o si se fuerza.
+    fn refresh_spool(&mut self, force: bool) {
+        let path = default_spool_path();
+        let fingerprint = spool_fingerprint(&path).ok();
+        let unchanged = fingerprint.is_some()
+            && fingerprint == self.spool_fingerprint
+            && !self.spool_unreadable;
+        if unchanged && !force {
+            return;
+        }
+        if !force
+            && self.spool_failed
+            && self
+                .last_spool_read
+                .map(|at| at.elapsed() < SPOOL_RETRY_INTERVAL)
+                .unwrap_or(false)
+        {
+            return;
+        }
+        let read = read_spool(&path, MAX_POINTS);
+        self.spool_unreadable = read.permission_denied;
+        self.spool_failed = read.failed;
+        self.spool_fingerprint = if read.failed { None } else { fingerprint };
+        self.spool_windows = read.windows;
+        self.last_spool_read = Some(Instant::now());
+    }
+
+    /// Drena el poller (snapshot + SCM) y recalcula el semáforo.
     fn refresh(&mut self) {
         // `--balloon-test`: se espera a que la ventana y la bandeja existan.
         let balloon_due = self
@@ -186,23 +247,12 @@ impl GuiApp {
             }
         }
 
-        if let Some(result) = self.poller.try_latest() {
-            if result.is_some() {
-                self.last_poll_ok = Some(Instant::now());
-            }
+        if let Some(update) = self.poller.try_latest() {
+            let previous = self.service;
+            self.service = update.service;
             // Un poll fallido borra el snapshot: el panel deja de mostrar datos
             // viejos como si fueran actuales.
-            self.snapshot = result;
-        }
-
-        let scm_due = self
-            .last_scm_query
-            .map(|at| at.elapsed() >= SCM_QUERY_INTERVAL)
-            .unwrap_or(true);
-        if scm_due {
-            let previous = self.service;
-            self.service = scm::query_service_state(scm::SERVICE_NAME);
-            self.last_scm_query = Some(Instant::now());
+            self.snapshot = update.snapshot;
             // Globo de bandeja: el servicio dejó de correr.
             if previous == ServiceState::Running && self.service != ServiceState::Running {
                 tray_balloon::warning(
@@ -238,21 +288,17 @@ impl GuiApp {
         if let Some(snapshot) = self.snapshot.as_ref() {
             self.history.push(snapshot.packets_seen);
         }
-        // Releer el spool cada 5 s: es I/O local y el servicio lo escribe cada 30 s.
-        // Gate (WP1): si /status ya publica >= 2 ventanas, el spool es redundante
-        // (es fuente de fallback) y la relectura se salta. En producción la
-        // lectura era además un open fallido por ACL, así que el gate también
-        // elimina ese I/O periódico de error.
-        let spool_due = self
-            .last_spool_read
-            .map(|at| at.elapsed() >= Duration::from_secs(5))
-            .unwrap_or(true);
+        // El spool solo se lee en la pestaña Stats (es donde se muestra), con
+        // caché por huella del fichero y gate WP1: si `/status` ya publica >= 2
+        // ventanas, el spool es redundante y ni se abre.
+        let force = std::mem::take(&mut self.spool_force);
         let snapshot_windows = self.snapshot.as_ref().map(|s| s.windows.len());
-        if spool_read_due(spool_due, snapshot_windows) {
-            self.spool_windows = read_window_summaries(&default_spool_path(), MAX_POINTS);
-            self.last_spool_read = Some(Instant::now());
+        if spool_read_due(self.tab == Tab::Stats, snapshot_windows) {
+            self.refresh_spool(force);
         }
-        self.spool_unreadable = spool_permission_denied(&default_spool_path());
+        if self.tab == Tab::Stats {
+            self.rebuild_stats_cache();
+        }
 
         let sync_age = self
             .snapshot
@@ -262,13 +308,14 @@ impl GuiApp {
             LiveFacts {
                 service: self.service,
                 snapshot: self.snapshot.as_ref(),
-                poll_age: self.last_poll_ok.map(|at| at.elapsed()),
+                poll_age: self.poller.last_poll_ok().map(|at| at.elapsed()),
             },
             sync_age,
         );
     }
 
     fn show_window(&mut self, ctx: &egui::Context) {
+        self.poller.set_visible(true);
         ctx.send_viewport_cmd(ViewportCommand::Visible(true));
         ctx.send_viewport_cmd(ViewportCommand::Minimized(false));
         ctx.send_viewport_cmd(ViewportCommand::Focus);
@@ -356,14 +403,10 @@ impl GuiApp {
                 }
                 ui.add_space(theme::GAP_SMALL);
                 if ui.button("Refrescar").clicked() {
-                    if let Some(result) = fetch_status(&status_url()) {
-                        self.last_poll_ok = Some(Instant::now());
-                        self.snapshot = Some(result);
-                    } else {
-                        self.snapshot = None;
-                    }
-                    self.spool_windows = read_window_summaries(&default_spool_path(), MAX_POINTS);
-                    self.last_spool_read = Some(Instant::now());
+                    // No bloquea el hilo de UI: despierta al poller y pide
+                    // releer el spool; el repintado llega con el resultado.
+                    self.poller.request_refresh();
+                    self.spool_force = true;
                 }
             });
         });
@@ -443,7 +486,7 @@ impl GuiApp {
             LiveFacts {
                 service: self.service,
                 snapshot: Some(snapshot),
-                poll_age: self.last_poll_ok.map(|at| at.elapsed()),
+                poll_age: self.poller.last_poll_ok().map(|at| at.elapsed()),
             },
             sync_age,
         );
@@ -675,14 +718,13 @@ impl GuiApp {
 
         ui.add_space(theme::GAP);
         theme::card(ui, "Paquetes por ventana", |ui| {
-            let (points, source, degraded) = self.chart_series();
             ui.label(
-                RichText::new(source)
+                RichText::new(self.chart_source)
                     .color(theme::MUTED)
                     .size(theme::LABEL_SIZE),
             );
-            sparkline(ui, &points);
-            if degraded {
+            sparkline(ui, &self.chart_points);
+            if self.chart_degraded {
                 ui.add_space(theme::GAP_SMALL);
                 ui.label(
                     RichText::new(
@@ -697,7 +739,7 @@ impl GuiApp {
 
         ui.add_space(theme::GAP);
         theme::card(ui, "Últimos resúmenes", |ui| {
-            let rows = self.summary_rows();
+            let rows = &self.summary_rows;
             if rows.is_empty() {
                 ui.label(
                     RichText::new(
@@ -725,7 +767,7 @@ impl GuiApp {
                     ui.end_row();
                     for (time, seen, dropped, errors) in rows {
                         ui.label(
-                            RichText::new(time)
+                            RichText::new(time.as_str())
                                 .color(theme::TEXT)
                                 .size(theme::LABEL_SIZE),
                         );
@@ -736,7 +778,7 @@ impl GuiApp {
                         );
                         ui.label(
                             RichText::new(dropped.to_string())
-                                .color(if dropped > 0 {
+                                .color(if *dropped > 0 {
                                     theme::ORANGE
                                 } else {
                                     theme::TEXT
@@ -745,7 +787,7 @@ impl GuiApp {
                         );
                         ui.label(
                             RichText::new(errors.to_string())
-                                .color(if errors > 0 { theme::RED } else { theme::TEXT })
+                                .color(if *errors > 0 { theme::RED } else { theme::TEXT })
                                 .size(theme::LABEL_SIZE),
                         );
                         ui.end_row();
@@ -882,7 +924,17 @@ impl GuiApp {
 
     fn tabs(&mut self, ui: &mut egui::Ui) {
         if let Some(tab) = theme::tab_bar(ui, self.tab) {
-            self.tab = tab;
+            if tab != self.tab {
+                self.tab = tab;
+                if tab == Tab::Stats {
+                    let snapshot_windows = self.snapshot.as_ref().map(|s| s.windows.len());
+                    if spool_read_due(true, snapshot_windows) {
+                        self.refresh_spool(false);
+                    }
+                    self.rebuild_stats_cache();
+                }
+                ui.ctx().request_repaint();
+            }
         }
     }
 }
@@ -1371,19 +1423,12 @@ impl eframe::App for GuiApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.refresh();
 
-        // Se sondea primero y se actúa después: el préstamo mutable de la
-        // bandeja no puede convivir con `&mut self` en `handle`.
-        let mut actions = Vec::new();
-        let mut double_click = false;
-        if let Some(tray) = self.tray.as_mut() {
-            actions = tray.poll_menu();
-            double_click = tray.poll_double_click();
-        }
-        for action in actions {
+        // Los eventos de bandeja los atienden los handlers de `tray.rs` aunque
+        // `update()` esté detenido (ventana minimizada); aquí solo se aplica la
+        // acción que dejaron pendiente (mostrar o abrir Enrolar).
+        let pending = self.tray.as_ref().and_then(|tray| tray.take_pending());
+        if let Some(action) = pending {
             self.handle(action, ctx);
-        }
-        if double_click {
-            self.show_window(ctx);
         }
 
         let overlay = overlay_from_level(self.level);
@@ -1393,9 +1438,11 @@ impl eframe::App for GuiApp {
         // la bandeja. "Salir" termina en `handle` → `exit_process`; esta rama
         // es la red de seguridad si la petición de cierre llega con `quitting`
         // ya marcado por otro camino.
+        let mut minimize_requested = false;
         if ctx.input(|input| input.viewport().close_requested()) {
             match close_action(self.quitting) {
                 CloseAction::MinimizeToTray => {
+                    minimize_requested = true;
                     ctx.send_viewport_cmd(ViewportCommand::CancelClose);
                     // Ocultar con `Visible(false)` hacía girar el loop de winit a
                     // ~1 núcleo (medido 2026-12-08). Minimizar mantiene el loop
@@ -1444,8 +1491,46 @@ impl eframe::App for GuiApp {
                     .show(ui, |ui| self.body(ui));
             });
 
-        // La bandeja responde a 4 Hz y el poller es de 1 Hz: mismo repintado.
-        ctx.request_repaint_after(Duration::from_millis(250));
+        // El poller pide repintado cuando cambia lo que se muestra. Minimizada
+        // no se programa latido ni se despierta la UI por cambios de datos:
+        // eframe descarta el deadline y la bandeja restaura/sale por su cuenta.
+        let minimized = minimize_requested
+            || ctx
+                .input(|input| input.viewport().minimized)
+                .unwrap_or(false);
+        self.poller.set_visible(!minimized);
+        if let Some(interval) = repaint_interval(minimized) {
+            ctx.request_repaint_after(interval);
+        }
+    }
+}
+
+/// Próximo latido de repintado: `None` con la ventana minimizada para no
+/// dejar deadlines pendientes que eframe descarta al minimizar.
+fn repaint_interval(minimized: bool) -> Option<Duration> {
+    if minimized {
+        None
+    } else {
+        Some(REPAINT_INTERVAL)
+    }
+}
+
+/// HWND de la ventana principal (raw-window-handle 0.6 de `CreationContext`),
+/// usado por los handlers de bandeja para restaurarla por Win32.
+fn main_window_hwnd(cc: &eframe::CreationContext<'_>) -> Option<isize> {
+    #[cfg(windows)]
+    {
+        use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+        let handle = cc.window_handle().ok()?;
+        match handle.as_raw() {
+            RawWindowHandle::Win32(win32) => Some(win32.hwnd.get()),
+            _ => None,
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = cc;
+        None
     }
 }
 
@@ -1486,12 +1571,23 @@ fn should_show_minimize_hint(already_shown: bool) -> bool {
 #[cfg(test)]
 mod tests {
     use super::{
-        balloon_fallback_for, capture_text, header_uptime_label, human_uptime,
-        should_show_minimize_hint, spool_read_due, tooltip_for,
+        balloon_fallback_for, capture_text, header_uptime_label, human_uptime, repaint_interval,
+        should_show_minimize_hint, spool_read_due, tooltip_for, REPAINT_INTERVAL,
     };
     use crate::actions::Overlay;
     use crate::status_client::StatusSnapshot;
     use chrono::Utc;
+
+    #[test]
+    fn sin_repintado_periodico_con_la_ventana_minimizada() {
+        assert_eq!(repaint_interval(true), None);
+    }
+
+    #[test]
+    fn latido_de_repintado_visible_de_respaldo_cada_cinco_segundos() {
+        assert_eq!(repaint_interval(false), Some(REPAINT_INTERVAL));
+        assert_eq!(REPAINT_INTERVAL.as_secs(), 5);
+    }
 
     #[test]
     fn gate_skips_with_two_or_more_windows() {
