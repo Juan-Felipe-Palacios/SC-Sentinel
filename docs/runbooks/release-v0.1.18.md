@@ -213,4 +213,38 @@ configuradas allí.
   setup publicados: TODO CORRECTO (0 avisos). Setup Windows:
   `0364a540d40c4bcc4256f260ad67f2216c5c770249b5fb01d97ac1e424938e12`.
 - **Pruebas reales en producción pendientes:** webhooks y LLM desde Vercel
-  Production no se probaron en esta fecha.
+  Production no se probaron en esta fecha. El LLM se verificó el 2026-12-30
+  (sección 11); los webhooks siguen pendientes porque las URLs no están
+  configuradas en Vercel Production.
+
+## 11. Llamadas reales de IA en producción (2026-12-30)
+
+- **Despliegue:** `main` y `origin/main` en `3f80fd8`; Vercel Production
+  `sc-sentinel.vercel.app` sirvió el deployment
+  `sc-sentinel-qxd8-7a6v74x6j-scteam1.vercel.app`
+  (`dpl_2xc4hN7GKsGLs7kq9G9GXGvsMpKj`) con `Commit: 3f80fd8`.
+- **Chat real (`POST /api/chat`):** sesión guest obtenida con
+  `POST /api/auth/guest-login {}` (200, `role=guest`, cookie `sc_guest`); chat
+  `200 text/event-stream` con eventos `meta`, 3 `token` y `done` en 6.986 ms.
+  `meta` anunció `gemini-3.6-flash`; el log registró
+  `ai_rate_limited target=gemini:gemini-3.6-flash cooldown_ms=60000` y el
+  stream terminó con `gemini-3.5-flash` (`tokens_used=1000`,
+  `execution_time_ms=5268`). El fallback por modelo funcionó dentro del mismo
+  proveedor.
+- **Análisis real (`POST /api/ai/analyze?lang=en`):** autenticado con header
+  `x-sc-admin-secret` (valor leído en memoria, nunca impreso); `200`,
+  `status=ok`, `model=gemini-3.5-flash-lite`, `language=en`,
+  `risk_level=medium`, `summary_len=514`, `findings_count=3`, 2.646 ms. Logs
+  del request: `ai_rate_limited target=gemini:gemini-3.5-flash cooldown_ms=60000`,
+  `ai_call provider=gemini model=gemini-3.5-flash-lite ok=true input_tokens=1155
+  output_tokens=371 latency_ms=1799` y `admin_secret_used outcome=allowed`.
+- **Medido / no medido:** las llamadas reales confirman el fallback automático
+  por modelo ante 429 en producción. La apertura del circuit breaker por dos
+  fallos de disponibilidad consecutivos y el half-open se verificaron con
+  tests unitarios y una sonda local de dos llamadas; no se forzó un fallo real
+  de dos intentos en producción.
+- **Sigue pendiente:** configurar `SECURITY_ALERT_WEBHOOK_URL` y
+  `SECURITY_ALERT_TEAMS_WEBHOOK_URL` en Vercel Production y probar la alerta
+  real; activar `FEATURE_RBAC`, `FEATURE_SIEM`, `FEATURE_AUTO_UPDATE` o
+  `FEATURE_PLANS` requiere sus prerrequisitos. El tag `v0.1.18` permanece en
+  `3355c68`; estos commits web viven en `main`.

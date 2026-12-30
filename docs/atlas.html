@@ -4876,6 +4876,9 @@ Prueba local real de webhooks/LLM y términos consultados
 <li><a href="#publicación-verificada-2026-12-29"
 id="toc-publicación-verificada-2026-12-29">10. Publicación verificada
 (2026-12-29)</a></li>
+<li><a href="#llamadas-reales-de-ia-en-producción-2026-12-30"
+id="toc-llamadas-reales-de-ia-en-producción-2026-12-30">11. Llamadas
+reales de IA en producción (2026-12-30)</a></li>
 </ul></li>
 <li><a href="#runbook-diagnóstico-de-la-retención-en-producción"
 id="toc-runbook-diagnóstico-de-la-retención-en-producción">Runbook —
@@ -54299,7 +54302,52 @@ PowerShell). Release no borrador ni prerrequisito, publicada el
 CORRECTO (0 avisos). Setup Windows:
 <code>0364a540d40c4bcc4256f260ad67f2216c5c770249b5fb01d97ac1e424938e12</code>.</li>
 <li><strong>Pruebas reales en producción pendientes:</strong> webhooks y
-LLM desde Vercel Production no se probaron en esta fecha.</li>
+LLM desde Vercel Production no se probaron en esta fecha. El LLM se
+verificó el 2026-12-30 (sección 11); los webhooks siguen pendientes
+porque las URLs no están configuradas en Vercel Production.</li>
+</ul>
+<h2 id="llamadas-reales-de-ia-en-producción-2026-12-30">11. Llamadas
+reales de IA en producción (2026-12-30)</h2>
+<ul>
+<li><strong>Despliegue:</strong> <code>main</code> y
+<code>origin/main</code> en <code>3f80fd8</code>; Vercel Production
+<code>sc-sentinel.vercel.app</code> sirvió el deployment
+<code>sc-sentinel-qxd8-7a6v74x6j-scteam1.vercel.app</code>
+(<code>dpl_2xc4hN7GKsGLs7kq9G9GXGvsMpKj</code>) con
+<code>Commit: 3f80fd8</code>.</li>
+<li><strong>Chat real (<code>POST /api/chat</code>):</strong> sesión
+guest obtenida con <code>POST /api/auth/guest-login {}</code> (200,
+<code>role=guest</code>, cookie <code>sc_guest</code>); chat
+<code>200 text/event-stream</code> con eventos <code>meta</code>, 3
+<code>token</code> y <code>done</code> en 6.986 ms. <code>meta</code>
+anunció <code>gemini-3.6-flash</code>; el log registró
+<code>ai_rate_limited target=gemini:gemini-3.6-flash cooldown_ms=60000</code>
+y el stream terminó con <code>gemini-3.5-flash</code>
+(<code>tokens_used=1000</code>, <code>execution_time_ms=5268</code>). El
+fallback por modelo funcionó dentro del mismo proveedor.</li>
+<li><strong>Análisis real
+(<code>POST /api/ai/analyze?lang=en</code>):</strong> autenticado con
+header <code>x-sc-admin-secret</code> (valor leído en memoria, nunca
+impreso); <code>200</code>, <code>status=ok</code>,
+<code>model=gemini-3.5-flash-lite</code>, <code>language=en</code>,
+<code>risk_level=medium</code>, <code>summary_len=514</code>,
+<code>findings_count=3</code>, 2.646 ms. Logs del request:
+<code>ai_rate_limited target=gemini:gemini-3.5-flash cooldown_ms=60000</code>,
+<code>ai_call provider=gemini model=gemini-3.5-flash-lite ok=true input_tokens=1155 output_tokens=371 latency_ms=1799</code>
+y <code>admin_secret_used outcome=allowed</code>.</li>
+<li><strong>Medido / no medido:</strong> las llamadas reales confirman
+el fallback automático por modelo ante 429 en producción. La apertura
+del circuit breaker por dos fallos de disponibilidad consecutivos y el
+half-open se verificaron con tests unitarios y una sonda local de dos
+llamadas; no se forzó un fallo real de dos intentos en producción.</li>
+<li><strong>Sigue pendiente:</strong> configurar
+<code>SECURITY_ALERT_WEBHOOK_URL</code> y
+<code>SECURITY_ALERT_TEAMS_WEBHOOK_URL</code> en Vercel Production y
+probar la alerta real; activar <code>FEATURE_RBAC</code>,
+<code>FEATURE_SIEM</code>, <code>FEATURE_AUTO_UPDATE</code> o
+<code>FEATURE_PLANS</code> requiere sus prerrequisitos. El tag
+<code>v0.1.18</code> permanece en <code>3355c68</code>; estos commits
+web viven en <code>main</code>.</li>
 </ul>
 <h1 id="runbook-diagnóstico-de-la-retención-en-producción">Runbook —
 Diagnóstico de la retención en producción</h1>
