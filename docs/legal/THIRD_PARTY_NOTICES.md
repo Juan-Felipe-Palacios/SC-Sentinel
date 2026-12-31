@@ -57,7 +57,7 @@ Licencias dominantes: **MIT / Apache-2.0**. Inventario efectivo de la aplicació
 
 | Paquete | Licencia |
 | --- | --- |
-| Next.js 15.5.28, React 19 / React DOM 19 | MIT / MIT |
+| Next.js 15.5.29, React 19 / React DOM 19 | MIT / MIT |
 | TypeScript 5.9 | Apache-2.0 |
 | Tailwind CSS 4 (@tailwindcss/postcss) | MIT |
 | @neondatabase/serverless | MIT |
@@ -72,7 +72,7 @@ Licencias dominantes: **MIT / Apache-2.0**. Inventario efectivo de la aplicació
 
 **Desarrollo / construcción (no se distribuyen en runtime, listados por completitud):**
 
-ESLint 9 + eslint-config-next 15.5.28 + @eslint/eslintrc (MIT), Vitest 5 (MIT), drizzle-kit (MIT/ISC — verificar audit por release), @tailwindcss/postcss (MIT), @types/node, @types/react, @types/react-dom (MIT).
+ESLint 9 + eslint-config-next 15.5.29 + @eslint/eslintrc (MIT), Vitest 5 (MIT), drizzle-kit (MIT/ISC — verificar audit por release), @tailwindcss/postcss (MIT), @types/node, @types/react, @types/react-dom (MIT).
 
 La corrida de `pnpm licenses list` de cada pre-release es la fuente auditable; esta lista es la foto al publicar la página.
 

@@ -4001,7 +4001,7 @@ id="toc-agente-nodo-del-cliente">Agente (nodo del cliente)</a></li>
 id="toc-changelog-del-proyecto-plantilla">Changelog del proyecto (+
 plantilla)</a>
 <ul>
-<li><a href="#section-2" id="toc-section-2">[0.1.19] - 2026-12-30</a>
+<li><a href="#section-2" id="toc-section-2">[0.1.19] - 2026-12-31</a>
 <ul>
 <li><a href="#added" id="toc-added">Added</a></li>
 <li><a href="#changed" id="toc-changed">Changed</a></li>
@@ -21818,7 +21818,7 @@ servidor):</strong></p>
 </thead>
 <tbody>
 <tr>
-<td>Next.js 15.5.28, React 19 / React DOM 19</td>
+<td>Next.js 15.5.29, React 19 / React DOM 19</td>
 <td>MIT / MIT</td>
 </tr>
 <tr>
@@ -21871,7 +21871,7 @@ data-cites="neondatabase/serverless">@neondatabase/serverless</span></td>
 </table>
 <p><strong>Desarrollo / construcción (no se distribuyen en runtime,
 listados por completitud):</strong></p>
-<p>ESLint 9 + eslint-config-next 15.5.28 + <span class="citation"
+<p>ESLint 9 + eslint-config-next 15.5.29 + <span class="citation"
 data-cites="eslint/eslintrc">@eslint/eslintrc</span> (MIT), Vitest 5
 (MIT), drizzle-kit (MIT/ISC — verificar audit por release), <span
 class="citation"
@@ -46496,9 +46496,10 @@ con <code>openssl rand -base64 48</code>.</p>
 plantilla)</h1>
 <p>Formato: Keep a Changelog 1.1 (semantic entries) publicado también en
 cada GitHub Release.</p>
-<h2 id="section-2">[0.1.19] - 2026-12-30</h2>
-<p>Release de rendimiento de la GUI (<code>sc-gui</code>) sobre
-<code>b6ed82f</code>. Sin migraciones ni cambios de contrato.</p>
+<h2 id="section-2">[0.1.19] - 2026-12-31</h2>
+<p>Release de rendimiento de la GUI (<code>sc-gui</code>) y de
+auto-update completo sobre <code>b6ed82f</code>. Sin migraciones ni
+cambios de contrato.</p>
 <h3 id="added">Added</h3>
 <ul>
 <li>(Agente/GUI) Botón «Buscar actualización» en Ajustes → Servicio de
@@ -46530,8 +46531,8 @@ Win32.</li>
 <li>(Agente/GUI) El auto-update reemplaza
 <code>sc-sentinel-agent.exe</code> y <code>sc-gui.exe</code>, con
 respaldo <code>.bak</code> + <code>.bak.sha256</code> y rollback de
-ambos; la GUI se cierra al recibir <code>scheduled</code> y la
-actualización manual funciona desde Ajustes.</li>
+ambos; la GUI se cierra sola a los ~2 s cuando el agente programa la
+actualización y la actualización manual funciona desde Ajustes.</li>
 <li>(Agente/GUI) Fijadas <code>tray-icon = "=0.15.2"</code> y
 <code>muda = "=0.14.1"</code> por dependencia de internals Win32; riesgo
 residual documentado en ADR-0017.</li>
@@ -46542,6 +46543,20 @@ residual documentado en ADR-0017.</li>
 local de Windows (no UTC) y las rutas se derivan de la instalación real
 y de <code>%ProgramData%</code>, sin rutas fijas a
 <code>C:\Program Files</code>.</li>
+<li>(Agente) El estado de actualización informa «La versión instalada
+(X) es más reciente que la publicada (Y)» cuando corresponde, en lugar
+de llamar «última» a la versión publicada.</li>
+<li>(Agente) <code>apply-agent-update.ps1</code> elimina la tarea
+programada de la versión con
+<code>Get-ScheduledTask | Unregister-ScheduledTask</code>, sin fallar si
+la tarea ya no existe.</li>
+<li>(Installer) <code>deploy-agent-service.ps1</code> reintenta
+<code>POST /sync-now</code> cada 15 s si el endpoint local todavía no
+responde al arrancar (el servidor de estado abre unos segundos después
+de <code>Running</code>), en lugar de desactivar el disparo tras el
+primer fallo; solo amplía la espera al intervalo publicado cuando el
+agente responde 404/405/401. Evita el falso código 19 de la
+actualización y queda cubierto con Pester.</li>
 </ul>
 <h3 id="security">Security</h3>
 <ul>
@@ -47808,8 +47823,8 @@ publicada</h2>
 <td>anotado (previsto)</td>
 <td>pendiente</td>
 <td>—</td>
-<td>Preparada el 2026-12-30 con <code>sc-gui</code> optimizado
-(<code>b6ed82f</code>); tag no creado ni assets publicados.</td>
+<td>Preparada el 2026-12-31 con <code>sc-gui</code> optimizado y
+auto-update completo; tag no creado ni assets publicados.</td>
 </tr>
 <tr>
 <td><code>v0.1.18</code></td>

@@ -28,7 +28,7 @@ const datos = [
 ];
 
 const runtimeNpm = [
-  ["Next.js 15.5.28", "MIT"],
+  ["Next.js 15.5.29", "MIT"],
   ["React 19 / React DOM 19", "MIT"],
   ["TypeScript 5.9", "Apache-2.0"],
   ["Tailwind CSS 4 (@tailwindcss/postcss)", "MIT"],
@@ -44,7 +44,7 @@ const runtimeNpm = [
 ];
 
 const depsDev = [
-  "ESLint 9 + eslint-config-next 15.5.28 + @eslint/eslintrc — MIT",
+  "ESLint 9 + eslint-config-next 15.5.29 + @eslint/eslintrc — MIT",
   "Vitest 5 — MIT",
   "drizzle-kit — MIT (verificar audit por release)",
   "@types/node, @types/react, @types/react-dom — MIT",
