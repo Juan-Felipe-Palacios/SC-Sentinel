@@ -17,7 +17,12 @@ path = "src/main.rs"
 eframe = { version = "0.27", default-features = false, features = ["glow", "default_fonts", "accesskit"] }
 egui = "0.27"
 # Bandeja del sistema Windows (menú Mostrar/Enrolar/Salir e icono con overlays).
-tray-icon = "0.15"
+# Pin exacto: tray.rs usa el mensaje privado WM_USER_HIDE_TRAYICON (6006) y
+# la clase interna tray_icon_app de esta versión; un cambio de versión puede
+# romper «Salir» o la restauración sin fallo de compilación. Ver ADR-0017.
+tray-icon = "=0.15.2"
+# Pin exacto de la dependencia de menús de tray-icon (misma versión del lock).
+muda = "=0.14.1"
 # F3: poll al endpoint loopback /status del agente con `std::net::TcpStream`
 # (HTTP/1.1 mínimo, solo http://). Sin reqwest/TLS: el endpoint es loopback.
 serde = { workspace = true }

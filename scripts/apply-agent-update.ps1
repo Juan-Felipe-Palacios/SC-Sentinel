@@ -6,33 +6,72 @@ Aplica una actualización del agente SC-Sentinel solicitada por el propio agente
 .DESCRIPTION
 Tarea one-shot ejecutada por SYSTEM (o Administradores) desde el Programador de
 tareas. Lee `update-request.json`, verifica tamaño y SHA256 del ZIP, lo valida
-otra vez con `verify-agent.ps1`, extrae el binario, respalda el actual con la
-convención oficial `.bak` + `.bak.sha256`, detiene el servicio, lo sustituye,
-arranca y comprueba `/status` (`capture_status` válido y `packets_seen`
-creciente con captura activa; en modo solo colector basta el endpoint). Si el
-arranque o el health check fallan, restaura el respaldo. Siempre escribe
-`logs/update-result.json` y elimina la tarea programada.
+otra vez con `verify-agent.ps1`, extrae `sc-sentinel-agent.exe` y `sc-gui.exe`,
+respalda los actuales con la convención oficial `.bak` + `.bak.sha256`,
+espera a que `sc-gui.exe` esté cerrado (el agente pide cerrarla desde Ajustes),
+detiene el servicio, sustituye ambos binarios, arranca y comprueba `/status`
+(`capture_status` válido y `packets_seen` creciente con captura activa; en modo
+solo colector basta el endpoint). Si la sustitución, el arranque o el health
+check fallan, restaura ambos respaldos (o quita la GUI nueva si antes no
+existía). Siempre escribe `logs/update-result.json` y elimina la tarea
+programada.
 
-No usa %TEMP%: extrae y respalda bajo ProgramData.
+Las rutas por defecto se derivan de la ubicación real: la carpeta de instalación
+es el padre de `tools\` (donde vive este script), los datos están en
+`%ProgramData%\SC-Sentinel` y la GUI junto al agente. No hay rutas fijas a
+`C:\Program Files`. No usa %TEMP%: extrae y respalda bajo ProgramData.
 #>
 [CmdletBinding()]
 param(
-    [string]$RequestPath = 'C:\ProgramData\SC-Sentinel\update-request.json',
+    [string]$RequestPath = '',
     [string]$Service = 'SC-Sentinel-Agent',
-    [string]$Target = 'C:\Program Files\SC-Sentinel\sc-sentinel-agent.exe',
-    [string]$ResultPath = 'C:\ProgramData\SC-Sentinel\logs\update-result.json',
-    [string]$BackupDir = 'C:\ProgramData\SC-Sentinel\backup',
-    [string]$UpdatesDir = 'C:\ProgramData\SC-Sentinel\updates',
+    [string]$Target = '',
+    [string]$GuiTarget = '',
+    [string]$DataDir = '',
+    [string]$ResultPath = '',
+    [string]$BackupDir = '',
+    [string]$UpdatesDir = '',
     [string]$StatusAddr = '127.0.0.1:8387',
     [int]$StopTimeoutSec = 45,
     [int]$StartTimeoutSec = 45,
     [int]$HealthTimeoutSec = 30,
     [int]$HealthPollSec = 2,
+    [int]$GuiExitTimeoutSec = 15,
     [switch]$DryRun,
     [switch]$ExportFunctions
 )
 
 $ErrorActionPreference = 'Stop'
+
+# Resolución dinámica de rutas: nada de C:\Program Files fijo.
+$scriptDir = $PSScriptRoot
+if ([string]::IsNullOrWhiteSpace($scriptDir)) {
+    $scriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
+}
+if ([string]::IsNullOrWhiteSpace($DataDir)) {
+    $programData = $env:ProgramData
+    if ([string]::IsNullOrWhiteSpace($programData)) { $programData = 'C:\ProgramData' }
+    $DataDir = Join-Path $programData 'SC-Sentinel'
+}
+if ([string]::IsNullOrWhiteSpace($Target)) {
+    $installDir = Split-Path -Parent $scriptDir
+    $Target = Join-Path $installDir 'sc-sentinel-agent.exe'
+}
+if ([string]::IsNullOrWhiteSpace($GuiTarget)) {
+    $GuiTarget = Join-Path (Split-Path -Parent $Target) 'sc-gui.exe'
+}
+if ([string]::IsNullOrWhiteSpace($RequestPath)) {
+    $RequestPath = Join-Path $DataDir 'update-request.json'
+}
+if ([string]::IsNullOrWhiteSpace($ResultPath)) {
+    $ResultPath = Join-Path (Join-Path $DataDir 'logs') 'update-result.json'
+}
+if ([string]::IsNullOrWhiteSpace($BackupDir)) {
+    $BackupDir = Join-Path $DataDir 'backup'
+}
+if ([string]::IsNullOrWhiteSpace($UpdatesDir)) {
+    $UpdatesDir = Join-Path $DataDir 'updates'
+}
 
 function Write-TextNoBom {
     param([string]$Path, [string]$Text)
@@ -156,7 +195,12 @@ function Expand-UpdatePackage {
     if ($null -eq $exe) {
         throw 'zip_invalido: no contiene sc-sentinel-agent.exe'
     }
-    return $exe.FullName
+    $gui = Get-ChildItem -LiteralPath $Destination -Recurse -File -Filter 'sc-gui.exe' |
+        Select-Object -First 1
+    if ($null -eq $gui) {
+        throw 'zip_invalido: no contiene sc-gui.exe'
+    }
+    return @{ agent_exe = $exe.FullName; gui_exe = $gui.FullName }
 }
 
 function Initialize-PrivateDirectory {
@@ -170,14 +214,14 @@ function Initialize-PrivateDirectory {
     if ($LASTEXITCODE -ne 0) { throw "icacls setowner falló en $Path`: $owner" }
 }
 
-function Backup-AgentBinary {
-    param([string]$TargetPath, [string]$BackupDirectory)
+function Backup-BinaryFile {
+    param([string]$TargetPath, [string]$BackupPath)
     if (-not (Test-Path -LiteralPath $TargetPath -PathType Leaf)) {
         throw "target_ausente: $TargetPath"
     }
-    $bak = Join-Path $BackupDirectory 'sc-sentinel-agent.exe.bak'
+    $bak = $BackupPath
     $bakSha = "$bak.sha256"
-    $tmp = Join-Path $BackupDirectory 'sc-sentinel-agent.exe.bak.tmp'
+    $tmp = "$bak.tmp"
     Copy-Item -LiteralPath $TargetPath -Destination $tmp -Force
     $sourceSha = Get-ShaHex $TargetPath
     $copySha = Get-ShaHex $tmp
@@ -188,6 +232,52 @@ function Backup-AgentBinary {
     Move-Item -LiteralPath $tmp -Destination $bak -Force
     Write-TextNoBom -Path $bakSha -Text ("$sourceSha`r`n")
     return @{ path = $bak; sha256 = $sourceSha; sha_file = $bakSha }
+}
+
+function Backup-AgentBinary {
+    param([string]$TargetPath, [string]$BackupDirectory)
+    return Backup-BinaryFile -TargetPath $TargetPath -BackupPath (Join-Path $BackupDirectory 'sc-sentinel-agent.exe.bak')
+}
+
+function Backup-GuiBinary {
+    param([string]$TargetPath, [string]$BackupDirectory)
+    return Backup-BinaryFile -TargetPath $TargetPath -BackupPath (Join-Path $BackupDirectory 'sc-gui.exe.bak')
+}
+
+function Install-BinaryFile {
+    param([string]$SourcePath, [string]$TargetPath, [string]$Label = 'binario')
+    $sourceSha = Get-ShaHex $SourcePath
+    $staging = "$TargetPath.new"
+    $installDir = Split-Path -Parent $TargetPath
+    try {
+        if ($installDir -and -not (Test-Path -LiteralPath $installDir)) {
+            New-Item -ItemType Directory -Path $installDir -Force | Out-Null
+        }
+        Copy-Item -LiteralPath $SourcePath -Destination $staging -Force
+        if ((Get-ShaHex $staging) -ne $sourceSha) {
+            throw "copia_invalida: el $Label preparado no coincide con el extraído"
+        }
+        Move-Item -LiteralPath $staging -Destination $TargetPath -Force
+        if ((Get-ShaHex $TargetPath) -ne $sourceSha) {
+            throw "copia_invalida: el $Label instalado no coincide con el extraído"
+        }
+    } catch {
+        Remove-Item -LiteralPath $staging -Force -ErrorAction SilentlyContinue
+        throw
+    }
+}
+
+function Wait-GuiClosed {
+    param([string]$GuiPath, [int]$TimeoutSec = 15)
+    $name = [System.IO.Path]::GetFileNameWithoutExtension($GuiPath)
+    if ([string]::IsNullOrWhiteSpace($name)) { return $true }
+    $deadline = (Get-Date).AddSeconds([Math]::Max(0, $TimeoutSec))
+    while ($true) {
+        $running = @(Get-Process -Name $name -ErrorAction SilentlyContinue)
+        if ($running.Count -eq 0) { return $true }
+        if ((Get-Date) -ge $deadline) { return $false }
+        Start-Sleep -Milliseconds 300
+    }
 }
 
 function Stop-AgentService {
@@ -268,14 +358,8 @@ function Test-HealthEndpoint {
     return $false
 }
 
-function Restore-AgentBackup {
-    param(
-        [string]$BackupPath,
-        [string]$ShaPath,
-        [string]$TargetPath,
-        [string]$ServiceName,
-        [int]$StartTimeoutSec
-    )
+function Restore-BinaryFile {
+    param([string]$BackupPath, [string]$ShaPath, [string]$TargetPath)
     if (-not (Test-Path -LiteralPath $BackupPath -PathType Leaf)) {
         throw 'rollback_invalido: falta el respaldo'
     }
@@ -291,15 +375,42 @@ function Restore-AgentBackup {
     if ((Get-ShaHex $TargetPath) -ne $expected) {
         throw 'rollback_invalido: la copia restaurada no coincide'
     }
+}
+
+function Restore-AgentBackup {
+    param(
+        [string]$BackupPath,
+        [string]$ShaPath,
+        [string]$TargetPath,
+        [string]$ServiceName,
+        [int]$StartTimeoutSec
+    )
+    Restore-BinaryFile -BackupPath $BackupPath -ShaPath $ShaPath -TargetPath $TargetPath
     if (-not (Start-AgentService -ServiceName $ServiceName -TimeoutSec $StartTimeoutSec)) {
         throw 'rollback_invalido: el servicio no arranco tras restaurar el respaldo'
+    }
+}
+
+# Restaura la GUI anterior, o elimina la nueva si antes no estaba instalada.
+function Restore-GuiBackup {
+    param([string]$TargetPath, [string]$BackupPath, [string]$ShaPath, [bool]$Existed)
+    if ($Existed) {
+        Restore-BinaryFile -BackupPath $BackupPath -ShaPath $ShaPath -TargetPath $TargetPath
+        return
+    }
+    if (Test-Path -LiteralPath $TargetPath) {
+        Remove-Item -LiteralPath $TargetPath -Force
     }
 }
 
 function Remove-ScheduledUpdateTask {
     param([string]$Version)
     $taskName = "SC-Sentinel-Agent-Update-$Version"
-    & schtasks.exe /Delete /TN $taskName /F 2>&1 | Out-Null
+    # Get-ScheduledTask devuelve $null si la tarea no existe; la tubería
+    # evita llamar a Unregister-ScheduledTask en ese caso sin manipular
+    # $ErrorActionPreference ni redirigir stderr.
+    Get-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue |
+        Unregister-ScheduledTask -Confirm:$false -ErrorAction Stop
 }
 
 function Write-UpdateResult {
@@ -347,7 +458,7 @@ try {
 
     if ($DryRun) {
         Write-Host "DryRun OK: version=$version zip=$zipFull size=$expectedSize"
-        Write-Host "DryRun: se extraería en $UpdatesDir\$version\extracted y se aplicaría sobre $Target (sin tocar servicio)"
+        Write-Host "DryRun: se extraería en $UpdatesDir\$version\extracted y se aplicaría sobre $Target y $GuiTarget (sin tocar servicio)"
         exit 0
     }
 
@@ -375,16 +486,31 @@ try {
 
     $extractDir = Join-Path (Join-Path $UpdatesDir $version) 'extracted'
     try {
-        $sourceExe = Expand-UpdatePackage -ZipPath $zipFull -Destination $extractDir
+        $package = Expand-UpdatePackage -ZipPath $zipFull -Destination $extractDir
     } catch {
         $exitCode = 12
         throw
     }
+    $sourceExe = $package.agent_exe
+    $sourceGui = $package.gui_exe
+
+    # La GUI debe estar cerrada antes de respaldar o tocar nada: el agente la
+    # cierra tras `scheduled`, pero si sigue abierta el helper falla con 18 sin
+    # modificar binarios ni servicio.
+    $guiExisted = Test-Path -LiteralPath $GuiTarget -PathType Leaf
+    if (-not (Wait-GuiClosed -GuiPath $GuiTarget -TimeoutSec $GuiExitTimeoutSec)) {
+        $exitCode = 18
+        throw "gui_en_course: $GuiTarget sigue abierto tras ${GuiExitTimeoutSec}s; no se modificó nada"
+    }
 
     Initialize-PrivateDirectory -Path $BackupDir
     Initialize-PrivateDirectory -Path (Split-Path -Parent $ResultPath)
+    $guiBackup = $null
     try {
         $backup = Backup-AgentBinary -TargetPath $Target -BackupDirectory $BackupDir
+        if ($guiExisted) {
+            $guiBackup = Backup-GuiBinary -TargetPath $GuiTarget -BackupDirectory $BackupDir
+        }
     } catch {
         $exitCode = 13
         throw
@@ -395,21 +521,9 @@ try {
         throw "no_se_pudo_detener_el_servicio: $Service"
     }
 
-    $sourceSha = Get-ShaHex $sourceExe
-    $staging = "$Target.new"
     try {
-        $installDir = Split-Path -Parent $Target
-        if ($installDir -and -not (Test-Path -LiteralPath $installDir)) {
-            New-Item -ItemType Directory -Path $installDir -Force | Out-Null
-        }
-        Copy-Item -LiteralPath $sourceExe -Destination $staging -Force
-        if ((Get-ShaHex $staging) -ne $sourceSha) {
-            throw 'copia_invalida: el binario preparado no coincide con el extraído'
-        }
-        Move-Item -LiteralPath $staging -Destination $Target -Force
-        if ((Get-ShaHex $Target) -ne $sourceSha) {
-            throw 'copia_invalida: el binario instalado no coincide con el extraído'
-        }
+        Install-BinaryFile -SourcePath $sourceExe -TargetPath $Target -Label 'agente'
+        Install-BinaryFile -SourcePath $sourceGui -TargetPath $GuiTarget -Label 'gui'
     } catch {
         $exitCode = 15
         throw
@@ -437,17 +551,20 @@ try {
     if (-not $DryRun -and $version -and (Get-Command Restore-AgentBackup -ErrorAction SilentlyContinue)) {
         $bak = Join-Path $BackupDir 'sc-sentinel-agent.exe.bak'
         $bakSha = "$bak.sha256"
-        # Solo tras sustituir el binario (15) o al fallar arranque/health (16) se
-        # restaura el respaldo. En 12-14 el binario instalado no se reemplazó.
+        $guiBak = Join-Path $BackupDir 'sc-gui.exe.bak'
+        $guiBakSha = "$guiBak.sha256"
+        # Solo tras sustituir los binarios (15) o al fallar arranque/health (16)
+        # se restauran ambos respaldos. En 12-14 no se reemplazó nada.
         $needsRollback = ($exitCode -in @(15, 16)) -and (Test-Path -LiteralPath $Target)
         if ($needsRollback) {
             try {
                 if (-not (Stop-AgentService -ServiceName $Service -TimeoutSec $StopTimeoutSec)) {
                     throw "no se pudo detener el servicio $Service para restaurar"
                 }
+                Restore-GuiBackup -TargetPath $GuiTarget -BackupPath $guiBak -ShaPath $guiBakSha -Existed ([bool]$guiExisted)
                 Restore-AgentBackup -BackupPath $bak -ShaPath $bakSha -TargetPath $Target -ServiceName $Service -StartTimeoutSec $StartTimeoutSec
                 $rolledBack = $true
-                Write-Host "Rollback aplicado desde $bak"
+                Write-Host "Rollback aplicado desde $bak y $guiBak"
             } catch {
                 $rolledBack = $false
                 $exitCode = 17
@@ -457,7 +574,11 @@ try {
     }
 } finally {
     if (-not $DryRun -and $version) {
-        Remove-ScheduledUpdateTask -Version $version
+        try {
+            Remove-ScheduledUpdateTask -Version $version
+        } catch {
+            Write-Error "no_se_pudo_eliminar_tarea: $($_.Exception.Message)" -ErrorAction Continue
+        }
         try {
             Write-UpdateResult -Path $ResultPath -Version $version -ExitCode $exitCode -RolledBack ([bool]$rolledBack)
         } catch {

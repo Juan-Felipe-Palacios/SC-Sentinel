@@ -15,7 +15,7 @@ use crate::spool_history::{
     default_spool_path, read_spool, spool_fingerprint, PacketHistory, SpoolFingerprint,
     WindowSummary, MAX_POINTS,
 };
-use crate::status_client::{status_url, Poller, StatusSnapshot};
+use crate::status_client::{request_update, status_url, Poller, StatusSnapshot};
 use crate::theme;
 use crate::tray::Tray;
 use crate::tray_balloon;
@@ -73,6 +73,14 @@ pub struct GuiApp {
     enroll_message: Option<String>,
     /// Prueba de globo pedida con `--balloon-test`: (título, cuerpo, cuándo).
     pending_balloon: Option<(String, String, Instant)>,
+    /// Canal del hilo que envía `POST /update-now` al agente.
+    update_rx: Option<std::sync::mpsc::Receiver<Result<(), String>>>,
+    update_in_flight: bool,
+    /// Mensaje local del botón «Buscar actualización».
+    update_notice: Option<String>,
+    /// Instante para cerrar la GUI cuando el agente programa la actualización:
+    /// el helper necesita el proceso cerrado para reemplazar `sc-gui.exe`.
+    update_exit_at: Option<Instant>,
 }
 
 /// Sonda del SCM que usa el hilo del poller (fuera del hilo de UI).
@@ -126,6 +134,56 @@ impl GuiApp {
             enroll_message: None,
             pending_balloon: balloon_test
                 .map(|(title, body)| (title, body, Instant::now() + Duration::from_secs(2))),
+            update_rx: None,
+            update_in_flight: false,
+            update_notice: None,
+            update_exit_at: None,
+        }
+    }
+
+    /// Lanza en segundo plano el `POST /update-now`: el hilo de UI no se bloquea.
+    fn start_update_request(&mut self) {
+        if self.update_in_flight {
+            return;
+        }
+        let (tx, rx) = std::sync::mpsc::channel();
+        self.update_rx = Some(rx);
+        self.update_in_flight = true;
+        self.update_notice = Some("Solicitando actualización al servicio…".to_string());
+        std::thread::spawn(move || {
+            let _ = tx.send(request_update());
+        });
+    }
+
+    /// Recoge la respuesta del hilo del botón y refleja el estado del agente.
+    fn poll_update_request(&mut self) {
+        let outcome = match self.update_rx.as_ref().map(|rx| rx.try_recv()) {
+            Some(Ok(result)) => Some(result),
+            Some(Err(std::sync::mpsc::TryRecvError::Disconnected)) => {
+                Some(Err("El hilo de solicitud terminó sin respuesta".to_string()))
+            }
+            Some(Err(std::sync::mpsc::TryRecvError::Empty)) | None => None,
+        };
+        if let Some(result) = outcome {
+            self.update_rx = None;
+            self.update_in_flight = false;
+            self.update_notice = Some(match result {
+                Ok(()) => "Solicitud enviada al servicio.".to_string(),
+                Err(error) => error,
+            });
+        }
+        if let Some(snapshot) = self.snapshot.as_ref() {
+            if snapshot.update_state == "scheduled" && self.update_exit_at.is_none() {
+                let version = snapshot
+                    .update_version
+                    .as_deref()
+                    .unwrap_or("nueva")
+                    .to_string();
+                self.update_notice = Some(format!(
+                    "Actualización {version} programada. La GUI se cerrará para reemplazar sc-gui.exe; volvé a abrirla al terminar."
+                ));
+                self.update_exit_at = Some(Instant::now() + Duration::from_secs(2));
+            }
         }
     }
 
@@ -866,7 +924,33 @@ impl GuiApp {
         );
     }
 
-    fn settings_service(&self, ui: &mut egui::Ui) {
+    fn settings_service(&mut self, ui: &mut egui::Ui) {
+        let agent_version = self
+            .snapshot
+            .as_ref()
+            .map(|snapshot| snapshot.agent_version.clone())
+            .filter(|version| !version.is_empty())
+            .unwrap_or_else(|| "—".to_string());
+        let update_state = self
+            .snapshot
+            .as_ref()
+            .map(|snapshot| snapshot.update_state.clone())
+            .unwrap_or_default();
+        let update_version = self
+            .snapshot
+            .as_ref()
+            .and_then(|snapshot| snapshot.update_version.clone());
+        let update_message = self
+            .snapshot
+            .as_ref()
+            .and_then(|snapshot| snapshot.update_message.clone());
+        let local_notice = self.update_notice.clone();
+        let busy = self.update_in_flight
+            || matches!(
+                update_state.as_str(),
+                "checking" | "downloading" | "scheduled"
+            );
+        let mut start_clicked = false;
         theme::card(ui, "Servicio del agente", |ui| {
             egui::Grid::new("ajustes_servicio")
                 .num_columns(2)
@@ -876,22 +960,65 @@ impl GuiApp {
                     row(ui, "Estado (SCM)", service_label(self.service));
                     row(ui, "Endpoint", status_url());
                     row(ui, "Spool", default_spool_path().display().to_string());
-                    row(
-                        ui,
-                        "Versión del agente",
-                        self.snapshot
-                            .as_ref()
-                            .map(|snapshot| snapshot.agent_version.clone())
-                            .filter(|version| !version.is_empty())
-                            .unwrap_or_else(|| "—".to_string()),
-                    );
+                    row(ui, "Versión del agente", agent_version.clone());
                 });
+            ui.add_space(theme::GAP_SMALL);
+            if ui
+                .add_enabled(!busy, egui::Button::new("Buscar actualización"))
+                .clicked()
+            {
+                start_clicked = true;
+            }
+            let state_line: Option<(String, egui::Color32)> = match update_state.as_str() {
+                "checking" => Some((
+                    "Revisando el manifiesto de la última versión…".to_string(),
+                    theme::CYAN,
+                )),
+                "downloading" => Some((
+                    format!(
+                        "Descargando y verificando la versión {}…",
+                        update_version.as_deref().unwrap_or("nueva")
+                    ),
+                    theme::CYAN,
+                )),
+                "scheduled" => Some((
+                    format!(
+                        "Actualización {} programada. La GUI se cerrará para reemplazar sc-gui.exe.",
+                        update_version.as_deref().unwrap_or("nueva")
+                    ),
+                    theme::GREEN,
+                )),
+                "up_to_date" => Some((
+                    update_message
+                        .clone()
+                        .unwrap_or_else(|| "Ya está instalada la última versión.".to_string()),
+                    theme::GREEN,
+                )),
+                "updated" => Some((
+                    "Actualización aplicada.".to_string(),
+                    theme::GREEN,
+                )),
+                "failed" => Some((
+                    update_message
+                        .clone()
+                        .unwrap_or_else(|| "La actualización falló.".to_string()),
+                    theme::RED,
+                )),
+                _ => local_notice.clone().map(|text| (text, theme::MUTED)),
+            };
+            if let Some((text, color)) = state_line {
+                ui.add_space(theme::GAP_SMALL);
+                ui.label(RichText::new(text).color(color).size(theme::LABEL_SIZE));
+            }
         });
+        if start_clicked {
+            self.start_update_request();
+        }
         ui.add_space(theme::GAP);
         ui.label(
             RichText::new(
-                "Solo lectura: la GUI consulta el SCM y /status; no modifica el servicio \
-                 ni su configuración.",
+                "La GUI consulta el SCM y /status. «Buscar actualización» pide al \
+                 servicio un ciclo de auto-update verificado; no modifica la configuración.",
             )
             .color(theme::MUTED)
             .size(theme::LABEL_SIZE),
@@ -1422,6 +1549,7 @@ fn tooltip_for(overlay: Overlay) -> &'static str {
 impl eframe::App for GuiApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.refresh();
+        self.poll_update_request();
 
         // Los eventos de bandeja los atienden los handlers de `tray.rs` aunque
         // `update()` esté detenido (ventana minimizada); aquí solo se aplica la
@@ -1499,7 +1627,14 @@ impl eframe::App for GuiApp {
                 .input(|input| input.viewport().minimized)
                 .unwrap_or(false);
         self.poller.set_visible(!minimized);
-        if let Some(interval) = repaint_interval(minimized) {
+        if let Some(exit_at) = self.update_exit_at {
+            if Instant::now() >= exit_at {
+                // El helper de auto-update espera a que sc-gui.exe se cierre
+                // para reemplazarlo y después reiniciar el servicio.
+                self.exit_process();
+            }
+            ctx.request_repaint_after(Duration::from_millis(200));
+        } else if let Some(interval) = repaint_interval(minimized) {
             ctx.request_repaint_after(interval);
         }
     }

@@ -86,6 +86,34 @@ es un fallo del código y no se puede detectar de forma fiable desde la app.
 sobre Win32 (registro propio, menú y `NIF_INFO` en el mismo `NOTIFYICONDATAW`),
 perdiendo `tray-icon` y su menú multiplataforma.
 
+### 8. Pin exacto de `tray-icon`/`muda` y riesgo residual de la bandeja
+
+`sc-gui` fija `tray-icon = "=0.15.2"` y `muda = "=0.14.1"` en
+`agent/crates/sc-gui/Cargo.toml`. El pin es deliberado: `tray.rs` depende de
+internals que el crate no expone como API pública y que pueden cambiar sin
+romper la compilación:
+
+- Localiza la ventana oculta de la bandeja enumerando el PID propio y la clase
+  Win32 `tray_icon_app` (`find_tray_hwnd`).
+- «Salir» oculta el icono con `SendMessageW(hwnd, WM_USER_HIDE_TRAYICON, 0, 0)`
+  usando el valor privado `WM_USER_HIDE_TRAYICON = 6006` de `tray-icon 0.15`,
+  y luego llama a `std::process::exit(0)`.
+- El resultado de `SendMessageW` **no se comprueba**; si la ventana no existe o
+  el mensaje cambia, el icono puede quedar visible hasta que Explorer refresque
+  la bandeja.
+- `process::exit(0)` evita destructores (`Drop` del `TrayIcon`) y efectos de
+  cierre de `eframe`/`winit`; por eso el icono se quita a mano antes de salir.
+- Los handlers de `MenuEvent`/`TrayIconEvent` usan un `OnceCell` global del
+  crate; solo se registran una vez.
+
+Riesgo residual: una subida de `tray-icon` o `muda` puede romper «Salir» o la
+restauración de la ventana sin error de compilación. Antes de cambiar cualquiera
+de los dos pines hay que revisar el diff del crate y hacer una prueba manual en
+Windows real: doble clic, «Mostrar», «Enrolar…», «Salir» (el icono desaparece
+de inmediato) y cierre por actualización desde Ajustes. Esa prueba de bandeja
+en Windows real sigue **pendiente**; las pruebas automáticas de `sc-gui` solo
+cubren `actions`/`tray::icon_rgba` y no abren una bandeja real.
+
 ## Consecuencias
 
 - La GUI no necesita privilegios; solo el enrolamiento (F4) pedirá UAC.

@@ -74,3 +74,35 @@ Describe 'deploy-agent-service enrolamiento posterior a la instalacion (ADR-0024
         $line | Should Be $null
     }
 }
+
+Describe 'deploy-agent-service Wait-SyncAfter reintenta POST /sync-now' {
+    BeforeEach {
+        $script:LogPath = $fixture
+        $script:PermitirDisparoSync = $true
+        $script:SyncCalls = 0
+        $script:Since = [datetime]::Parse('2026-11-13T21:53:00.000Z', [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::AdjustToUniversal)
+        Mock Get-SyncIntervalSeconds { return 0 }
+    }
+
+    AfterEach {
+        $script:PermitirDisparoSync = $false
+    }
+
+    It 'reintenta tras un fallo de conexion al arrancar' {
+        Mock Request-SyncNow { $script:SyncCalls++; return 0 }
+        $null = Wait-SyncAfter $script:Since 3 1
+        ($script:SyncCalls -ge 2) | Should Be $true
+    }
+
+    It 'sigue pidiendo con 202 hasta confirmar' {
+        Mock Request-SyncNow { $script:SyncCalls++; return 202 }
+        $null = Wait-SyncAfter $script:Since 3 1
+        ($script:SyncCalls -ge 2) | Should Be $true
+    }
+
+    It 'no reintenta cuando el agente no tiene /sync-now (404)' {
+        Mock Request-SyncNow { $script:SyncCalls++; return 404 }
+        $null = Wait-SyncAfter $script:Since 3 1
+        $script:SyncCalls | Should Be 1
+    }
+}

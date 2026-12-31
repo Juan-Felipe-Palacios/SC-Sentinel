@@ -59,9 +59,9 @@ describe('OpenAPI 3.1 (Fase 11)', () => {
     return { path: toOpenApiPath(file), methods: exportedMethods(source), source };
   });
 
-  it('declara OpenAPI 3.1 y versión 0.1.18', () => {
+  it('declara OpenAPI 3.1 y versión 0.1.19', () => {
     expect(doc.openapi).toMatch(/^3\.1\./);
-    expect(doc.info.version).toBe('0.1.18');
+    expect(doc.info.version).toBe('0.1.19');
     expect(Object.keys(doc.paths).length).toBeGreaterThan(10);
   });
 

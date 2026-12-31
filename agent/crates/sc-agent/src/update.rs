@@ -3,9 +3,11 @@
 //
 // El agente consulta un manifiesto HTTPS estable, descarga el ZIP del release
 // a `C:\ProgramData\SC-Sentinel\updates\<version>\agent.zip`, verifica tamaño
-// y SHA256, ejecuta `verify-agent.ps1` y delega el reemplazo del binario en
+// y SHA256, ejecuta `verify-agent.ps1` y delega el reemplazo de
+// `sc-sentinel-agent.exe` y `sc-gui.exe` (con respaldo y rollback) en
 // `apply-agent-update.ps1` mediante una tarea programada one-shot. Sin
-// `[auto_update] enabled = true` no se consulta ningún manifiesto.
+// `[auto_update] enabled = true` no se consulta el manifiesto en el ciclo
+// periódico; el botón de Ajustes de la GUI puede pedir un ciclo manual.
 
 use chrono::{DateTime, SecondsFormat, Utc};
 use reqwest::redirect::Policy;
@@ -81,12 +83,34 @@ pub struct UpdatePaths {
     pub status_addr: String,
 }
 
+/// Directorio de datos por defecto, con `%ProgramData%` real del equipo.
+pub(crate) fn default_data_dir() -> PathBuf {
+    let root = std::env::var("ProgramData")
+        .ok()
+        .filter(|value| !value.trim().is_empty())
+        .unwrap_or_else(|| r"C:\ProgramData".to_string());
+    PathBuf::from(root).join("SC-Sentinel")
+}
+
 impl Default for UpdatePaths {
+    /// Deriva las rutas del proceso real: el binario vive en la carpeta de
+    /// instalación, los datos en `%ProgramData%\SC-Sentinel` y el endpoint en
+    /// `SC_STATUS_ADDR` (el mismo que usa el servidor de estado). Así una
+    /// instalación en una carpeta distinta de `C:\Program Files\SC-Sentinel`
+    /// actualiza los binarios correctos.
     fn default() -> Self {
+        let install_dir = std::env::current_exe()
+            .ok()
+            .and_then(|path| path.parent().map(Path::to_path_buf))
+            .unwrap_or_else(|| PathBuf::from(r"C:\Program Files\SC-Sentinel"));
+        let status_addr = std::env::var("SC_STATUS_ADDR")
+            .ok()
+            .filter(|value| !value.trim().is_empty())
+            .unwrap_or_else(|| DEFAULT_STATUS_ADDR.to_string());
         Self {
-            data_dir: PathBuf::from(r"C:\ProgramData\SC-Sentinel"),
-            install_dir: PathBuf::from(r"C:\Program Files\SC-Sentinel"),
-            status_addr: DEFAULT_STATUS_ADDR.to_string(),
+            data_dir: default_data_dir(),
+            install_dir,
+            status_addr,
         }
     }
 }
@@ -465,6 +489,30 @@ fn delete_scheduled_task(task_name: &str) {
     );
 }
 
+/// Fase observable de un ciclo de actualización (para `/status` y la GUI).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum UpdatePhase {
+    Checking,
+    Downloading {
+        version: String,
+    },
+    Scheduled {
+        version: String,
+    },
+    UpToDate {
+        current: String,
+        remote: String,
+    },
+    Result {
+        version: String,
+        exit_code: i32,
+        rolled_back: bool,
+    },
+    Failed {
+        message: String,
+    },
+}
+
 pub struct UpdateRuntime {
     manifest_url: String,
     current_version: String,
@@ -478,6 +526,13 @@ impl UpdateRuntime {
             return None;
         }
         Some(Self::with_paths(section, UpdatePaths::default()))
+    }
+
+    /// Runtime para un disparo manual (botón de Ajustes de la GUI): no exige
+    /// `enabled=true`; el agente sigue validando manifiesto HTTPS, SHA-256 y
+    /// tamaño antes de tocar el servicio.
+    pub fn manual(section: &AutoUpdateSection) -> Self {
+        Self::with_paths(section, UpdatePaths::default())
     }
 
     pub fn with_paths(section: &AutoUpdateSection, paths: UpdatePaths) -> Self {
@@ -657,13 +712,25 @@ impl UpdateRuntime {
             )));
         }
         let task_name = format!("{TASK_PREFIX}{version}");
+        // `schtasks /ST` interpreta la hora en el reloj LOCAL de Windows, no
+        // en UTC. El disparo inmediato posterior (`/Run`) ejecuta ya la tarea,
+        // pero la hora programada debe estar en hora local para no dejarla en
+        // el pasado o en el futuro si `/Run` falla y se reintenta.
         let start = (Utc::now() + chrono::Duration::minutes(2))
+            .with_timezone(&chrono::Local)
             .format("%H:%M")
             .to_string();
-        let action = format!(
-            "powershell.exe -NoProfile -ExecutionPolicy Bypass -File \"{}\" -Service SC-Sentinel-Agent",
-            helper.display()
+        let mut action = format!(
+            "powershell.exe -NoProfile -ExecutionPolicy Bypass -File \"{}\" -Service SC-Sentinel-Agent -StatusAddr \"{}\"",
+            helper.display(),
+            self.paths.status_addr
         );
+        // El helper deriva la carpeta de instalación de su propia ruta
+        // (<InstallDir>\tools\apply-agent-update.ps1). Solo hace falta pasar
+        // `-DataDir` cuando no es el valor por defecto de ProgramData.
+        if self.paths.data_dir != default_data_dir() {
+            action.push_str(&format!(" -DataDir \"{}\"", self.paths.data_dir.display()));
+        }
         let (ok, output) = command_output(
             hidden_command("schtasks.exe")
                 .arg("/Create")
@@ -718,14 +785,25 @@ impl UpdateRuntime {
     /// Un ciclo de auto-update. Los motivos de omisión se registran como
     /// `auto_update_skipped` y no abortan el agente.
     pub async fn run_once(&self) -> Result<(), UpdateError> {
+        self.run_once_with(|_| {}).await
+    }
+
+    /// Igual que `run_once`, informando cada fase al llamador (el agente lo
+    /// publica en `/status` para que la GUI muestre el progreso y se cierre a
+    /// tiempo antes de reemplazar `sc-gui.exe`).
+    pub async fn run_once_with<F: Fn(&UpdatePhase)>(&self, progress: F) -> Result<(), UpdateError> {
         if !cfg!(windows) {
             tracing::info!(
                 event = "auto_update_skipped",
                 reason = "unsupported_platform",
                 "auto-update solo aplica en Windows"
             );
+            progress(&UpdatePhase::Failed {
+                message: "auto-update solo aplica en Windows".to_string(),
+            });
             return Ok(());
         }
+        progress(&UpdatePhase::Checking);
         let manifest = match self.fetch_manifest().await {
             Ok(manifest) => manifest,
             Err(error) => {
@@ -735,6 +813,9 @@ impl UpdateRuntime {
                     %error,
                     "manifiesto de auto-update ausente o inválido"
                 );
+                progress(&UpdatePhase::Failed {
+                    message: format!("manifiesto no disponible: {error}"),
+                });
                 return Ok(());
             }
         };
@@ -746,8 +827,15 @@ impl UpdateRuntime {
                 remote = %manifest.version,
                 "la versión publicada no es mayor que la instalada"
             );
+            progress(&UpdatePhase::UpToDate {
+                current: self.current_version.clone(),
+                remote: manifest.version.clone(),
+            });
             return Ok(());
         }
+        progress(&UpdatePhase::Downloading {
+            version: manifest.version.clone(),
+        });
         let zip_path = self.download_manifest(&manifest).await?;
         tracing::info!(
             event = "auto_update_downloaded",
@@ -759,6 +847,9 @@ impl UpdateRuntime {
         self.write_request(&manifest, &zip_path)?;
         let _ = fs::remove_file(self.paths.result_path());
         let task_name = self.schedule_task(&manifest.version)?;
+        progress(&UpdatePhase::Scheduled {
+            version: manifest.version.clone(),
+        });
         tracing::info!(
             event = "auto_update_scheduled",
             version = %manifest.version,
@@ -776,6 +867,11 @@ impl UpdateRuntime {
                     rolled_back = result.rolled_back,
                     "resultado de auto-update recibido"
                 );
+                progress(&UpdatePhase::Result {
+                    version: result.version,
+                    exit_code: result.exit_code,
+                    rolled_back: result.rolled_back,
+                });
                 Ok(())
             }
             None => {
@@ -784,6 +880,9 @@ impl UpdateRuntime {
                     version = %manifest.version,
                     "sin update-result.json dentro del tope; la tarea se eliminó"
                 );
+                progress(&UpdatePhase::Failed {
+                    message: "sin resultado de la actualización dentro del tope".to_string(),
+                });
                 Ok(())
             }
         }

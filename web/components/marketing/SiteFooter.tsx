@@ -3,20 +3,41 @@
 import Link from "next/link";
 import Logo from "./Logo";
 
-const producto = [
-  { href: "/funcionalidades", label: "Funcionalidades" },
-  { href: "/novedades", label: "Novedades" },
-  { href: "/security", label: "Seguridad" },
-  { href: "/contacto", label: "Contacto" },
-];
+export default function SiteFooter({ locale = "es" }: { locale?: "es" | "en" }) {
+  const prefix = locale === "en" ? "/en" : "";
+  const producto =
+    locale === "en"
+      ? [
+          { href: `${prefix}/funcionalidades`, label: "Features" },
+          { href: `${prefix}/novedades`, label: "Releases" },
+          { href: `${prefix}/security`, label: "Security" },
+          { href: `${prefix}/contacto`, label: "Contact" },
+        ]
+      : [
+          { href: `${prefix}/funcionalidades`, label: "Funcionalidades" },
+          { href: `${prefix}/novedades`, label: "Novedades" },
+          { href: `${prefix}/security`, label: "Seguridad" },
+          { href: `${prefix}/contacto`, label: "Contacto" },
+        ];
 
-const legal = [
-  { href: "/legal/privacy", label: "Privacidad" },
-  { href: "/legal/terms", label: "Términos" },
-  { href: "/legal/third-party-notices", label: "Avisos de terceros" },
-];
+  const legal =
+    locale === "en"
+      ? [
+          { href: "/legal/privacy", label: "Privacy" },
+          { href: "/legal/terms", label: "Terms" },
+          { href: "/legal/third-party-notices", label: "Third-party notices" },
+        ]
+      : [
+          { href: "/legal/privacy", label: "Privacidad" },
+          { href: "/legal/terms", label: "Términos" },
+          { href: "/legal/third-party-notices", label: "Avisos de terceros" },
+        ];
 
-export default function SiteFooter() {
+  const tagline =
+    locale === "en"
+      ? "Network monitoring with a local deterministic engine. The cloud receives aggregated signals, not raw packets."
+      : "Monitoreo de red con motor determinista local. La nube recibe señales agregadas, no paquetes crudos.";
+
   return (
     <footer className="border-t sc-hairline bg-sc-panel/60">
       <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6">
@@ -26,13 +47,13 @@ export default function SiteFooter() {
               <Logo size={26} />
               <span className="font-display font-semibold text-sc-text">SC-Sentinel</span>
             </div>
-            <p className="max-w-xs text-sm leading-relaxed text-sc-text-muted">
-              Monitoreo de red con motor determinista local. La nube recibe señales agregadas, no paquetes crudos.
-            </p>
+            <p className="max-w-xs text-sm leading-relaxed text-sc-text-muted">{tagline}</p>
           </div>
 
-          <nav aria-label="Producto">
-            <h2 className="font-mono text-[11px] font-medium uppercase tracking-[0.18em] text-sc-text-muted">Producto</h2>
+          <nav aria-label={locale === "en" ? "Product" : "Producto"}>
+            <h2 className="font-mono text-[11px] font-medium uppercase tracking-[0.18em] text-sc-text-muted">
+              {locale === "en" ? "Product" : "Producto"}
+            </h2>
             <ul className="mt-3 space-y-2">
               {producto.map((link) => (
                 <li key={link.href}>
@@ -44,8 +65,10 @@ export default function SiteFooter() {
             </ul>
           </nav>
 
-          <nav aria-label="Legal">
-            <h2 className="font-mono text-[11px] font-medium uppercase tracking-[0.18em] text-sc-text-muted">Legal</h2>
+          <nav aria-label={locale === "en" ? "Legal" : "Legal"}>
+            <h2 className="font-mono text-[11px] font-medium uppercase tracking-[0.18em] text-sc-text-muted">
+              {locale === "en" ? "Legal" : "Legal"}
+            </h2>
             <ul className="mt-3 space-y-2">
               {legal.map((link) => (
                 <li key={link.href}>

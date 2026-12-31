@@ -1,4 +1,5 @@
 // Copyright (c) 2026 Strategic Connex. Todos los derechos reservados.
+import { cookies } from "next/headers";
 import "./globals.css";
 // Banderas SVG locales: los emoji de bandera no se ven como bandera en Windows.
 import "flag-icons/css/flag-icons.min.css";
@@ -32,9 +33,10 @@ export const metadata = {
 // usan este layout se renderizan en cada request.
 export const dynamic = 'force-dynamic';
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  const locale = (await cookies()).get("sc-locale")?.value === "en" ? "en" : "es";
   return (
-    <html lang="es" className={`${spaceGrotesk.variable} ${plexMono.variable}`}>
+    <html lang={locale} className={`${spaceGrotesk.variable} ${plexMono.variable}`}>
       <body>
         {children}
         <Analytics />

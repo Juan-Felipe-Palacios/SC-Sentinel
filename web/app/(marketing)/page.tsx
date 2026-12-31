@@ -114,27 +114,27 @@ const METRICS_STRIP = [
 const NEWS_STRIP = [
   {
     icon: Activity,
-    badge: "0.1.16",
-    title: "Sync por lotes",
-    body: "El agente envía hasta 10 ventanas por petición. Menos solicitudes, menos espera y un resultado por cada ventana, con dead-letter para las rechazadas.",
+    badge: "0.1.19",
+    title: "Auto-update de agente y GUI",
+    body: "Ajustes incorpora «Buscar actualización»; el agente y sc-gui.exe se reemplazan con respaldo y rollback automático.",
   },
   {
-    icon: Database,
-    badge: "0.1.16",
-    title: "Blacklist gestionada",
-    body: "Editá la blacklist desde el panel; el agente la baja por HTTPS con caché atómico, acepta CIDR y reporta sus coincidencias.",
+    icon: Zap,
+    badge: "0.1.19",
+    title: "GUI más liviana",
+    body: "La GUI consulta el estado con un buzón de un solo slot, se repinta solo ante cambios y ya no usa reqwest.",
   },
   {
     icon: ShieldCheck,
-    badge: "0.1.16",
-    title: "Alertas fuera del panel",
-    body: "Webhook de seguridad desde la nube para fallos de autenticación repetidos, reenrolamiento y spool cerca del tope.",
+    badge: "0.1.19",
+    title: "Bandeja confiable",
+    body: "«Salir» oculta el icono y termina el proceso; «Mostrar», «Enrolar…» y doble clic restauran la ventana.",
   },
   {
     icon: Terminal,
-    badge: "0.1.16",
-    title: "Instalador Linux",
-    body: "Un solo comando deja el colector o el sensor pasivo con usuario, config, token, systemd y arranque verificado.",
+    badge: "0.1.19",
+    title: "Cliente HTTP propio",
+    body: "La GUI usa un cliente HTTP/1.1 sobre TcpStream, solo http://, con timeout de 2 s y límites de tamaño.",
   },
 ];
 
@@ -322,8 +322,8 @@ export default function MarketingHome() {
         </div>
       </section>
 
-      {/* ===================== NOVEDADES 0.1.6 ===================== */}
-      <section aria-labelledby="novedades-016" className="border-b border-slate-800/80 bg-[#080e1b] py-16 sm:py-20">
+      {/* ===================== NOVEDADES 0.1.19 ===================== */}
+      <section aria-labelledby="novedades-019" className="border-b border-slate-800/80 bg-[#080e1b] py-16 sm:py-20">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between mb-10">
             <div>
@@ -331,7 +331,7 @@ export default function MarketingHome() {
                 <Zap className="h-3.5 w-3.5" />
                 Nuevo en {PRODUCT.version}
               </div>
-              <h2 id="novedades-016" className="mt-4 font-display text-2xl sm:text-3xl font-bold tracking-tight text-slate-100">
+              <h2 id="novedades-019" className="mt-4 font-display text-2xl sm:text-3xl font-bold tracking-tight text-slate-100">
                 Lo último del agente, sin cambiar la promesa central.
               </h2>
             </div>

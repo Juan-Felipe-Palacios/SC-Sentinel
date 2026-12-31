@@ -20,6 +20,39 @@ export interface ReleaseNote {
 
 export const RELEASES: ReleaseNote[] = [
   {
+    version: "0.1.19",
+    date: "31 dic 2026",
+    title: "GUI más liviana: menos repintado, bandeja confiable y auto-update completo",
+    summary:
+      "La GUI consulta el estado con un buzón de un solo slot, se repinta solo cuando cambia el estado y ya no usa reqwest. La bandeja oculta el icono al salir y restaura la ventana al mostrar, enrolar o hacer doble clic. Ajustes incorpora «Buscar actualización» y el auto-update reemplaza agente y GUI con rollback de ambos.",
+    highlight:
+      "Auto-update completo de agente y sc-gui.exe con respaldo y rollback; la GUI se cierra sola al programarse la actualización.",
+    groups: {
+      added: [
+        "Botón «Buscar actualización» en Ajustes → Servicio y endpoint loopback POST /update-now.",
+        "Ciclo de actualización manual aunque el auto-update periódico esté desactivado.",
+        "Estado del update en /status (update_state, update_version y update_message).",
+      ],
+      changed: [
+        "Poller de /status con buzón de un solo slot y descarte de respuestas obsoletas.",
+        "Repintado solo ante cambios, con latido de 5 s visible y sin repintado cuando la ventana está minimizada.",
+        "Sondeo del SCM cada 3 s en el hilo poller, «Refrescar» no bloqueante y caché de Stats y spool por huella.",
+        "Cliente HTTP/1.1 propio sobre TcpStream; la GUI deja de enlazar reqwest.",
+        "«Salir» oculta el icono de bandeja y termina el proceso; «Mostrar», «Enrolar…» y doble clic restauran la ventana.",
+        "El auto-update reemplaza agente y sc-gui.exe con respaldo .bak y rollback de ambos; la GUI se cierra sola al programarse la actualización.",
+        "Fijadas tray-icon = 0.15.2 y muda = 0.14.1; riesgo residual de la bandeja documentado en ADR-0017.",
+      ],
+      fixed: [
+        "La GUI ya no queda bloqueada al refrescar ni repinta de forma fija cada 250 ms.",
+        "La tarea de auto-update ya usa hora local de Windows y rutas derivadas de la instalación real y %ProgramData%.",
+        "El mensaje de actualización informa cuando la versión instalada es más reciente que la publicada y la tarea programada se elimina aunque ya no exista.",
+      ],
+      security: [
+        "El cliente HTTP de la GUI solo acepta http://, con timeout de 2 s y límites de 64 KB y 1 MB.",
+      ],
+    },
+  },
+  {
     version: "0.1.18",
     date: "28 dic 2026",
     title: "RBAC, PDF, tendencias, multi-dispositivo, SIEM, auto-update, reglas, planes, ML y OpenAPI",

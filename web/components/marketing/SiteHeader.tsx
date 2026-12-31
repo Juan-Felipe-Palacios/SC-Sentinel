@@ -3,22 +3,44 @@
 import Link from "next/link";
 import Logo from "./Logo";
 
-const links = [
-  { href: "/funcionalidades", label: "Funcionalidades" },
-  { href: "/novedades", label: "Novedades" },
-  { href: "/security", label: "Seguridad" },
-  { href: "/demo", label: "Ver demo" },
-  { href: "/contacto", label: "Contacto" },
-];
+export default function SiteHeader({ locale = "es" }: { locale?: "es" | "en" }) {
+  const prefix = locale === "en" ? "/en" : "";
+  const labels =
+    locale === "en"
+      ? {
+          features: "Features",
+          news: "Releases",
+          security: "Security",
+          demo: "Live demo",
+          contact: "Contact",
+          homeAria: "SC-Sentinel home",
+          contactCta: "Contact",
+        }
+      : {
+          features: "Funcionalidades",
+          news: "Novedades",
+          security: "Seguridad",
+          demo: "Ver demo",
+          contact: "Contacto",
+          homeAria: "SC-Sentinel — inicio",
+          contactCta: "Contactar",
+        };
 
-export default function SiteHeader() {
+  const links = [
+    { href: `${prefix}/funcionalidades`, label: labels.features },
+    { href: `${prefix}/novedades`, label: labels.news },
+    { href: `${prefix}/security`, label: labels.security },
+    { href: `${prefix}/demo`, label: labels.demo },
+    { href: `${prefix}/contacto`, label: labels.contact },
+  ];
+
   return (
     <header className="sticky top-0 z-40 border-b sc-hairline bg-sc-bg/85 backdrop-blur-md">
       <div className="mx-auto flex h-16 max-w-6xl flex-wrap items-center justify-between gap-y-2 px-4 sm:px-6">
         <Link
-          href="/"
+          href={prefix || "/"}
           className="flex items-center gap-3 rounded-md transition-opacity hover:opacity-85 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sc-accent"
-          aria-label="SC-Sentinel — inicio"
+          aria-label={labels.homeAria}
         >
           <Logo size={30} />
           <span className="font-display text-lg font-semibold tracking-tight text-sc-text">
@@ -29,7 +51,7 @@ export default function SiteHeader() {
           </span>
         </Link>
 
-        <nav aria-label="Navegación principal" className="order-3 -mx-2 flex w-full items-center gap-1 overflow-x-auto pb-1 sm:order-none sm:w-auto sm:overflow-visible sm:pb-0">
+        <nav aria-label={locale === "en" ? "Primary navigation" : "Navegación principal"} className="order-3 -mx-2 flex w-full items-center gap-1 overflow-x-auto pb-1 sm:order-none sm:w-auto sm:overflow-visible sm:pb-0">
           {links.map((link) => (
             <Link
               key={link.href}
@@ -40,10 +62,10 @@ export default function SiteHeader() {
             </Link>
           ))}
           <Link
-            href="/contacto"
+            href={`${prefix}/contacto`}
             className="ml-1 whitespace-nowrap rounded-md bg-sc-accent px-4 py-2 text-sm font-semibold text-sc-bg transition-colors hover:bg-[#7dd3fc] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sc-accent"
           >
-            Contactar
+            {labels.contactCta}
           </Link>
         </nav>
       </div>

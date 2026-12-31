@@ -137,3 +137,27 @@ fn opt_in_desactivado_no_crea_runtime() {
     };
     let _ = UpdateRuntime::with_paths(&enabled, paths);
 }
+
+#[test]
+fn manual_crea_runtime_aunque_el_opt_in_este_apagado() {
+    let disabled = AutoUpdateSection::default();
+    let _runtime = UpdateRuntime::manual(&disabled);
+}
+
+#[test]
+fn rutas_por_defecto_se_derivan_del_proceso_y_programdata() {
+    let paths = UpdatePaths::default();
+    let exe = std::env::current_exe().expect("exe actual");
+    assert_eq!(
+        paths.install_dir,
+        exe.parent().expect("carpeta del exe").to_path_buf()
+    );
+    let root = std::env::var("ProgramData")
+        .ok()
+        .filter(|value| !value.trim().is_empty())
+        .unwrap_or_else(|| r"C:\ProgramData".to_string());
+    assert_eq!(
+        paths.data_dir,
+        std::path::PathBuf::from(root).join("SC-Sentinel")
+    );
+}

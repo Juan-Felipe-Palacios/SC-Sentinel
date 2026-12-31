@@ -17,11 +17,21 @@ function Invoke-ApplyUpdateDryRun {
 }
 
 function New-TestZip {
-    param([string]$ZipPath, [string]$ExeName = 'sc-sentinel-agent.exe')
+    param(
+        [string]$ZipPath,
+        [string]$ExeName = 'sc-sentinel-agent.exe',
+        [switch]$WithoutAgent,
+        [switch]$WithoutGui
+    )
     $src = Join-Path ([System.IO.Path]::GetTempPath()) ("sc-au-src-" + [guid]::NewGuid().ToString('N'))
     New-Item -ItemType Directory -Path $src -Force | Out-Null
     try {
-        [System.IO.File]::WriteAllText((Join-Path $src $ExeName), 'fake-agent-binary')
+        if (-not $WithoutAgent) {
+            [System.IO.File]::WriteAllText((Join-Path $src $ExeName), 'fake-agent-binary')
+        }
+        if (-not $WithoutGui) {
+            [System.IO.File]::WriteAllText((Join-Path $src 'sc-gui.exe'), 'fake-gui-binary')
+        }
         if (Test-Path -LiteralPath $ZipPath) { Remove-Item -LiteralPath $ZipPath -Force }
         [System.IO.Compression.ZipFile]::CreateFromDirectory($src, $ZipPath)
     } finally {
@@ -90,9 +100,22 @@ Describe 'Expand-UpdatePackage' {
             $zip = Join-Path $dir 'agent.zip'
             New-TestZip -ZipPath $zip
             $dest = Join-Path $dir 'extracted'
-            $exe = Expand-UpdatePackage -ZipPath $zip -Destination $dest
-            (Test-Path -LiteralPath $exe -PathType Leaf) | Should Be $true
-            (Split-Path -Leaf $exe) | Should Be 'sc-sentinel-agent.exe'
+            $package = Expand-UpdatePackage -ZipPath $zip -Destination $dest
+            (Test-Path -LiteralPath $package.agent_exe -PathType Leaf) | Should Be $true
+            (Split-Path -Leaf $package.agent_exe) | Should Be 'sc-sentinel-agent.exe'
+            (Test-Path -LiteralPath $package.gui_exe -PathType Leaf) | Should Be $true
+            (Split-Path -Leaf $package.gui_exe) | Should Be 'sc-gui.exe'
+        } finally {
+            Remove-Item -LiteralPath $dir -Recurse -Force -ErrorAction SilentlyContinue
+        }
+    }
+    It 'rechaza un ZIP sin la GUI' {
+        $dir = Join-Path ([System.IO.Path]::GetTempPath()) ("sc-au-nogui-" + [guid]::NewGuid().ToString('N'))
+        New-Item -ItemType Directory -Path $dir -Force | Out-Null
+        try {
+            $zip = Join-Path $dir 'agent.zip'
+            New-TestZip -ZipPath $zip -WithoutGui
+            { Expand-UpdatePackage -ZipPath $zip -Destination (Join-Path $dir 'extracted') } | Should Throw
         } finally {
             Remove-Item -LiteralPath $dir -Recurse -Force -ErrorAction SilentlyContinue
         }
@@ -129,6 +152,89 @@ Describe 'Backup-AgentBinary' {
         } finally {
             Remove-Item -LiteralPath $dir -Recurse -Force -ErrorAction SilentlyContinue
         }
+    }
+}
+
+Describe 'Backup-GuiBinary y rollback de la GUI' {
+    It 'respalda sc-gui.exe con .bak y .bak.sha256' {
+        $dir = Join-Path ([System.IO.Path]::GetTempPath()) ("sc-au-gui-bak-" + [guid]::NewGuid().ToString('N'))
+        $backup = Join-Path $dir 'backup'
+        New-Item -ItemType Directory -Path $backup -Force | Out-Null
+        try {
+            $gui = Join-Path $dir 'sc-gui.exe'
+            [System.IO.File]::WriteAllText($gui, 'gui-anterior')
+            $expected = Get-ShaHex $gui
+            $result = Backup-GuiBinary -TargetPath $gui -BackupDirectory $backup
+            (Split-Path -Leaf $result.path) | Should Be 'sc-gui.exe.bak'
+            (Test-Path -LiteralPath (Join-Path $backup 'sc-gui.exe.bak.sha256')) | Should Be $true
+            $result.sha256 | Should Be $expected
+            (Get-ShaHex $result.path) | Should Be $expected
+        } finally {
+            Remove-Item -LiteralPath $dir -Recurse -Force -ErrorAction SilentlyContinue
+        }
+    }
+    It 'restaura la GUI anterior tras un reemplazo fallido' {
+        $dir = Join-Path ([System.IO.Path]::GetTempPath()) ("sc-au-gui-rb-" + [guid]::NewGuid().ToString('N'))
+        $backupDir = Join-Path $dir 'backup'
+        New-Item -ItemType Directory -Path $backupDir -Force | Out-Null
+        try {
+            $gui = Join-Path $dir 'sc-gui.exe'
+            [System.IO.File]::WriteAllText($gui, 'gui-anterior')
+            $backup = Backup-GuiBinary -TargetPath $gui -BackupDirectory $backupDir
+            Install-BinaryFile -SourcePath $backup.path -TargetPath $gui -Label 'gui'
+            [System.IO.File]::WriteAllText($gui, 'gui-nueva')
+            Restore-GuiBackup -TargetPath $gui -BackupPath $backup.path -ShaPath $backup.sha_file -Existed $true
+            [System.IO.File]::ReadAllText($gui) | Should Be 'gui-anterior'
+        } finally {
+            Remove-Item -LiteralPath $dir -Recurse -Force -ErrorAction SilentlyContinue
+        }
+    }
+    It 'quita la GUI nueva si antes no existía' {
+        $dir = Join-Path ([System.IO.Path]::GetTempPath()) ("sc-au-gui-new-" + [guid]::NewGuid().ToString('N'))
+        New-Item -ItemType Directory -Path $dir -Force | Out-Null
+        try {
+            $gui = Join-Path $dir 'sc-gui.exe'
+            [System.IO.File]::WriteAllText($gui, 'gui-nueva')
+            Restore-GuiBackup -TargetPath $gui -BackupPath (Join-Path $dir 'no.bak') -ShaPath (Join-Path $dir 'no.bak.sha256') -Existed $false
+            (Test-Path -LiteralPath $gui) | Should Be $false
+        } finally {
+            Remove-Item -LiteralPath $dir -Recurse -Force -ErrorAction SilentlyContinue
+        }
+    }
+    It 'rechaza un respaldo cuya firma no coincide' {
+        $dir = Join-Path ([System.IO.Path]::GetTempPath()) ("sc-au-gui-sha-" + [guid]::NewGuid().ToString('N'))
+        New-Item -ItemType Directory -Path $dir -Force | Out-Null
+        try {
+            $bak = Join-Path $dir 'sc-gui.exe.bak'
+            $sha = "$bak.sha256"
+            [System.IO.File]::WriteAllText($bak, 'gui-anterior')
+            [System.IO.File]::WriteAllText($sha, ('0' * 64))
+            $target = Join-Path $dir 'sc-gui.exe'
+            [System.IO.File]::WriteAllText($target, 'gui-nueva')
+            { Restore-BinaryFile -BackupPath $bak -ShaPath $sha -TargetPath $target } | Should Throw
+            [System.IO.File]::ReadAllText($target) | Should Be 'gui-nueva'
+        } finally {
+            Remove-Item -LiteralPath $dir -Recurse -Force -ErrorAction SilentlyContinue
+        }
+    }
+    It 'espera a que la GUI cierre y falla con proceso abierto' {
+        (Wait-GuiClosed -GuiPath (Join-Path ([System.IO.Path]::GetTempPath()) 'sc-gui-inexistente.exe') -TimeoutSec 1) | Should Be $true
+        $self = Get-Process -Id $PID
+        $fakeGui = Join-Path ([System.IO.Path]::GetTempPath()) ((($self.ProcessName) + '.exe'))
+        (Wait-GuiClosed -GuiPath $fakeGui -TimeoutSec 0) | Should Be $false
+    }
+}
+
+Describe 'Rutas derivadas del helper' {
+    It 'deriva instalación de la ubicación del script y datos de ProgramData' {
+        (Split-Path -Leaf $Target) | Should Be 'sc-sentinel-agent.exe'
+        (Split-Path -Parent $Target) | Should Be (Split-Path -Parent (Split-Path -Parent $scriptPath))
+        (Split-Path -Leaf $GuiTarget) | Should Be 'sc-gui.exe'
+        (Split-Path -Parent $GuiTarget) | Should Be (Split-Path -Parent $Target)
+        $expectedData = Join-Path $env:ProgramData 'SC-Sentinel'
+        $DataDir | Should Be $expectedData
+        (Split-Path -Parent $RequestPath) | Should Be $expectedData
+        (Join-Path (Split-Path -Parent $ResultPath) 'update-result.json') | Should Be $ResultPath
     }
 }
 
@@ -190,6 +296,35 @@ Describe 'Test-StatusPayloadShape y Write-UpdateResult' {
             $parsed.exit_code | Should Be 0
             $parsed.rolled_back | Should Be $false
         } finally {
+            Remove-Item -LiteralPath $dir -Recurse -Force -ErrorAction SilentlyContinue
+        }
+    }
+}
+
+Describe 'Remove-ScheduledUpdateTask' {
+    It 'no lanza cuando la tarea no existe' {
+        { Remove-ScheduledUpdateTask -Version '99.99.99' } | Should Not Throw
+    }
+    It 'elimina una tarea creada con schtasks.exe' {
+        $taskName = 'SC-Sentinel-Agent-Update-1.2.3'
+        $dir = Join-Path ([System.IO.Path]::GetTempPath()) ("sc-au-task-" + [guid]::NewGuid().ToString('N'))
+        New-Item -ItemType Directory -Path $dir -Force | Out-Null
+        try {
+            # Crear una tarea real con schtasks.exe
+            $createOutput = & schtasks.exe /Create /TN $taskName /TR 'cmd /c echo test' /SC ONCE /ST 23:59 /F 2>&1
+            $createExit = $LASTEXITCODE
+            $createExit | Should Be 0
+            # Verificar que la tarea existe
+            $task = Get-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue
+            ($null -ne $task) | Should Be $true
+            # Eliminar con el helper
+            { Remove-ScheduledUpdateTask -Version '1.2.3' } | Should Not Throw
+            # Verificar que la tarea ya no existe
+            $taskAfter = Get-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue
+            ($null -eq $taskAfter) | Should Be $true
+        } finally {
+            # Limpieza por si el test falla a mitad
+            Unregister-ScheduledTask -TaskName $taskName -Confirm:$false -ErrorAction SilentlyContinue
             Remove-Item -LiteralPath $dir -Recurse -Force -ErrorAction SilentlyContinue
         }
     }

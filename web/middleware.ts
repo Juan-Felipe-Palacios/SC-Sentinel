@@ -22,6 +22,7 @@ function generateNonce(): string {
 
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
+  const locale = pathname.startsWith('/en') ? 'en' : 'es';
 
   const nonce = generateNonce();
   const isDev = process.env.NODE_ENV === 'development';
@@ -39,10 +40,12 @@ export async function middleware(request: NextRequest) {
   const requestHeaders = new Headers(request.headers);
   requestHeaders.set('x-nonce', nonce);
   requestHeaders.set(cspHeader, csp);
+  requestHeaders.set('x-locale', locale);
 
   const withCsp = (response: NextResponse) => {
     response.headers.set(cspHeader, csp);
     if (reportOnly) response.headers.set('Reporting-Endpoints', CSP_REPORTING_ENDPOINTS);
+    response.cookies.set('sc-locale', locale, { path: '/', sameSite: 'lax' });
     return response;
   };
 

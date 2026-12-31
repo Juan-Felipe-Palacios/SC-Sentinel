@@ -2,6 +2,31 @@
 
 Formato: Keep a Changelog 1.1 (semantic entries) publicado también en cada GitHub Release.
 
+## [0.1.19] - 2026-12-31
+
+Release de rendimiento de la GUI (`sc-gui`) y de auto-update completo sobre `b6ed82f`. Sin migraciones ni cambios de contrato.
+
+### Added
+- (Agente/GUI) Botón «Buscar actualización» en Ajustes → Servicio de `sc-gui.exe`; la GUI envía `POST /update-now` al loopback del agente y muestra el progreso con los campos nuevos `update_state`, `update_version` y `update_message` de `/status`.
+- (Agente) Ciclo de actualización manual aunque `[auto_update] enabled = false`, con las mismas validaciones HTTPS, SHA-256, tamaño y `verify-agent.ps1`.
+
+### Changed
+- (Agente/GUI) Poller de `/status` con buzón de un solo slot (`LatestSlot`), descarte de respuestas obsoletas y repintado solo cuando cambia el estado, con latido de 5 s visible y sin repintado cuando la ventana está minimizada.
+- (Agente/GUI) Sondeo del SCM cada 3 s en el hilo poller, «Refrescar» no bloqueante y caché de Stats y spool por huella (mtime + tamaño) con reintento de 5 s.
+- (Agente/GUI) Cliente HTTP/1.1 propio sobre `TcpStream`; `sc-gui` deja de enlazar `reqwest`. Solo admite `http://`, timeout de 2 s y límites de 64 KB y 1 MB; `https://` en `SC_GUI_STATUS_URL` queda sin respuesta.
+- (Agente/GUI) «Salir» de la bandeja oculta el icono y termina el proceso; «Mostrar», «Enrolar…» y doble clic restauran la ventana con Win32.
+- (Agente/GUI) El auto-update reemplaza `sc-sentinel-agent.exe` y `sc-gui.exe`, con respaldo `.bak` + `.bak.sha256` y rollback de ambos; la GUI se cierra sola a los ~2 s cuando el agente programa la actualización y la actualización manual funciona desde Ajustes.
+- (Agente/GUI) Fijadas `tray-icon = "=0.15.2"` y `muda = "=0.14.1"` por dependencia de internals Win32; riesgo residual documentado en ADR-0017.
+
+### Fixed
+- (Agente) La tarea de auto-update calcula `/ST` en hora local de Windows (no UTC) y las rutas se derivan de la instalación real y de `%ProgramData%`, sin rutas fijas a `C:\Program Files`.
+- (Agente) El estado de actualización informa «La versión instalada (X) es más reciente que la publicada (Y)» cuando corresponde, en lugar de llamar «última» a la versión publicada.
+- (Agente) `apply-agent-update.ps1` elimina la tarea programada de la versión con `Get-ScheduledTask | Unregister-ScheduledTask`, sin fallar si la tarea ya no existe.
+- (Installer) `deploy-agent-service.ps1` reintenta `POST /sync-now` cada 15 s si el endpoint local todavía no responde al arrancar (el servidor de estado abre unos segundos después de `Running`), en lugar de desactivar el disparo tras el primer fallo; solo amplía la espera al intervalo publicado cuando el agente responde 404/405/401. Evita el falso código 19 de la actualización y queda cubierto con Pester.
+
+### Security
+- (Agente/GUI) El cliente HTTP de la GUI solo acepta `http://`, sin TLS ni redirecciones, con timeout de 2 s y límites de tamaño.
+
 ## [0.1.18] - 2026-12-28
 
 Release única con once mejoras. Excepción SemVer registrada en `docs/release/versioning.md`:

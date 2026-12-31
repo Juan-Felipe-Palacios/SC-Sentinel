@@ -1,11 +1,11 @@
 # Copyright (c) 2026 Strategic Connex. Todos los derechos reservados.
-# Contrato OpenAPI 3.1 de la API de usuario de SC-Sentinel (v0.1.18, Fase 11).
+# Contrato OpenAPI 3.1 de la API de usuario de SC-Sentinel (v0.1.19, Fase 11).
 # Fuente de verdad escrita a mano. Las rutas internas (device/cron/públicas con
 # rate limit) se excluyen en x-sc-internal-routes y no aparecen en `paths`.
 openapi: 3.1.0
 info:
   title: SC-Sentinel API
-  version: 0.1.18
+  version: 0.1.19
   summary: API de usuario para el dashboard y la administración de SC-Sentinel.
   description: |
     Contrato de la API que consumen el dashboard y las integraciones de usuario.

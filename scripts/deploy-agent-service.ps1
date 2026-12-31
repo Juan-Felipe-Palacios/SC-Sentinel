@@ -236,8 +236,10 @@ function Wait-SpoolFlushed([datetime]$sinceUtc, [int]$seconds) {
 }
 
 # Disparo manual de sync (`POST /sync-now`): el agente lo expone en el
-# endpoint loopback para verificacion post-despliegue (SYNC-30). Best-effort:
-# un agente viejo no lo tiene y se cae al ciclo periodico.
+# endpoint loopback para verificacion post-despliegue (SYNC-30). Devuelve el
+# codigo HTTP (202 aceptado; 404/405 agente anterior sin endpoint; 401 token
+# requerido) o 0 si el endpoint todavia no responde: el servidor de estado se
+# abre unos segundos despues de que el SCM marca el servicio Running.
 function Request-SyncNow([string]$addr) {
     try {
         $req = [System.Net.WebRequest]::Create("http://$addr/sync-now")
@@ -247,8 +249,15 @@ function Request-SyncNow([string]$addr) {
         $resp = $req.GetResponse()
         $code = [int]$resp.StatusCode
         $resp.Close()
-        return ($code -eq 202)
-    } catch { return $false }
+        return $code
+    } catch [System.Net.WebException] {
+        if ($_.Exception.Response) {
+            $code = [int]$_.Exception.Response.StatusCode
+            try { $_.Exception.Response.Close() } catch { }
+            return $code
+        }
+        return 0
+    } catch { return 0 }
 }
 
 # Intervalo de sync efectivo que publica el agente en /status (0 si no responde).
@@ -261,20 +270,24 @@ function Get-SyncIntervalSeconds([string]$addr) {
     return 0
 }
 
-function Wait-SyncAfter([datetime]$sinceUtc, [int]$seconds) {
+function Wait-SyncAfter([datetime]$sinceUtc, [int]$seconds, [int]$SyncRetrySec = 15) {
     # Acepta sync_confirmed o la senal de enrolamiento requerido posterior al
     # arranque: el device se enrola DESPUES de instalar (ADR-0024). Cualquier
     # otro fallo de sync sigue sin contar como confirmation.
     #
     # El agente sincroniza cada 15 min por defecto, asi que esperar a ciegas
     # daba falsos negativos (codigo 19 con la actualizacion correcta). Se pide
-    # un sync manual cada 15 s; si el agente no tiene /sync-now, el tope se
-    # amplia a su intervalo publicado en /status mas un margen.
+    # un sync manual cada 15 s. Un fallo de conexion al arrancar (el endpoint
+    # de estado todavia no escucha) NO desactiva el disparo: se reintenta. Solo
+    # se abandona si el agente responde que no tiene el endpoint (404/405) o
+    # que exige token (401); entonces el tope se amplia al intervalo publicado
+    # en /status mas un margen.
     $startUtc = (Get-Date).ToUniversalTime()
     $deadline = $startUtc.AddSeconds($seconds)
     $ultimoDisparo = [datetime]::MinValue
     $disparoDisponible = $script:PermitirDisparoSync
     $ampliado = $false
+    $reintento = if ($SyncRetrySec -lt 1) { 1 } else { $SyncRetrySec }
     do {
         foreach ($line in (Get-LogTail 60)) {
             if ($line -notmatch 'sync_confirmed' -and
@@ -282,9 +295,12 @@ function Wait-SyncAfter([datetime]$sinceUtc, [int]$seconds) {
             $stamp = Get-LineStamp $line
             if ($stamp -and $stamp -ge $sinceUtc) { return $line }
         }
-        if ($disparoDisponible -and ((Get-Date) - $ultimoDisparo).TotalSeconds -ge 15) {
+        if ($disparoDisponible -and ((Get-Date) - $ultimoDisparo).TotalSeconds -ge $reintento) {
             $ultimoDisparo = Get-Date
-            if (-not (Request-SyncNow $StatusAddr)) { $disparoDisponible = $false }
+            $code = Request-SyncNow $StatusAddr
+            if ($code -eq 404 -or $code -eq 405 -or $code -eq 401) {
+                $disparoDisponible = $false
+            }
         }
         if (-not $disparoDisponible -and -not $ampliado) {
             $ampliado = $true

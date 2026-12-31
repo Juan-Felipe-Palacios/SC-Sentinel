@@ -51,6 +51,59 @@ const FEED_BLACKLIST_ERROR_PREFIX: &str = "blacklist refresh:";
 /// loop indefinidamente cuando el backend sigue pidiendo backoff.
 const SYNC_DRAIN_BUDGET: Duration = Duration::from_secs(600);
 
+/// Traduce la fase del auto-update al estado breve que expone `/status`.
+fn publish_update_phase(shared: &StatusShared, phase: &update::UpdatePhase) {
+    match phase {
+        update::UpdatePhase::Checking => shared.set_update_status(
+            "checking",
+            None,
+            Some("Revisando el manifiesto de la última versión…"),
+        ),
+        update::UpdatePhase::Downloading { version } => shared.set_update_status(
+            "downloading",
+            Some(version),
+            Some("Descargando y verificando el paquete de actualización…"),
+        ),
+        update::UpdatePhase::Scheduled { version } => shared.set_update_status(
+            "scheduled",
+            Some(version),
+            Some("Actualización programada; la GUI se cerrará para reemplazar sc-gui.exe."),
+        ),
+        update::UpdatePhase::UpToDate { current, remote } => {
+            let message = if current == remote {
+                format!("La versión instalada ({current}) ya es la última.")
+            } else {
+                // El instalado es más reciente que el publicado (p. ej. pre-release
+                // o manifiesto desactualizado): no afirmar que el remoto es "la última".
+                format!(
+                    "La versión instalada ({current}) es más reciente que la publicada ({remote})."
+                )
+            };
+            shared.set_update_status("up_to_date", Some(remote), Some(&message))
+        }
+        update::UpdatePhase::Result {
+            version,
+            exit_code,
+            rolled_back,
+        } => {
+            if *exit_code == 0 && !*rolled_back {
+                shared.set_update_status("updated", Some(version), Some("Actualización aplicada."));
+            } else {
+                shared.set_update_status(
+                    "failed",
+                    Some(version),
+                    Some(&format!(
+                        "la actualización terminó con código {exit_code} (rollback: {rolled_back})"
+                    )),
+                );
+            }
+        }
+        update::UpdatePhase::Failed { message } => {
+            shared.set_update_status("failed", None, Some(message));
+        }
+    }
+}
+
 /// `true` si aún cabe un backoff dentro del presupuesto del ciclo.
 fn queda_presupuesto(transcurrido: Duration, backoff: Duration, presupuesto: Duration) -> bool {
     transcurrido + backoff < presupuesto
@@ -1221,7 +1274,12 @@ pub(crate) async fn run_agent(args: Args) -> i32 {
         ml_store.clone(),
         device.id.clone(),
     );
-    let update_runtime = update::UpdateRuntime::new(&config.auto_update);
+    // El runtime se crea siempre para atender el botón de Ajustes de la GUI
+    // (`POST /update-now`); el ciclo periódico automático solo corre si
+    // `auto_update.enabled = true` (opt-in, ADR-0035).
+    let update_runtime = update::UpdateRuntime::manual(&config.auto_update);
+    let auto_update_enabled = config.auto_update.enabled;
+    status_shared.set_update_status("idle", None, None);
     let client = match IngestClient::new(endpoint, api_key) {
         Ok(client) => client,
         Err(error) => {
@@ -1565,23 +1623,41 @@ pub(crate) async fn run_agent(args: Args) -> i32 {
         });
     }
 
-    // Auto-update opt-in (Fase 7, ADR-0035): consulta el manifiesto cada 24 h
-    // y solo aplica una versión mayor si la verificación completa pasa.
-    if let Some(update_runtime) = update_runtime {
+    // Auto-update (Fase 7, ADR-0035): el ciclo periódico cada 24 h solo corre
+    // con opt-in (`enabled = true`); el disparo manual (`POST /update-now`)
+    // atiende al botón de Ajustes de la GUI aunque el opt-in esté apagado.
+    {
         let mut shutdown_update = shutdown_rx.clone();
+        let update_shared = status_shared.clone();
         tokio::spawn(async move {
             let mut ticker =
                 tokio::time::interval(Duration::from_secs(update::CHECK_INTERVAL_SECS));
             loop {
                 tokio::select! {
-                    _ = ticker.tick() => {}
+                    _ = ticker.tick(), if auto_update_enabled => {}
+                    _ = update_shared.wait_update_request() => {
+                        tracing::info!(
+                            event = "auto_update_manual_requested",
+                            "actualización manual solicitada desde la GUI"
+                        );
+                    }
                     _ = shutdown_update.changed() => return,
                 }
-                if let Err(error) = update_runtime.run_once().await {
+                let result = update_runtime
+                    .run_once_with(|phase| {
+                        publish_update_phase(&update_shared, phase);
+                    })
+                    .await;
+                if let Err(error) = result {
                     tracing::warn!(
                         event = "auto_update_failed",
                         %error,
                         "la consulta o aplicación de auto-update falló"
+                    );
+                    update_shared.set_update_status(
+                        "failed",
+                        None,
+                        Some(&format!("la actualización falló: {error}")),
                     );
                 }
             }

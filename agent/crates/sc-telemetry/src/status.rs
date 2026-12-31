@@ -156,6 +156,25 @@ pub struct AgentStatus {
     /// Hora del último refresco exitoso del monitor, no la hora del request.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub local_ips_last_refresh: Option<String>,
+    /// Último estado conocido del ciclo de actualización: `idle`, `checking`,
+    /// `downloading`, `scheduled`, `up_to_date`, `updated` o `failed`.
+    /// Vacío con un agente anterior.
+    #[serde(default)]
+    pub update_state: String,
+    /// Versión remota que se está descargando/aplicando, si se conoce.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub update_version: Option<String>,
+    /// Detalle legible del último estado de actualización (sin secretos).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub update_message: Option<String>,
+}
+
+/// Estado breve del ciclo de actualización, publicado en `/status`.
+#[derive(Debug, Clone, Default)]
+pub struct UpdateStatus {
+    pub state: String,
+    pub version: Option<String>,
+    pub message: Option<String>,
 }
 
 /// Datos que no cambian mientras el agente corre.
@@ -198,6 +217,10 @@ pub struct StatusShared {
     /// Disparo manual de sync (`POST /sync-now`). El loop de sync hace
     /// `wait_sync_request()`; el endpoint solo avisa, no toca el spool.
     sync_notify: Notify,
+    /// Disparo manual de actualización (`POST /update-now`).
+    update_notify: Notify,
+    /// Último estado del ciclo de actualización, para `/status`.
+    update_status: Mutex<UpdateStatus>,
 }
 
 impl StatusShared {
@@ -215,6 +238,12 @@ impl StatusShared {
             blacklist_status: Mutex::new(None),
             sync_interval_seconds: AtomicU64::new(900),
             sync_notify: Notify::new(),
+            update_notify: Notify::new(),
+            update_status: Mutex::new(UpdateStatus {
+                state: "idle".to_string(),
+                version: None,
+                message: None,
+            }),
         })
     }
 
@@ -278,6 +307,22 @@ impl StatusShared {
                 .lock()
                 .ok()
                 .and_then(|guard| guard.clone()),
+            update_state: self
+                .update_status
+                .lock()
+                .ok()
+                .map(|guard| guard.state.clone())
+                .unwrap_or_default(),
+            update_version: self
+                .update_status
+                .lock()
+                .ok()
+                .and_then(|guard| guard.version.clone()),
+            update_message: self
+                .update_status
+                .lock()
+                .ok()
+                .and_then(|guard| guard.message.clone()),
         }
     }
 
@@ -332,6 +377,25 @@ impl StatusShared {
     pub fn set_blacklist_status(&self, status: Option<String>) {
         if let Ok(mut slot) = self.blacklist_status.lock() {
             *slot = status;
+        }
+    }
+
+    /// Pide un ciclo de actualización manual (`POST /update-now`).
+    pub fn request_update(&self) {
+        self.update_notify.notify_one();
+    }
+
+    /// Espera el próximo disparo manual de actualización.
+    pub async fn wait_update_request(&self) {
+        self.update_notify.notified().await;
+    }
+
+    /// Publica el estado breve del ciclo de actualización en `/status`.
+    pub fn set_update_status(&self, state: &str, version: Option<&str>, message: Option<&str>) {
+        if let Ok(mut slot) = self.update_status.lock() {
+            slot.state = state.to_string();
+            slot.version = version.map(str::to_string);
+            slot.message = message.map(str::to_string);
         }
     }
 
@@ -455,6 +519,24 @@ async fn respond(
             }
         }
         "/sync-now" => json(
+            StatusCode::METHOD_NOT_ALLOWED,
+            br#"{"error":"method_not_allowed"}"#.to_vec(),
+        ),
+        // Disparo manual de actualización (botón de Ajustes de la GUI). Mismo
+        // loopback y mismo token opcional que `/sync-now`; el ciclo sigue
+        // validando manifiesto HTTPS, tamaño, SHA-256 y verify-agent.ps1.
+        "/update-now" if is_post => {
+            if !sync_token_ok(&request) {
+                json(
+                    StatusCode::UNAUTHORIZED,
+                    br#"{"error":"unauthorized"}"#.to_vec(),
+                )
+            } else {
+                shared.request_update();
+                json(StatusCode::ACCEPTED, br#"{"status":"accepted"}"#.to_vec())
+            }
+        }
+        "/update-now" => json(
             StatusCode::METHOD_NOT_ALLOWED,
             br#"{"error":"method_not_allowed"}"#.to_vec(),
         ),
@@ -754,6 +836,41 @@ mod tests {
         // Solo POST: GET no dispara nada.
         let (status, _) = request(addr, "GET /sync-now HTTP/1.1").await;
         assert_eq!(status, 405);
+
+        server.stop();
+    }
+
+    #[tokio::test]
+    async fn acepta_update_manual_y_publica_estado() {
+        let shared = shared();
+        let server = StatusServer::bind(config_for("127.0.0.1:0"), shared.clone())
+            .await
+            .expect("loopback debe abrir");
+        let addr = server.local_addr();
+
+        let (status, body) = request(addr, "POST /update-now HTTP/1.1").await;
+        assert_eq!(status, 202);
+        assert!(body.contains("\"status\":\"accepted\""), "{body}");
+
+        let (status, _) = request(addr, "GET /update-now HTTP/1.1").await;
+        assert_eq!(status, 405);
+
+        let waiter = shared.clone();
+        let handle = tokio::spawn(async move {
+            waiter.wait_update_request().await;
+        });
+        tokio::time::timeout(Duration::from_secs(1), handle)
+            .await
+            .expect("el disparo de update debe despertar al loop")
+            .expect("la tarea no debe fallar");
+
+        let report = shared.report();
+        assert_eq!(report.update_state, "idle");
+        shared.set_update_status("scheduled", Some("0.1.19"), Some("ok"));
+        let report = shared.report();
+        assert_eq!(report.update_state, "scheduled");
+        assert_eq!(report.update_version.as_deref(), Some("0.1.19"));
+        assert_eq!(report.update_message.as_deref(), Some("ok"));
 
         server.stop();
     }

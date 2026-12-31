@@ -108,6 +108,14 @@ pub struct StatusSnapshot {
     pub local_ips_ipv4: Option<u64>,
     #[serde(default)]
     pub local_ips_last_refresh: Option<String>,
+    /// Estado del ciclo de actualización publicado por el agente (vacío en un
+    /// agente anterior).
+    #[serde(default)]
+    pub update_state: String,
+    #[serde(default)]
+    pub update_version: Option<String>,
+    #[serde(default)]
+    pub update_message: Option<String>,
 }
 
 /// Contadores de una ventana tal como los publica `/status`. Solo conteos.
@@ -367,6 +375,76 @@ pub fn fetch(url: &str) -> Option<StatusSnapshot> {
     serde_json::from_slice(&body).ok()
 }
 
+fn connect_target(target: &HttpTarget, deadline: Instant) -> Option<TcpStream> {
+    let addrs: Vec<SocketAddr> = (target.host.as_str(), target.port)
+        .to_socket_addrs()
+        .ok()?
+        .collect();
+    addrs.iter().find_map(|addr| {
+        let remaining = deadline.checked_duration_since(Instant::now())?;
+        if remaining.is_zero() {
+            return None;
+        }
+        TcpStream::connect_timeout(addr, remaining).ok()
+    })
+}
+
+/// Pide al agente un ciclo de actualización manual (`POST /update-now`). El
+/// cuerpo de la respuesta no importa: 202 = aceptado, 404 = agente anterior
+/// sin endpoint, 401 = token de estado requerido.
+pub fn request_update() -> Result<(), String> {
+    request_update_url(&status_url())
+}
+
+fn request_update_url(url: &str) -> Result<(), String> {
+    let target = parse_http_url(url)
+        .ok_or_else(|| "URL de estado inválida; solo se admite http://".to_string())?;
+    let deadline = Instant::now() + REQUEST_TIMEOUT;
+    let mut stream = connect_target(&target, deadline)
+        .ok_or_else(|| "No se pudo conectar con el agente".to_string())?;
+    let remaining = deadline
+        .checked_duration_since(Instant::now())
+        .ok_or_else(|| "No se pudo conectar con el agente".to_string())?;
+    stream
+        .set_write_timeout(Some(remaining))
+        .map_err(|_| "No se pudo configurar el timeout de escritura".to_string())?;
+    let host_header = if target.host.contains(':') {
+        format!("[{}]:{}", target.host, target.port)
+    } else {
+        format!("{}:{}", target.host, target.port)
+    };
+    let request = format!(
+        "POST /update-now HTTP/1.1\r\nHost: {host_header}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+    );
+    stream
+        .write_all(request.as_bytes())
+        .map_err(|_| "No se pudo enviar la solicitud al agente".to_string())?;
+
+    let mut raw = Vec::with_capacity(256);
+    loop {
+        if find_bytes(&raw, b"\r\n\r\n").is_some() || raw.len() >= 8192 {
+            break;
+        }
+        match read_until_deadline(&mut stream, &mut raw, deadline, 8192) {
+            Some(0) | None => break,
+            Some(_) => {}
+        }
+    }
+    let head = String::from_utf8_lossy(&raw);
+    let code = head
+        .lines()
+        .next()
+        .and_then(|line| line.split_whitespace().nth(1))
+        .and_then(|value| value.parse::<u16>().ok())
+        .ok_or_else(|| "Respuesta inválida del agente".to_string())?;
+    match code {
+        202 => Ok(()),
+        401 => Err("El agente exige el token de estado (SC_STATUS_TOKEN)".to_string()),
+        404 => Err("El agente instalado no admite actualización manual".to_string()),
+        other => Err(format!("El agente respondió HTTP {other}")),
+    }
+}
+
 /// Resultado de un ciclo del poller: `/status` y estado real del SCM.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PollUpdate {
@@ -408,6 +486,9 @@ fn snapshot_same_display(a: &StatusSnapshot, b: &StatusSnapshot) -> bool {
         && a.local_ips_usable == b.local_ips_usable
         && a.local_ips_ipv4 == b.local_ips_ipv4
         && a.local_ips_last_refresh == b.local_ips_last_refresh
+        && a.update_state == b.update_state
+        && a.update_version == b.update_version
+        && a.update_message == b.update_message
 }
 
 impl PollUpdate {
@@ -811,5 +892,43 @@ mod tests {
         let (url, server) = serve_once(response);
         assert_eq!(fetch(&url), None);
         server.join().expect("servidor de prueba");
+    }
+
+    #[test]
+    fn solicita_actualizacion_manual_por_loopback() {
+        let response =
+            "HTTP/1.1 202 Accepted\r\ncontent-length: 0\r\nconnection: close\r\n\r\n".to_string();
+        let (url, server) = serve_once(response);
+        request_update_url(&url).expect("202 aceptado");
+        server.join().expect("servidor de prueba");
+    }
+
+    #[test]
+    fn update_manual_distingue_404_y_401() {
+        let response =
+            "HTTP/1.1 404 Not Found\r\ncontent-length: 0\r\nconnection: close\r\n\r\n".to_string();
+        let (url, server) = serve_once(response);
+        assert!(request_update_url(&url).is_err());
+        server.join().expect("servidor de prueba");
+
+        let response =
+            "HTTP/1.1 401 Unauthorized\r\ncontent-length: 0\r\nconnection: close\r\n\r\n"
+                .to_string();
+        let (url, server) = serve_once(response);
+        assert!(request_update_url(&url).is_err());
+        server.join().expect("servidor de prueba");
+    }
+
+    #[test]
+    fn lee_el_estado_de_actualizacion_cuando_el_agente_lo_expone() {
+        let raw = r#"{"update_state":"scheduled","update_version":"0.1.19",
+            "update_message":"Actualización programada"}"#;
+        let snapshot: StatusSnapshot = serde_json::from_str(raw).expect("json de update");
+        assert_eq!(snapshot.update_state, "scheduled");
+        assert_eq!(snapshot.update_version.as_deref(), Some("0.1.19"));
+        assert_eq!(
+            snapshot.update_message.as_deref(),
+            Some("Actualización programada")
+        );
     }
 }

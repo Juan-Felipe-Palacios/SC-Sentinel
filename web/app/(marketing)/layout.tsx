@@ -3,20 +3,27 @@
 import SiteHeader from "@/components/marketing/SiteHeader";
 import SiteFooter from "@/components/marketing/SiteFooter";
 
-export default function MarketingLayout({ children }: { children: React.ReactNode }) {
+export default function MarketingLayout({
+  children,
+  locale = "es",
+}: {
+  children: React.ReactNode;
+  locale?: "es" | "en";
+}) {
+  const skip = locale === "en" ? "Skip to content" : "Saltar al contenido";
   return (
     <div className="sc-grid-bg flex min-h-screen flex-col bg-sc-bg text-sc-text">
       <a
         href="#contenido"
         className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:rounded-md focus:bg-sc-accent focus:px-4 focus:py-2 focus:font-semibold focus:text-sc-bg"
       >
-        Saltar al contenido
+        {skip}
       </a>
-      <SiteHeader />
+      <SiteHeader locale={locale} />
       <main id="contenido" className="flex-1">
         {children}
       </main>
-      <SiteFooter />
+      <SiteFooter locale={locale} />
     </div>
   );
 }
