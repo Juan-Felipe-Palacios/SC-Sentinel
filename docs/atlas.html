@@ -3432,6 +3432,19 @@ abiertas</a></li>
 id="toc-plan-descubrimiento-de-dispositivos-inventario-lan">Plan:
 descubrimiento de dispositivos (inventario LAN)</a>
 <ul>
+<li><a href="#decisiones-del-propietario-2027-01-01-y-su-efecto"
+id="toc-decisiones-del-propietario-2027-01-01-y-su-efecto">Decisiones
+del propietario (2027-01-01) y su efecto</a>
+<ul>
+<li><a href="#d1-modo-activo" id="toc-d1-modo-activo">1.1 D1 — modo
+activo</a></li>
+<li><a href="#d2-el-inventario-en-la-nube"
+id="toc-d2-el-inventario-en-la-nube">1.2 D2 — el inventario en la
+nube</a></li>
+<li><a href="#d5-el-objetivo-de-release"
+id="toc-d5-el-objetivo-de-release">1.3 D5 — el objetivo de
+release</a></li>
+</ul></li>
 <li><a href="#función-pedida" id="toc-función-pedida">Función
 pedida</a></li>
 <li><a href="#veredicto-1" id="toc-veredicto-1">1. Veredicto</a></li>
@@ -3460,8 +3473,9 @@ datos</a>
 <li><a href="#local-nodo-clase-c-completa"
 id="toc-local-nodo-clase-c-completa">4.1 Local (nodo) — clase C
 completa</a></li>
-<li><a href="#nube-solo-clase-b" id="toc-nube-solo-clase-b">4.2 Nube —
-solo clase B</a></li>
+<li><a href="#nube-inventario-completo-con-mac-como-seudónimo"
+id="toc-nube-inventario-completo-con-mac-como-seudónimo">4.2 Nube —
+inventario completo, con MAC como seudónimo</a></li>
 <li><a href="#retención-y-legalprivacy-no-opcionales"
 id="toc-retención-y-legalprivacy-no-opcionales">4.3 Retención y
 <code>/legal/privacy</code> — no opcionales</a></li>
@@ -3471,9 +3485,10 @@ id="toc-contrato-los-cuatro-cambios-simultáneos">5. Contrato: los cuatro
 cambios simultáneos</a></li>
 <li><a href="#fases" id="toc-fases">6. Fases</a>
 <ul>
-<li><a href="#fase-l-gate-de-decisiones-bloqueante"
-id="toc-fase-l-gate-de-decisiones-bloqueante">Fase L — Gate de
-decisiones (bloqueante)</a></li>
+<li><a
+href="#fase-l-gate-de-gobernanza-bloqueante-decidida-pero-no-redactada"
+id="toc-fase-l-gate-de-gobernanza-bloqueante-decidida-pero-no-redactada">Fase
+L — Gate de gobernanza (bloqueante, decidida pero no redactada)</a></li>
 <li><a href="#fase-0-banco-de-escenarios-antes-del-detector"
 id="toc-fase-0-banco-de-escenarios-antes-del-detector">Fase 0 — Banco de
 escenarios antes del detector</a></li>
@@ -3484,10 +3499,13 @@ nivel P</a></li>
 id="toc-fase-2-cableado-y-contrato">Fase 2 — Cableado y
 contrato</a></li>
 <li><a href="#fase-3-ui" id="toc-fase-3-ui">Fase 3 — UI</a></li>
-<li><a href="#fase-4-nivel-activo-solo-si-adr-0041-lo-autoriza"
-id="toc-fase-4-nivel-activo-solo-si-adr-0041-lo-autoriza">Fase 4 — Nivel
-activo (solo si ADR-0041 lo autoriza)</a></li>
+<li><a href="#fase-4-nivel-activo-en-alcance-por-d1"
+id="toc-fase-4-nivel-activo-en-alcance-por-d1">Fase 4 — Nivel activo (en
+alcance por D1)</a></li>
 </ul></li>
+<li><a href="#evaluación-de-todo-en-un-release"
+id="toc-evaluación-de-todo-en-un-release">6.5 Evaluación de “todo en un
+release”</a></li>
 <li><a href="#licencia-del-registro-oui-la-pregunta-que-hay-que-cerrar"
 id="toc-licencia-del-registro-oui-la-pregunta-que-hay-que-cerrar">7.
 Licencia del registro OUI — la pregunta que hay que cerrar</a></li>
@@ -3496,9 +3514,15 @@ Licencia del registro OUI — la pregunta que hay que cerrar</a></li>
 <li><a href="#lo-que-propongo-y-no-incluyo-agents.md-13.1"
 id="toc-lo-que-propongo-y-no-incluyo-agents.md-13.1">10. Lo que propongo
 y <strong>no</strong> incluyo (<code>AGENTS.md §13.1</code>)</a></li>
-<li><a href="#decisiones-requeridas-del-propietario"
-id="toc-decisiones-requeridas-del-propietario">11. Decisiones requeridas
-del propietario</a></li>
+<li><a href="#decisiones-2" id="toc-decisiones-2">11. Decisiones</a>
+<ul>
+<li><a href="#resueltas-por-el-propietario-2027-01-01"
+id="toc-resueltas-por-el-propietario-2027-01-01">11.1 Resueltas por el
+propietario (2027-01-01)</a></li>
+<li><a href="#pendientes-bloquean-la-fase-l"
+id="toc-pendientes-bloquean-la-fase-l">11.2 Pendientes — bloquean la
+Fase L</a></li>
+</ul></li>
 <li><a href="#informe-de-verificación"
 id="toc-informe-de-verificación">12. Informe de verificación</a></li>
 <li><a href="#parada-5" id="toc-parada-5">PARADA</a></li>
@@ -4505,7 +4529,7 @@ id="toc-drenaje-final-vs-deploy-agent-service.ps1">2.6 Drenaje final vs
 <li><a href="#alertas-por-webhook" id="toc-alertas-por-webhook">3.
 Alertas por webhook</a>
 <ul>
-<li><a href="#decisiones-2" id="toc-decisiones-2">3.1
+<li><a href="#decisiones-3" id="toc-decisiones-3">3.1
 Decisiones</a></li>
 <li><a href="#diseño-base" id="toc-diseño-base">3.2 Diseño base</a></li>
 <li><a href="#alertas-de-seguridad" id="toc-alertas-de-seguridad">3.3
@@ -33091,17 +33115,19 @@ pendiente</td>
 <tr>
 <td>W-05</td>
 <td>Web/CSP</td>
-<td>L4 — <code>admin_audit_log</code> para mutaciones admin</td>
+<td>L4 - <code>admin_audit_log</code> para mutaciones admin</td>
 <td>Auditoría L4</td>
 <td>Agente / propietario</td>
-<td>bloqueado</td>
+<td>hecho</td>
 <td>N3</td>
-<td>Código local listo: migración <code>0031_admin_audit_log.sql</code>
-preparada SIN aplicar, schema <code>adminAuditLog</code>, helper
-<code>recordAdminAudit</code> (IP anonimizada), cobertura de 13 rutas
-admin mutantes, retención 90 d, <code>/legal/privacy</code> y test
-<code>audit.test.ts</code>; falta aplicar migración y desplegar con
-«dale»</td>
+<td>Migración <code>0031_admin_audit_log.sql</code> aplicada el
+2027-01-01 en rama Neon <code>br-old-bonus-bd5fbn98</code> y producción
+<code>br-lucky-dew-bdfak04s</code>; ledger de producción 32/32 sin
+drift. Código local: schema <code>adminAuditLog</code>, helper
+<code>recordAdminAudit</code> (IP anonimizada /24 IPv4 o /64 IPv6),
+cobertura de 13 rutas admin mutantes, retención 90 d,
+<code>/legal/privacy</code> y test <code>audit.test.ts</code>. El
+despliegue web se verifica tras el push a <code>main</code></td>
 </tr>
 <tr>
 <td>W-06</td>
@@ -35324,15 +35350,213 @@ N3 para la migración) → Fase 2 (N1 + N3 para desplegar) → Fase 3 (N1 +
 N3) → Fase 4 (N1) → release (N2 + N3).</p>
 <h1 id="plan-descubrimiento-de-dispositivos-inventario-lan">Plan:
 descubrimiento de dispositivos (inventario LAN)</h1>
-<p><strong>Versión del plan:</strong> 1.0. <strong>Fecha:</strong>
-2027-01-01. <strong>HEAD de referencia:</strong> <code>fb74685</code> ·
-agente y web en <code>0.1.19</code>. <strong>Dueño:</strong> propietario
-(autoriza por nivel N0–N4). <strong>Estado:</strong> borrador para
-revisión. <strong>No autoriza ejecución por sí solo</strong> (AGENTS.md
-§3.2). <strong>Nivel de este documento:</strong> N0. Nada de lo que
-sigue se ejecutó. <strong>Convención de citas:</strong> <code>§N</code>
-sin calificar refiere a <code>AGENTS.md</code>; las secciones de este
-plan se citan como <em>plan §N</em>.</p>
+<p><strong>Versión del plan:</strong> 1.1 (aplica las decisiones del
+propietario de 2027-01-01). <strong>Fecha:</strong> 2027-01-01.
+<strong>HEAD de referencia:</strong> <code>fb74685</code> · agente y web
+en <code>0.1.19</code>. <strong>Dueño:</strong> propietario (autoriza
+por nivel N0–N4). <strong>Estado:</strong> borrador para revisión.
+<strong>No autoriza ejecución por sí solo</strong> (AGENTS.md §3.2).
+<strong>Nivel de este documento:</strong> N0. Nada de lo que sigue se
+ejecutó. <strong>Convención de citas:</strong> <code>§N</code> sin
+calificar refiere a <code>AGENTS.md</code>; las secciones de este plan
+se citan como <em>plan §N</em>.</p>
+<h2 id="decisiones-del-propietario-2027-01-01-y-su-efecto">Decisiones
+del propietario (2027-01-01) y su efecto</h2>
+<table>
+<colgroup>
+<col style="width: 33%" />
+<col style="width: 33%" />
+<col style="width: 33%" />
+</colgroup>
+<thead>
+<tr>
+<th>#</th>
+<th>Decisión</th>
+<th>Efecto en el plan</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>D1</td>
+<td><strong>El descubrimiento debe ser activo</strong></td>
+<td>El nivel A pasa a ser alcance obligatorio. <strong>ADR-0041 es
+prerequisito de la Fase 1</strong>, no de la Fase 4. Ver §1.1</td>
+</tr>
+<tr>
+<td>D2</td>
+<td><strong>El inventario viaja a la nube</strong></td>
+<td>Viable, pero <strong>no como está redactado §8</strong>. Requiere
+reconciliar la tabla de clasificación y cerrar B-029. Ver §1.2</td>
+</tr>
+<tr>
+<td>D5</td>
+<td><strong>Todo entra en la release v0.1.19</strong></td>
+<td><strong>No es posible.</strong> v0.1.19 ya está publicada con 6
+assets. Y por política de versiones el objetivo correcto es
+<strong>v0.2.0</strong>, no un parche. Ver §1.3</td>
+</tr>
+</tbody>
+</table>
+<h3 id="d1-modo-activo">1.1 D1 — modo activo</h3>
+<p><code>ADR-0022</code>, §“Lo que este ADR no decide”: <em>“sólo
+prohíbe que <strong>cualquier modo activo</strong> sea una opción”</em>.
+Al decidir modo activo, ese ADR queda <strong>enmendado o
+superseded</strong>. Consecuencias que hay que aceptar
+explícitamente:</p>
+<ul>
+<li>El claim público de la landing cambia:
+<code>web/app/(marketing)/page.tsx:476</code> (<em>“Seguridad IT + OT
+Pasiva”</em>) y <code>web/app/(marketing)/page.tsx:80</code>
+(<em>“Colector pasivo NetFlow / IPFIX”</em>). Hay versión en inglés con
+las mismas afirmaciones.</li>
+<li>El invariante “el sensor no emite” se reemplaza por “el sensor emite
+<strong>solo</strong> lo listado en ADR-0041, con cadencia y techo
+acotados”. Eso sigue siendo un invariante verificable, pero <strong>más
+débil</strong> y más caro de mantener.</li>
+<li><code>AGENTS.md §10.1</code> y <code>§10.6</code> (<em>“Sin conexión
+a una red OT de producción sin autorización del dueño de la red”</em>)
+entran en tensión directa. <strong>El nivel A no debe aplicarse a
+segmento OT</strong> sin una decisión aparte.</li>
+</ul>
+<h3 id="d2-el-inventario-en-la-nube">1.2 D2 — el inventario en la
+nube</h3>
+<p><strong>Corrige el plan v1.0.</strong> En §1 afirmé que la salida
+pedida es clase C y por tanto “nunca sale del nodo”, presentándolo como
+un muro absoluto. Medido, es más matizado:</p>
+<ul>
+<li><code>docs/contracts/window-snapshot.v1.schema.json:26</code>:
+<em>“IP legible SOLO si <code>anonymize_hosts=false</code>; con
+<code>anonymize_hosts=true</code> es obligatoriamente null”</em>.</li>
+<li><code>ip_display</code> es <strong>obligatorio</strong> en el
+contrato (<code>:16</code>) y <code>anonymize_hosts = false</code> es el
+<strong>default</strong> del agente
+(<code>agent/config/sc-agent.toml.sample:17</code>).</li>
+</ul>
+<p>O sea: <strong>el repo ya envía la IP real a la nube hoy</strong>,
+por defecto, para los hosts de <code>top_hosts</code>.
+<code>AGENTS.md §8</code> dice “nunca” y el contrato implementado dice
+“solo si el flag está apagado”. Eso es <strong>deriva
+doc↔︎código</strong>, del tipo ya registrado en este repo, y la decisión
+abierta <strong>B-029</strong>
+(<code>docs/plans/etapa-2-backlog.md:116</code>) es exactamente este
+punto.</p>
+<p>Entonces D2 es alcanzable <strong>reutilizando el mecanismo
+existente</strong>, no inventando uno. Lo que cambia por dato:</p>
+<table>
+<colgroup>
+<col style="width: 33%" />
+<col style="width: 33%" />
+<col style="width: 33%" />
+</colgroup>
+<thead>
+<tr>
+<th>Dato</th>
+<th>¿Viaja hoy?</th>
+<th>Costo de hacerlo viajar</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>IP real</td>
+<td><strong>sí</strong>, condicionada a
+<code>anonymize_hosts</code></td>
+<td>Bajo: extender la misma bandera al bloque de descubrimiento</td>
+</tr>
+<tr>
+<td>Nombre de host</td>
+<td><strong>no</strong></td>
+<td>Medio. Ojo: <code>DeviceIdentity.hostname</code> ya existe en el
+contrato pero <strong>el servidor lo acepta y no lo persiste</strong>
+(<code>sc-core/src/types.rs:305-308</code>). Reutilizar ese campo es una
+trampa: se descarta en silencio. Necesita campo propio</td>
+</tr>
+<tr>
+<td>MAC</td>
+<td><strong>no</strong>, en ninguna superficie</td>
+<td><strong>Alto.</strong> No hay precedente ni mecanismo. Es el
+identificador persistente del dispositivo: subirlo convierte el
+dashboard en un registro de hardware del cliente</td>
+</tr>
+<tr>
+<td>Modelo</td>
+<td><strong>no</strong></td>
+<td>Medio. Es nombre de producto del dispositivo del cliente</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Recomendación que respeta D2 sin reescribir la política de
+privacidad entera:</strong> subir IP + hostname + tipo + SO + fabricante
++ confianza, y dejar la <strong>MAC como <code>device_key</code>
+HMAC</strong>. El dashboard muestra el inventario completo y accionable;
+lo que no sube es el identificador permanente de hardware, que además no
+aporta nada que <code>device_key</code> no aporte. Esto reduce el cambio
+de §8 de “todo” a “MAC y modelo”, que es una decisión defendible en un
+ADR.</p>
+<h3 id="d5-el-objetivo-de-release">1.3 D5 — el objetivo de release</h3>
+<p>Dos hechos medidos, independientes entre sí:</p>
+<p><strong>(a) v0.1.19 ya está publicada.</strong>
+<code>docs/release/published-versions.md</code>: tag anotado, publicada
+<code>2026-12-31T11:35:48Z</code>, <strong>6 assets</strong>
+(<code>auto-update.json</code>, <code>linux-x64-sensor.tar.gz</code>,
+<code>linux-x64.tar.gz</code>, <code>windows-x64-setup.exe</code>,
+<code>windows-x64.zip</code>, <code>SHA256SUMS.txt</code>), tag sobre
+<code>df4a37a</code>. <code>main</code> == <code>origin/main</code>.</p>
+<p><code>docs/release/versioning.md:49-51</code>: <em>“Los assets
+publicados no se reemplazan (<code>AGENTS.md §7.5</code>). Si la release
+del tag ya existe, el workflow falla con «La release vX.Y.Z ya existe;
+no se reemplazan assets».”</em></p>
+<p>El ledger existe <em>“para impedir repetir el incidente de
+<code>v0.1.16</code> (tag movido y release reemplazada)”</em> — que está
+registrado como <strong>excepción</strong> en
+<code>versioning.md:64</code>. <code>versioning.md:53-62</code> fija el
+procedimiento correcto: <em>“Release rota: versión nueva, no tag
+movido”</em>, con el precedente <code>v0.1.13</code> → se dejó el tag
+muerto y se publicó <code>v0.1.15</code>.</p>
+<p><strong>Conclusión: meter trabajo nuevo en v0.1.19 es imposible sin
+violar una regla explícita del repo y que el CI de release falle por
+diseño.</strong></p>
+<p><strong>(b) Y el número correcto no es un parche.</strong>
+<code>versioning.md:3</code>: <em>“SemVer estricto: breaking = major ·
+<strong>features = minor</strong> · fixes = patch”</em>. La tabla de
+<code>versioning.md:19-25</code>:</p>
+<table>
+<colgroup>
+<col style="width: 50%" />
+<col style="width: 50%" />
+</colgroup>
+<thead>
+<tr>
+<th>Cambio</th>
+<th>Bump</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Contrato nuevo campo obligatorio</td>
+<td>minor → el ejemplo de la propia tabla es
+<strong>v0.2.0</strong></td>
+</tr>
+<tr>
+<td>Cambio blockante spool/DB schema</td>
+<td>migración en repo + minor</td>
+</tr>
+<tr>
+<td><strong>Nueva regla en <code>sc-detect</code></strong></td>
+<td><strong>minor</strong></td>
+</tr>
+<tr>
+<td>Fix de backoff / drop métrica</td>
+<td>patch</td>
+</tr>
+</tbody>
+</table>
+<p>Un crate nuevo, cuatro decoders de protocolo, una tabla nueva, un
+contrato nuevo y un modo activo de red son <strong>mucho más</strong>
+que “una regla nueva”. <strong>El objetivo correcto es
+<code>v0.2.0</code>.</strong> (<code>versioning.md:29</code> matiza a
+favor: en el régimen pre-1.0 <em>“todo release v0.x puede incluir
+breaking changes”</em>, así que v0.2.0 puede llevar el cambio de
+contrato de D2 sin forzar v1.0.0.)</p>
 <h2 id="función-pedida">Función pedida</h2>
 <p>Descubrimiento de dispositivos en la red local, con: IP, MAC,
 fabricante, modelo, nombre de host, estimación del sistema operativo y
@@ -35341,10 +35565,10 @@ impresora, consola, IoT). Métodos: ARP, mDNS/Bonjour, NetBIOS, SSDP/UPnP
 y WS-Discovery. Sin permisos de administrador.</p>
 <hr />
 <h2 id="veredicto-1">1. Veredicto</h2>
-<p>Es implementable, pero <strong>no en la forma en que está
-pedido</strong>. Hay dos conflictos estructurales con invariantes del
-repo, ambos verificados en archivo y línea, y ninguno es salvable con
-ingeniería: son decisiones del propietario.</p>
+<p>Es implementable. Los dos conflictos estructurales que identificó la
+v1.0 <strong>ya tienen decisión del propietario</strong> (D1 y D2
+arriba), así que dejan de ser bloqueadores de diseño y pasan a ser
+<strong>trabajo de gobernanza obligatorio</strong>:</p>
 <table>
 <colgroup>
 <col style="width: 33%" />
@@ -35355,29 +35579,31 @@ ingeniería: son decisiones del propietario.</p>
 <tr>
 <th>#</th>
 <th>Conflicto</th>
-<th>Evidencia</th>
+<th>Estado tras las decisiones</th>
 </tr>
 </thead>
 <tbody>
 <tr>
 <td><strong>C1</strong></td>
-<td>ARP, NetBIOS, M-SEARCH y Probe <strong>envían paquetes</strong>. El
-repo prohíbe que el modo activo exista como opción.</td>
-<td><code>AGENTS.md §10.1</code>: <em>“Estrictamente pasiva: nunca
-responder, hacer handshake ni escanear”</em>. <code>ADR-0022</code>,
-§“Lo que este ADR no decide”: <em>“sólo prohíbe que <strong>cualquier
-modo activo</strong> sea una opción”</em></td>
+<td>ARP, NetBIOS, M-SEARCH y Probe envían paquetes;
+<code>ADR-0022</code> prohíbe que el modo activo exista como opción
+(<code>AGENTS.md §10.1</code>)</td>
+<td><strong>Decidido: modo activo entra.</strong> ⇒ ADR-0041
+enmienda/supersede ADR-0022 y actualiza el claim público. Prerequisito
+de la Fase 1</td>
 </tr>
 <tr>
 <td><strong>C2</strong></td>
-<td>La salida pedida —IP real, MAC, nombre de host— es
-<strong>literalmente clase C</strong>.</td>
-<td><code>AGENTS.md §8</code>: clase C = <em>“IP real, nombres de host,
-MAC, valores y direcciones de registros, setpoints, payload”</em> →
-<strong>“Nunca sale del nodo”</strong></td>
+<td>La salida pedida incluye clase C (<code>AGENTS.md §8</code>)</td>
+<td><strong>Decidido: el inventario sube.</strong> ⇒ hay que reconciliar
+§8 con el contrato real (ver §1.2: la IP ya sube hoy) y decidir MAC y
+modelo en un ADR</td>
 </tr>
 </tbody>
 </table>
+<p>Queda <strong>un bloqueador duro, y no es de diseño</strong>: el
+objetivo de release. Ver §1.3. <code>v0.1.19</code> está publicada; el
+objetivo correcto es <strong><code>v0.2.0</code></strong>.</p>
 <p>El hallazgo que hace que esto valga la pena: <strong>de los cinco
 protocolos pedidos, tres admiten modo puramente pasivo</strong> (mDNS,
 SSDP y WS-Discovery escuchan anuncios que los dispositivos emiten de
@@ -35385,19 +35611,11 @@ todos modos), y la estimación de sistema operativo <strong>puede no
 costar ni un paquete</strong> porque el agente ya captura tráfico y ya
 recibe NetFlow/IPFIX: TTL, ventana TCP y opciones están en datos que ya
 tiene en la mano.</p>
-<p>De ahí la arquitectura: <strong>dos niveles, opt-in, con el nivel
-pasivo como default</strong>.</p>
-<ul>
-<li><strong>Nivel P (pasivo):</strong> caché ARP del SO + escucha
-multicast mDNS/SSDP/WS-D + huella TTL/ventana sobre tráfico existente.
-<strong>Cero paquetes emitidos.</strong></li>
-<li><strong>Nivel A (activo):</strong> barrido <code>SendARP</code>,
-<code>M-SEARCH</code>, <code>Probe</code>, NetBIOS status. Bloqueado
-detrás de <strong>ADR-0041</strong>.</li>
-</ul>
-<p>El nivel P entrega IP, MAC, fabricante, nombre, SO estimado y tipo
-para la mayoría de hosts activos. El nivel A añade cobertura de hosts
-silenciosos.</p>
+<p>Eso sigue siendo la arquitectura correcta <strong>aunque D1 habilite
+el modo activo</strong>: el nivel pasivo es barato, no arriesga la red
+del cliente y cubre la mayoría de hosts; el nivel A añade cobertura de
+hosts silenciosos. Se construyen los dos, pero el pasivo es el que da el
+80 % del resultado y el que debe medirse primero.</p>
 <hr />
 <h2 id="tabla-de-verdad-de-las-señales">2. Tabla de verdad de las
 señales</h2>
@@ -35677,38 +35895,68 @@ clave HMAC sin doble clave) sigue abierta en
 <code>docs/plans/etapa-2-backlog.md</code>. Rotar la clave de
 descubrimiento rompe el historial igual. Se declara, no se resuelve
 aquí.</p>
-<h3 id="nube-solo-clase-b">4.2 Nube — solo clase B</h3>
-<p>Migración <strong><code>0031_device_inventory.sql</code></strong>
-(las 0000–0030 existen; el journal llega a <code>idx=30</code>). Replica
-el patrón de <code>ot_assets</code>:
-<code>UNIQUE(device_id, device_key)</code>, <code>fillfactor=80</code>,
+<h3 id="nube-inventario-completo-con-mac-como-seudónimo">4.2 Nube —
+inventario completo, con MAC como seudónimo</h3>
+<p>Tras D2, la tabla de nube lleva el inventario que se ve en el
+dashboard. La política de divulgación <strong>reutiliza el mecanismo que
+ya existe</strong> (<code>anonymize_hosts</code>, <code>§1.2</code>), no
+inventa uno: los campos de clase C van <strong>nullable</strong> y el
+agente los pone a <code>null</code> cuando la bandera está activa, igual
+que hace hoy con <code>ip_display</code>.</p>
+<p>Migración <strong><code>0032_device_inventory.sql</code></strong>
+(0000–0030 versionadas; <code>0031_admin_audit_log.sql</code> existe en
+disco pero esta <strong>sin registrar en el journal</strong>, ver plan
+§12) a <code>idx=30</code>). Replica el patrón de
+<code>ot_assets</code>: <code>UNIQUE(device_id, device_key)</code>,
+<code>fillfactor=80</code>,
 <code>REFERENCES devices(id) ON DELETE CASCADE</code>.</p>
 <div class="sourceCode" id="cb110"><pre
-class="sourceCode sql"><code class="sourceCode sql"><span id="cb110-1"><a href="#cb110-1" aria-hidden="true" tabindex="-1"></a><span class="co">-- web/lib/db/migrations/0031_device_inventory.sql</span></span>
+class="sourceCode sql"><code class="sourceCode sql"><span id="cb110-1"><a href="#cb110-1" aria-hidden="true" tabindex="-1"></a><span class="co">-- web/lib/db/migrations/0032_device_inventory.sql</span></span>
 <span id="cb110-2"><a href="#cb110-2" aria-hidden="true" tabindex="-1"></a><span class="kw">CREATE</span> <span class="kw">TABLE</span> <span class="ot">&quot;device_inventory&quot;</span> (</span>
 <span id="cb110-3"><a href="#cb110-3" aria-hidden="true" tabindex="-1"></a>  <span class="ot">&quot;id&quot;</span> bigserial <span class="kw">PRIMARY</span> <span class="kw">KEY</span>,</span>
 <span id="cb110-4"><a href="#cb110-4" aria-hidden="true" tabindex="-1"></a>  <span class="ot">&quot;device_id&quot;</span> text <span class="kw">NOT</span> <span class="kw">NULL</span> <span class="kw">REFERENCES</span> <span class="ot">&quot;devices&quot;</span>(<span class="ot">&quot;id&quot;</span>) <span class="kw">ON</span> <span class="kw">DELETE</span> <span class="kw">CASCADE</span>,</span>
-<span id="cb110-5"><a href="#cb110-5" aria-hidden="true" tabindex="-1"></a>  <span class="ot">&quot;device_key&quot;</span> text <span class="kw">NOT</span> <span class="kw">NULL</span>,</span>
-<span id="cb110-6"><a href="#cb110-6" aria-hidden="true" tabindex="-1"></a>  <span class="ot">&quot;oui_vendor&quot;</span> text,</span>
-<span id="cb110-7"><a href="#cb110-7" aria-hidden="true" tabindex="-1"></a>  <span class="ot">&quot;device_type&quot;</span> text <span class="kw">NOT</span> <span class="kw">NULL</span> <span class="kw">CHECK</span> (device_type <span class="kw">IN</span></span>
-<span id="cb110-8"><a href="#cb110-8" aria-hidden="true" tabindex="-1"></a>    (<span class="st">&#39;router&#39;</span>,<span class="st">&#39;switch&#39;</span>,<span class="st">&#39;ap&#39;</span>,<span class="st">&#39;phone&#39;</span>,<span class="st">&#39;laptop&#39;</span>,<span class="st">&#39;desktop&#39;</span>,<span class="st">&#39;server&#39;</span>,<span class="st">&#39;tv&#39;</span>,</span>
-<span id="cb110-9"><a href="#cb110-9" aria-hidden="true" tabindex="-1"></a>     <span class="st">&#39;console&#39;</span>,<span class="st">&#39;camera&#39;</span>,<span class="st">&#39;printer&#39;</span>,<span class="st">&#39;iot&#39;</span>,<span class="st">&#39;voip&#39;</span>,<span class="st">&#39;nas&#39;</span>,<span class="st">&#39;vm&#39;</span>,<span class="st">&#39;unknown&#39;</span>)),</span>
-<span id="cb110-10"><a href="#cb110-10" aria-hidden="true" tabindex="-1"></a>  <span class="ot">&quot;os_family&quot;</span> text <span class="kw">CHECK</span> (os_family <span class="kw">IN</span></span>
-<span id="cb110-11"><a href="#cb110-11" aria-hidden="true" tabindex="-1"></a>    (<span class="st">&#39;windows&#39;</span>,<span class="st">&#39;linux&#39;</span>,<span class="st">&#39;macos&#39;</span>,<span class="st">&#39;ios&#39;</span>,<span class="st">&#39;android&#39;</span>,<span class="st">&#39;embedded&#39;</span>,<span class="st">&#39;network&#39;</span>,<span class="st">&#39;unknown&#39;</span>)),</span>
-<span id="cb110-12"><a href="#cb110-12" aria-hidden="true" tabindex="-1"></a>  <span class="ot">&quot;confidence&quot;</span> text <span class="kw">NOT</span> <span class="kw">NULL</span> <span class="kw">CHECK</span> (confidence <span class="kw">IN</span> (<span class="st">&#39;confirmed&#39;</span>,<span class="st">&#39;probable&#39;</span>)),</span>
-<span id="cb110-13"><a href="#cb110-13" aria-hidden="true" tabindex="-1"></a>  <span class="ot">&quot;sources&quot;</span> text <span class="kw">NOT</span> <span class="kw">NULL</span>,</span>
-<span id="cb110-14"><a href="#cb110-14" aria-hidden="true" tabindex="-1"></a>  <span class="ot">&quot;first_seen&quot;</span> timestamptz <span class="kw">NOT</span> <span class="kw">NULL</span>,</span>
-<span id="cb110-15"><a href="#cb110-15" aria-hidden="true" tabindex="-1"></a>  <span class="ot">&quot;last_seen&quot;</span> timestamptz <span class="kw">NOT</span> <span class="kw">NULL</span>,</span>
-<span id="cb110-16"><a href="#cb110-16" aria-hidden="true" tabindex="-1"></a>  <span class="ot">&quot;updated_at&quot;</span> timestamptz <span class="kw">NOT</span> <span class="kw">NULL</span> <span class="kw">DEFAULT</span> now(),</span>
-<span id="cb110-17"><a href="#cb110-17" aria-hidden="true" tabindex="-1"></a>  <span class="kw">UNIQUE</span> (<span class="ot">&quot;device_id&quot;</span>, <span class="ot">&quot;device_key&quot;</span>)</span>
-<span id="cb110-18"><a href="#cb110-18" aria-hidden="true" tabindex="-1"></a>) <span class="kw">WITH</span> (fillfactor <span class="op">=</span> <span class="dv">80</span>);<span class="co">--&gt; statement-breakpoint</span></span>
-<span id="cb110-19"><a href="#cb110-19" aria-hidden="true" tabindex="-1"></a><span class="kw">CREATE</span> <span class="kw">INDEX</span> <span class="ot">&quot;device_inventory_device_last_seen_idx&quot;</span></span>
-<span id="cb110-20"><a href="#cb110-20" aria-hidden="true" tabindex="-1"></a>  <span class="kw">ON</span> <span class="ot">&quot;device_inventory&quot;</span> (<span class="ot">&quot;device_id&quot;</span>, <span class="ot">&quot;last_seen&quot;</span> <span class="kw">DESC</span>);</span></code></pre></div>
-<p><strong>Prohibido en la tabla de nube:</strong> <code>ip</code>,
-<code>mac</code>, <code>hostname</code>, <code>netbios_name</code>,
-<code>model</code>. El <code>model</code> viene de TXT del fabricante y
-en la práctica contiene nombre de producto del dispositivo del cliente →
-lo trato clase C hasta que el propietario diga lo contrario.</p>
+<span id="cb110-5"><a href="#cb110-5" aria-hidden="true" tabindex="-1"></a>  <span class="ot">&quot;device_key&quot;</span> text <span class="kw">NOT</span> <span class="kw">NULL</span>,          <span class="co">-- HMAC-SHA256(mac); NOT NULL siempre</span></span>
+<span id="cb110-6"><a href="#cb110-6" aria-hidden="true" tabindex="-1"></a>  <span class="ot">&quot;ip_display&quot;</span> text,                   <span class="co">-- nullable; null si anonymize_hosts=true</span></span>
+<span id="cb110-7"><a href="#cb110-7" aria-hidden="true" tabindex="-1"></a>  <span class="ot">&quot;hostname&quot;</span> text,                     <span class="co">-- nullable; misma regla</span></span>
+<span id="cb110-8"><a href="#cb110-8" aria-hidden="true" tabindex="-1"></a>  <span class="ot">&quot;oui_vendor&quot;</span> text,</span>
+<span id="cb110-9"><a href="#cb110-9" aria-hidden="true" tabindex="-1"></a>  <span class="ot">&quot;model&quot;</span> text,                        <span class="co">-- nullable; exige decision ADR-0041 (ver abajo)</span></span>
+<span id="cb110-10"><a href="#cb110-10" aria-hidden="true" tabindex="-1"></a>  <span class="ot">&quot;device_type&quot;</span> text <span class="kw">NOT</span> <span class="kw">NULL</span> <span class="kw">CHECK</span> (device_type <span class="kw">IN</span></span>
+<span id="cb110-11"><a href="#cb110-11" aria-hidden="true" tabindex="-1"></a>    (<span class="st">&#39;router&#39;</span>,<span class="st">&#39;switch&#39;</span>,<span class="st">&#39;ap&#39;</span>,<span class="st">&#39;phone&#39;</span>,<span class="st">&#39;laptop&#39;</span>,<span class="st">&#39;desktop&#39;</span>,<span class="st">&#39;server&#39;</span>,<span class="st">&#39;tv&#39;</span>,</span>
+<span id="cb110-12"><a href="#cb110-12" aria-hidden="true" tabindex="-1"></a>     <span class="st">&#39;console&#39;</span>,<span class="st">&#39;camera&#39;</span>,<span class="st">&#39;printer&#39;</span>,<span class="st">&#39;iot&#39;</span>,<span class="st">&#39;voip&#39;</span>,<span class="st">&#39;nas&#39;</span>,<span class="st">&#39;vm&#39;</span>,<span class="st">&#39;unknown&#39;</span>)),</span>
+<span id="cb110-13"><a href="#cb110-13" aria-hidden="true" tabindex="-1"></a>  <span class="ot">&quot;os_family&quot;</span> text <span class="kw">CHECK</span> (os_family <span class="kw">IN</span></span>
+<span id="cb110-14"><a href="#cb110-14" aria-hidden="true" tabindex="-1"></a>    (<span class="st">&#39;windows&#39;</span>,<span class="st">&#39;linux&#39;</span>,<span class="st">&#39;macos&#39;</span>,<span class="st">&#39;ios&#39;</span>,<span class="st">&#39;android&#39;</span>,<span class="st">&#39;embedded&#39;</span>,<span class="st">&#39;network&#39;</span>,<span class="st">&#39;unknown&#39;</span>)),</span>
+<span id="cb110-15"><a href="#cb110-15" aria-hidden="true" tabindex="-1"></a>  <span class="ot">&quot;os_confidence&quot;</span> text <span class="kw">NOT</span> <span class="kw">NULL</span> <span class="kw">CHECK</span> (os_confidence <span class="kw">IN</span> (<span class="st">&#39;confirmed&#39;</span>,<span class="st">&#39;probable&#39;</span>)),</span>
+<span id="cb110-16"><a href="#cb110-16" aria-hidden="true" tabindex="-1"></a>  <span class="ot">&quot;type_confidence&quot;</span> text <span class="kw">NOT</span> <span class="kw">NULL</span> <span class="kw">CHECK</span> (type_confidence <span class="kw">IN</span> (<span class="st">&#39;confirmed&#39;</span>,<span class="st">&#39;probable&#39;</span>)),</span>
+<span id="cb110-17"><a href="#cb110-17" aria-hidden="true" tabindex="-1"></a>  <span class="ot">&quot;sources&quot;</span> text <span class="kw">NOT</span> <span class="kw">NULL</span>,</span>
+<span id="cb110-18"><a href="#cb110-18" aria-hidden="true" tabindex="-1"></a>  <span class="ot">&quot;first_seen&quot;</span> timestamptz <span class="kw">NOT</span> <span class="kw">NULL</span>,</span>
+<span id="cb110-19"><a href="#cb110-19" aria-hidden="true" tabindex="-1"></a>  <span class="ot">&quot;last_seen&quot;</span> timestamptz <span class="kw">NOT</span> <span class="kw">NULL</span>,</span>
+<span id="cb110-20"><a href="#cb110-20" aria-hidden="true" tabindex="-1"></a>  <span class="ot">&quot;updated_at&quot;</span> timestamptz <span class="kw">NOT</span> <span class="kw">NULL</span> <span class="kw">DEFAULT</span> now(),</span>
+<span id="cb110-21"><a href="#cb110-21" aria-hidden="true" tabindex="-1"></a>  <span class="kw">UNIQUE</span> (<span class="ot">&quot;device_id&quot;</span>, <span class="ot">&quot;device_key&quot;</span>)</span>
+<span id="cb110-22"><a href="#cb110-22" aria-hidden="true" tabindex="-1"></a>) <span class="kw">WITH</span> (fillfactor <span class="op">=</span> <span class="dv">80</span>);<span class="co">--&gt; statement-breakpoint</span></span>
+<span id="cb110-23"><a href="#cb110-23" aria-hidden="true" tabindex="-1"></a><span class="kw">CREATE</span> <span class="kw">INDEX</span> <span class="ot">&quot;device_inventory_device_last_seen_idx&quot;</span></span>
+<span id="cb110-24"><a href="#cb110-24" aria-hidden="true" tabindex="-1"></a>  <span class="kw">ON</span> <span class="ot">&quot;device_inventory&quot;</span> (<span class="ot">&quot;device_id&quot;</span>, <span class="ot">&quot;last_seen&quot;</span> <span class="kw">DESC</span>);</span></code></pre></div>
+<p><strong>La MAC no sube, ni siquiera con D2.</strong> Es el único
+campo que se queda fuera por diseño, y la razón es técnica además de
+privacidad: <code>device_key</code> es HMAC de la MAC, así que
+<strong>no se pierde nada de capacidad analítica</strong> — la clave
+agrupa, diferencia y persiste igual. Lo que se gana al no subir la MAC
+es que la fuga de la base de datos no entregue un identificador de
+hardware persistente e irrevocable del cliente. Si aun así se quiere la
+MAC en la nube, eso es una decisión <strong>N4</strong> aparte, con
+reescritura de <code>/legal/privacy</code> y del borrador legal
+(<code>docs/legal/privacy-policy-draft.md</code>, Ley 25.326).</p>
+<p><strong><code>model</code> necesita decisión explícita.</strong>
+Viene de un TXT del propio dispositivo
+(<code>model=MacBookPro15,1</code>) y en la práctica es nombre de
+producto del equipo del cliente, no dato agregado. Se propone subirlo
+(es lo que hace útil la columna), pero queda marcado como punto a cerrar
+en ADR-0041.</p>
+<p><strong>Trampa conocida que hay que evitar:</strong>
+<code>DeviceIdentity.hostname</code> ya existe en el contrato, pero el
+servidor <strong>lo acepta y no lo persiste</strong>
+(<code>sc-core/src/types.rs:305-308</code>). No reutilizar ese campo
+para el hostname del inventario: necesita campo propio dentro del bloque
+<code>devices</code>, o el dato se descarta en silencio.</p>
 <p><code>updated_at</code> necesita un <code>TRIGGER</code> o un
 <code>DO UPDATE SET updated_at = now()</code> en el upsert; <strong>el
 repo ya tuvo este bug</strong> (hallazgo M-19 del review de blacklist:
@@ -35716,20 +35964,22 @@ repo ya tuvo este bug</strong> (hallazgo M-19 del review de blacklist:
 en el upsert.</p>
 <p>Registrar en <code>web/lib/db/migrations/meta/_journal.json</code>
 con
-<code>{"idx":31,"version":"7","when":&lt;epoch real&gt;,"tag":"0031_device_inventory","breakpoints":true}</code>.
-El gate <code>scripts/check-migrations-journal.mjs</code> corre dentro
-de los tests y falla si no cuadra.</p>
+<code>{"idx":32,"version":"7","when":&lt;epoch real&gt;,"tag":"0032_device_inventory","breakpoints":true}</code>
+(idx 31 queda para la fila de <code>0031_admin_audit_log</code>, que
+habrá que añadir primero). El gate
+<code>scripts/check-migrations-journal.mjs</code> corre dentro de los
+tests y falla si no cuadra.</p>
 <h3 id="retención-y-legalprivacy-no-opcionales">4.3 Retención y
 <code>/legal/privacy</code> — no opcionales</h3>
 <p><code>AGENTS.md §8.4</code>: <em>“Toda tabla nueva entra en la
 limpieza de retención y en lo que promete
 <code>/legal/privacy</code>.”</em> Medido:</p>
 <ul>
-<li><code>web/lib/cleanup/retention.ts:40-59</code> — <strong>20
+<li><code>web/lib/cleanup/retention.ts</code> — <strong>21
 claves</strong>. Añadir <code>deviceInventory: 30</code>.</li>
-<li><code>web/app/(marketing)/legal/privacy/page.tsx:26-43</code> —
-<strong>18 filas</strong> con el nombre de la tabla y su retención.
-Añadir la fila 19.</li>
+<li><code>web/app/(marketing)/legal/privacy/page.tsx</code> — <strong>23
+filas</strong> con el nombre de la tabla y su retención. Añadir una más.
+<strong>Medido hoy, no al redactar la v1.0: eran 18.</strong></li>
 </ul>
 <p>Si el propietario prefiere eximirla (argumento: es estado de
 inventario, no eventos), entonces <strong>hace falta un ADR de excepción
@@ -35825,8 +36075,17 @@ desconocidos de su propio bloque, nunca con 4xx por el bloque
 <p>Cada fase necesita un “dale” explícito que la nombre (AGENTS.md
 §3.2). La aprobación de este plan <strong>no</strong> autoriza
 ninguna.</p>
-<h3 id="fase-l-gate-de-decisiones-bloqueante">Fase L — Gate de
-decisiones (bloqueante)</h3>
+<p><strong>Release objetivo: <code>v0.2.0</code></strong> (ver §1.3).
+<code>v0.1.19</code> está publicada y no se toca. El orden de la tabla
+es también el orden crítico: las Fases L y 0 no producen código y
+<strong>bloquean</strong> todo lo demás.</p>
+<h3
+id="fase-l-gate-de-gobernanza-bloqueante-decidida-pero-no-redactada">Fase
+L — Gate de gobernanza (bloqueante, decidida pero no redactada)</h3>
+<p>D1 y D2 ya tienen respuesta del propietario (2027-01-01). Lo que
+falta es <strong>dejarlo escrito</strong>, porque
+<code>AGENTS.md §13.5</code> exige ADR por decisión nueva y
+<code>§12.6</code> exige ADR para documentar riesgo legal.</p>
 <table>
 <colgroup>
 <col style="width: 50%" />
@@ -35841,32 +36100,45 @@ decisiones (bloqueante)</h3>
 <tbody>
 <tr>
 <td><strong>ADR-0041</strong></td>
-<td>¿Se permite modo activo? Alcance exacto: qué puede enviar, a qué
-puertos, con qué cadencia, qué se desactiva por defecto.
-<strong>Enmienda o reemplaza ADR-0022</strong> en el punto <em>“sólo
-prohíbe que cualquier modo activo sea una opción”</em>. Incluye el
-cambio del claim público: <code>web/app/(marketing)/page.tsx:476</code>
-<em>“Seguridad IT + OT Pasiva”</em> y <code>:80</code> <em>“Colector
-pasivo”</em>.</td>
+<td><strong>Enmienda/supersede de ADR-0022 para el modo activo.</strong>
+Alcance exacto: qué se envía (<code>SendARP</code>,
+<code>M-SEARCH</code>, <code>Probe</code>, NetBIOS status,
+<code>GET DESC.xml</code>), a qué puertos, con qué cadencia y techo, qué
+subredes se permiten, y <strong>qué segmento queda excluido</strong>
+(<code>§10.6</code>: red OT sin autorización del dueño de la red).
+Incluye el cambio del claim público:
+<code>web/app/(marketing)/page.tsx:476</code> <em>“Seguridad IT + OT
+Pasiva”</em> y <code>:80</code> <em>“Colector pasivo”</em>, más sus
+equivalentes en inglés (<code>web/app/en/page.tsx</code>).</td>
 </tr>
 <tr>
 <td><strong>ADR-0042</strong></td>
 <td>Licencia del registro OUI (ver plan §7).</td>
 </tr>
 <tr>
-<td>Decisión de retención</td>
-<td>tabla en <code>retention.ts</code> <strong>o</strong> ADR de
-excepción al estilo ADR-0021.</td>
+<td><strong>ADR-0043</strong></td>
+<td><strong>Divulgación de clase C del inventario.</strong> Reconcilia
+<code>AGENTS.md §8</code> (“nunca sale del nodo”) con lo que el contrato
+ya implementa (<code>ip_display</code> viaja con
+<code>anonymize_hosts=false</code>). Regla nueva por campo: IP y
+hostname condicionadas a la bandera; <strong>MAC no sube nunca</strong>
+(va como <code>device_key</code>); <code>model</code> y su estatus.
+Cierra o vincula <strong>B-029</strong>
+(<code>docs/plans/etapa-2-backlog.md:116</code>). Actualiza
+<code>docs/legal/privacy-policy-draft.md</code> y
+<code>/legal/privacy</code>.</td>
 </tr>
 <tr>
-<td>Decisión de clase</td>
-<td>¿viaja <code>model</code> a la nube? ¿viaja inventario completo
-(implicaría reescribir §8 y <code>/legal/privacy</code>)?</td>
+<td>Decisión de retención</td>
+<td>fila en <code>retention.ts</code> <strong>o</strong> ADR de
+excepción al estilo ADR-0021.</td>
 </tr>
 </tbody>
 </table>
-<p><strong>Criterio de salida:</strong> los dos ADR firmados por el
-propietario. Sin esto, la Fase 1 no empieza.</p>
+<p><strong>Criterio de salida:</strong> los tres ADR firmados. Sin esto
+no empieza la Fase 1 — y esta fase es documentación, no código: se puede
+cerrar rápido si el propietario responde las tres preguntas de plan
+§11.</p>
 <h3 id="fase-0-banco-de-escenarios-antes-del-detector">Fase 0 — Banco de
 escenarios antes del detector</h3>
 <p><code>AGENTS.md §9.4</code> lo exige: <em>“Banco de pruebas antes del
@@ -35933,7 +36205,7 @@ junto a <code>OtSection:249</code>, con validación
 tarea hace panic y <code>main.rs</code> observa el handle.</li>
 <li>Escritura de <code>snapshot.devices</code> y
 <code>health.devices_seen</code>.</li>
-<li>Migración 0031 + journal + <code>retention.ts</code> +
+<li>Migración 0032 + journal + <code>retention.ts</code> +
 <code>privacy/page.tsx</code>.</li>
 <li><code>/status</code>: exponer <code>discovery_mode</code>,
 <code>devices_seen</code>, <code>oui_loaded</code>,
@@ -35953,14 +36225,19 @@ migración en Neon (probar primero en rama de Neon,
 <code>AGENTS.md §7.4</code>).</p>
 <h3 id="fase-3-ui">Fase 3 — UI</h3>
 <ol type="1">
-<li><strong>Vista local</strong> (clase C completa): loopback, patrón
-ADR-0016, y <code>sc-gui</code> como consumidor en
-<code>READ_ONLY</code>. Aquí sí se ven IP, MAC y hostname.</li>
-<li><strong>Tarjeta de nube</strong> (clase B): inventario
-pseudonimizado en el dashboard. Cada campo muestra fuente y confianza;
-<code>unknown</code> se muestra como <code>unknown</code>, nunca como
-relleno. <strong>Lección del review de blacklist:</strong> un cero
-mostrado como dato real invierte la premisa del producto.</li>
+<li><strong>Vista local</strong> (con MAC): loopback, patrón ADR-0016, y
+<code>sc-gui</code> como consumidor en <code>READ_ONLY</code>. Aquí sí
+se ve la MAC, que no sube a la nube.</li>
+<li><strong>Inventario en el dashboard</strong> (D2): IP, hostname,
+fabricante, modelo, tipo, SO y confianza. Cada campo muestra
+<strong>fuente y confianza</strong>; <code>unknown</code> se muestra
+como <code>unknown</code>, nunca como relleno, y <code>null</code> por
+<code>anonymize_hosts=true</code> se distingue de “no descubierto”.
+<strong>Lección del review de blacklist:</strong> un cero mostrado como
+dato real invierte la premisa del producto.</li>
+<li>La tabla de nube debe reflejar la bandera de anonimización: si el
+agente tiene <code>anonymize_hosts=true</code>, IP y hostname salen
+<code>null</code> y la UI lo dice, no deja la celda vacía.</li>
 <li>Sin cambios estéticos no pedidos (<code>§7.7</code>): reutilizar
 <code>Tile</code>/<code>formatNum</code> y el grid existente de
 <code>AgentHealthCard.tsx</code>.</li>
@@ -35968,20 +36245,95 @@ mostrado como dato real invierte la premisa del producto.</li>
 <p><strong>Gates:</strong> <code>typecheck</code> · <code>lint</code>
 (el repo tiene 10 warnings conocidos; no sumar errores) · tests con
 conteo · <code>build</code>.</p>
-<h3 id="fase-4-nivel-activo-solo-si-adr-0041-lo-autoriza">Fase 4 — Nivel
-activo (solo si ADR-0041 lo autoriza)</h3>
+<h3 id="fase-4-nivel-activo-en-alcance-por-d1">Fase 4 — Nivel activo (en
+alcance por D1)</h3>
 <ol type="1">
 <li>Crate separado <code>sc-discover-active</code> con el
-<code>unsafe</code> del P/Invoke.</li>
+<code>unsafe</code> del P/Invoke. El crate base <code>sc-discover</code>
+<strong>conserva <code>#![forbid(unsafe_code)]</code></strong> para que
+el gate siga verificando algo.</li>
+<li><code>windows-sys</code> con las features de
+<code>IpHlpApi</code>/<code>WinSock</code> añadidas (el repo ya usa
+<code>0.59</code> en <code>sc-gui</code>; <strong>no</strong> es una
+dependencia nueva del workspace).</li>
 <li>Rate limit de sondas (pausa aleatoria, techo de IP/ciclo), allowlist
 de subredes <strong>explícita y no vacía por defecto</strong>.</li>
 <li>Fetch de <code>DESC.xml</code>: <strong>SSRF hardening</strong> —
-solo dirección del host descubierto, solo puertos conocidos,
-<code>AbortSignal.timeout</code>, techo de bytes de respuesta, sin
-seguir redirecciones.</li>
-<li>Re-ejecución del gate pasivo con la allowlist justificada.</li>
+solo dirección del host descubierto, solo puertos conocidos, timeout,
+techo de bytes de respuesta, sin seguir redirecciones. Reutilizar la
+política de <code>§8.3</code>.</li>
+<li>Re-ejecución del gate pasivo con la allowlist justificada, y
+<strong>control negativo</strong> del modo activo (plan §3.5).</li>
 <li>Actualización del claim público y de <code>/security</code>.</li>
+<li><strong>Exclusión de segmento OT</strong> salvo autorización
+explícita del dueño de la red (<code>§10.6</code>).</li>
 </ol>
+<hr />
+<h2 id="evaluación-de-todo-en-un-release">6.5 Evaluación de “todo en un
+release”</h2>
+<p>D5 pide las seis fases en un solo corte. Lo que eso implica, medido
+en el alcance que define este propio plan:</p>
+<table>
+<colgroup>
+<col style="width: 50%" />
+<col style="width: 50%" />
+</colgroup>
+<thead>
+<tr>
+<th>Frentes simultáneos</th>
+<th>Riesgo concreto</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>3 ADR nuevos (0041, 0042, 0043)</td>
+<td>Son gate duro: si uno no cierra, todo lo demás se detiene</td>
+</tr>
+<tr>
+<td>1 crate nuevo con 4 decoders de protocolo + fuzz</td>
+<td>mDNS (DNS-SD comprimido, RFC 6762), SSDP (HTTP sobre UDP), WS-D
+(SOAP), NetBIOS (NBT). Cada uno es su propia superficie de bugs</td>
+</tr>
+<tr>
+<td>1 crate de <code>unsafe</code> + P/Invoke</td>
+<td>Contradice la política de <code>forbid(unsafe_code)</code> del
+sensor</td>
+</tr>
+<tr>
+<td>Banco de escenarios con métrica medida (<code>§9.4</code>)</td>
+<td><strong>No se puede acortar</strong>: sin banco no hay umbral de
+aceptación y §9.6 prohíbe publicar tasas sin medir</td>
+</tr>
+<tr>
+<td>Cambio de contrato + migración 0032 + retención +
+<code>/legal/privacy</code> + spec</td>
+<td><code>§13.4</code> exige todo en el mismo cambio</td>
+</tr>
+<tr>
+<td>UI de inventario + vista local</td>
+<td>Superficie de dashboard nueva</td>
+</tr>
+<tr>
+<td>Reescritura del claim público de seguridad</td>
+<td>Es marketing y es promesa legal</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Lo que se puede acortar y lo que no.</strong> No se puede
+acortar: Fase L (son decisiones, no código), Fase 0 (es el requisito de
+<code>§9.4</code>) y el cableado con criterio en <code>/status</code>
+(es la lección de <code>sc-ot</code>). Sí se puede acortar el alcance
+<strong>horizontal</strong>: entregar IP + MAC-local + fabricante + tipo
++ SO y <strong>dejar <code>model</code> y el fetch de
+<code>DESC.xml</code> para el siguiente release</strong>. Eso elimina el
+SSRF de v0.2.0 (sin <code>GET</code> a hosts de la red) sin tocar el
+valor del inventario, porque tipo y fabricante ya salen de la escucha
+mDNS/SSDP/WS-D.</p>
+<p><strong>Recomendación:</strong> <code>v0.2.0</code> = Fases L, 0, 1,
+2, 3 + Fase 4 <strong>sin</strong> <code>DESC.xml</code>. El
+<code>GET</code> de descripción pasa a
+<code>docs/plans/etapa-2-backlog.md</code>, que se declara a sí mismo
+<em>“la única lista de lo diferido”</em>.</p>
 <hr />
 <h2 id="licencia-del-registro-oui-la-pregunta-que-hay-que-cerrar">7.
 Licencia del registro OUI — la pregunta que hay que cerrar</h2>
@@ -36175,8 +36527,9 @@ plan; debería ser un ítem propio del backlog.</p>
 con <code>ot_assets</code>, y persistencia de <code>model</code> en la
 nube.</p>
 <hr />
-<h2 id="decisiones-requeridas-del-propietario">11. Decisiones requeridas
-del propietario</h2>
+<h2 id="decisiones-2">11. Decisiones</h2>
+<h3 id="resueltas-por-el-propietario-2027-01-01">11.1 Resueltas por el
+propietario (2027-01-01)</h3>
 <table>
 <colgroup>
 <col style="width: 33%" />
@@ -36186,46 +36539,107 @@ del propietario</h2>
 <thead>
 <tr>
 <th>#</th>
-<th>Pregunta</th>
-<th>Opciones</th>
+<th>Decisión</th>
+<th>Aplicación en el plan</th>
 </tr>
 </thead>
 <tbody>
 <tr>
 <td><strong>D1</strong></td>
-<td>¿Se permite modo activo?</td>
-<td>(a) <strong>Solo pasivo</strong> — sin ADR-0041, sin riesgo,
-cobertura menor · (b) <strong>Ambos</strong>, activo off por defecto ·
-(c) Activo siempre</td>
+<td><strong>Modo activo: sí</strong></td>
+<td>Nivel A en alcance (plan §6 Fase 4). ADR-0041 pasa a prerequisito de
+la Fase 1</td>
 </tr>
 <tr>
 <td><strong>D2</strong></td>
-<td>¿Qué viaja a la nube?</td>
-<td>(a) <strong>Clase B pseudonimizada</strong> (recomendado) · (b) Solo
-conteos · (c) Inventario completo ⇒ <strong>viola §8</strong> tal como
-está, reescribe <code>/legal/privacy</code>, nivel N4</td>
-</tr>
-<tr>
-<td><strong>D3</strong></td>
-<td>¿Retención de <code>device_inventory</code>?</td>
-<td>(a) 30 d en <code>retention.ts</code> · (b) exenta con ADR al estilo
-ADR-0021</td>
-</tr>
-<tr>
-<td><strong>D4</strong></td>
-<td>¿<code>model</code> es clase C?</td>
-<td>(a) <strong>Sí, se queda local</strong> (recomendado) · (b) No,
-sube</td>
+<td><strong>El inventario viaja a la nube</strong></td>
+<td>Tabla de nube con IP, hostname, fabricante, modelo, tipo, SO (plan
+§4.2). ADR-0043</td>
 </tr>
 <tr>
 <td><strong>D5</strong></td>
-<td>¿En qué release entra?</td>
-<td>v0.1.20 con nivel P completo, o se difiere a Etapa 2 y se registra
-en <code>docs/plans/etapa-2-backlog.md</code> (que se declara <em>“única
-lista de lo diferido”</em>)</td>
+<td><strong>Entra en un solo release</strong></td>
+<td>Aceptado como “un solo release”, <strong>corregido de v0.1.19 a
+v0.2.0</strong> (imposible lo contrario: §1.3). Recorte horizontal
+propuesto en plan §6.5</td>
 </tr>
 </tbody>
 </table>
+<h3 id="pendientes-bloquean-la-fase-l">11.2 Pendientes — bloquean la
+Fase L</h3>
+<table>
+<colgroup>
+<col style="width: 25%" />
+<col style="width: 25%" />
+<col style="width: 25%" />
+<col style="width: 25%" />
+</colgroup>
+<thead>
+<tr>
+<th>#</th>
+<th>Pregunta</th>
+<th>Opciones</th>
+<th>Nota</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>D5-a</strong></td>
+<td>¿Confirmas <strong>v0.2.0</strong> como objetivo?</td>
+<td>(a) <strong>v0.2.0</strong> (lo que fija
+<code>versioning.md:3,21-23</code>) · (b) otro número, pero
+<strong>ningún parche de 0.1.19 es posible</strong></td>
+<td>Es la única decisión de este bloque que no puedo tomar yo: cambiar
+el plan de release es del propietario</td>
+</tr>
+<tr>
+<td><strong>D6</strong></td>
+<td>¿Sube la <strong>MAC</strong> a la nube?</td>
+<td>(a) <strong>No, va como <code>device_key</code> HMAC</strong>
+(recomendado: misma capacidad analítica, sin identificador de hardware
+irrevocable) · (b) Sí ⇒ <strong>N4</strong>, reescribe
+<code>/legal/privacy</code> y el borrador legal</td>
+<td>D2 dijo “el inventario”, no nombró la MAC. Necesito la respuesta
+explícita</td>
+</tr>
+<tr>
+<td><strong>D4</strong></td>
+<td>¿Sube el <strong><code>model</code></strong>?</td>
+<td>(a) Sí, con ADR-0043 · (b) No, se queda local</td>
+<td>Si (b), se puede diferir el <code>GET DESC.xml</code> y con él todo
+el SSRF (plan §6.5)</td>
+</tr>
+<tr>
+<td><strong>D3</strong></td>
+<td>Retención de <code>device_inventory</code></td>
+<td>(a) <strong>30 d</strong> en <code>retention.ts</code> (recomendado,
+alineado con <code>alerts</code> y <code>anomalyCandidates</code>) · (b)
+exenta con ADR al estilo ADR-0021</td>
+<td><code>§8.4</code> exige una de las dos</td>
+</tr>
+<tr>
+<td><strong>D7</strong></td>
+<td>¿El modo activo se aplica a <strong>segmento OT</strong>?</td>
+<td>(a) <strong>No, excluido</strong> (recomendado: <code>§10.1</code>,
+<code>§10.6</code>) · (b) Sí, con autorización del dueño de la red</td>
+<td><code>ADR-0022</code> existe precisamente porque un paquete activo
+“puede alterar un PLC o una estación remota”</td>
+</tr>
+<tr>
+<td><strong>D8</strong></td>
+<td>¿El claim público de pasividad se reescribe o se acota?</td>
+<td>(a) <strong>Se acota</strong>: “el sensor no emite en segmento OT;
+el descubrimiento IT es opt-in y acotado” · (b) Se retira la
+afirmación</td>
+<td>Afecta a <code>(marketing)/page.tsx:476,80</code> y a su versión en
+inglés</td>
+</tr>
+</tbody>
+</table>
+<p><strong>D6 y D7 son las dos que cambian diseño, no solo
+papeleo.</strong> Con D6=(b) el producto pasa a almacenar
+identificadores de hardware de los clientes en la nube; con D7=(b) se
+toca el dominio que ADR-0022 declaró intocable.</p>
 <hr />
 <h2 id="informe-de-verificación">12. Informe de verificación</h2>
 <p>Toda afirmación de este documento viene de comando + salida.</p>
@@ -36296,13 +36710,13 @@ lista de lo diferido”</em>)</td>
 <td>Retención</td>
 <td><strong>Hecho</strong></td>
 <td><code>retention.ts:40-59</code></td>
-<td><strong>20 claves</strong>, ninguna de dispositivos</td>
+<td><strong>21 claves</strong>, ninguna de dispositivos</td>
 </tr>
 <tr>
 <td><code>/legal/privacy</code></td>
 <td><strong>Hecho</strong></td>
 <td><code>privacy/page.tsx:26-43</code></td>
-<td><strong>18 filas</strong> nombradas</td>
+<td><strong>23 filas</strong> nombradas</td>
 </tr>
 <tr>
 <td>Test de fuga clase C existente</td>
@@ -36343,7 +36757,8 @@ IpHelper</td>
 <td><strong>Hecho</strong></td>
 <td><code>git status --short</code></td>
 <td><strong>30 modificados + 19 sin versionar</strong>
-(<code>AGENTS.md §13.2</code>); ninguno es de esta sesión</td>
+(<code>AGENTS.md §13.2</code>); ninguno es de esta sesión salvo este
+archivo</td>
 </tr>
 <tr>
 <td><code>SendARP</code> sin elevación</td>
@@ -36358,6 +36773,95 @@ IpHelper</td>
 <td>búsqueda web</td>
 <td>dos lecturas opuestas; <strong>fuente primaria NO
 leída</strong></td>
+</tr>
+<tr>
+<td><strong>v0.1.19 publicada</strong></td>
+<td><strong>Hecho</strong></td>
+<td><code>git tag --list 'v0.1.19*'</code> +
+<code>docs/release/published-versions.md</code></td>
+<td>tag anotado sobre <code>df4a37a</code>, publicada
+<code>2026-12-31T11:35:48Z</code>, <strong>6 assets</strong></td>
+</tr>
+<tr>
+<td><strong><code>main</code> == <code>origin/main</code></strong></td>
+<td><strong>Hecho</strong></td>
+<td><code>git rev-list --left-right --count origin/main...main</code></td>
+<td><code>0 0</code> — no hay trabajo local sin empujar</td>
+</tr>
+<tr>
+<td><strong>Política de bump</strong></td>
+<td><strong>Hecho</strong></td>
+<td><code>versioning.md:3,19-25</code></td>
+<td><em>“features = minor”</em>; el ejemplo de la tabla para campo
+obligatorio de contrato es <strong>v0.2.0</strong>; “nueva regla en
+<code>sc-detect</code>” = minor</td>
+</tr>
+<tr>
+<td><strong>No se reemplazan assets</strong></td>
+<td><strong>Hecho</strong></td>
+<td><code>versioning.md:49-51</code> y <code>:53-62</code></td>
+<td>el workflow <strong>falla</strong> si la release existe;
+procedimiento = versión nueva, no tag movido</td>
+</tr>
+<tr>
+<td><strong>Precedente v0.1.16</strong></td>
+<td><strong>Hecho</strong></td>
+<td><code>published-versions.md:1-13,31</code></td>
+<td>el ledger existe para impedir repetir ese incidente; registrado como
+excepción en <code>versioning.md:64</code></td>
+</tr>
+<tr>
+<td><strong>La IP real ya sube hoy</strong></td>
+<td><strong>Hecho</strong></td>
+<td><code>window-snapshot.v1.schema.json:16,26</code> +
+<code>sc-agent.toml.sample:17</code> +
+<code>sc-aggregate/src/accumulator.rs:423-424</code></td>
+<td><code>ip_display</code> es <strong>required</strong>; viaja legible
+si <code>anonymize_hosts=false</code>, y <strong>ese es el
+default</strong>. contradice el “nunca” de <code>§8</code></td>
+</tr>
+<tr>
+<td><strong><code>DeviceIdentity.hostname</code> se
+descarta</strong></td>
+<td><strong>Hecho</strong></td>
+<td><code>sc-core/src/types.rs:305-308</code></td>
+<td>el servidor lo acepta y <strong>no lo persiste</strong>; no
+reutilizarlo para el inventario</td>
+</tr>
+<tr>
+<td><strong>Superficie de <code>sanitizeClassCValue</code></strong></td>
+<td><strong>Hecho</strong></td>
+<td>grep en <code>web/</code></td>
+<td>definida en <code>schemas/ingest.ts:28</code>; usada en <strong>9
+archivos</strong> incl. <code>api/ingest/route.ts</code> (7),
+<code>trust/redact.ts</code>, <code>query/ot-*.ts</code>,
+<code>query/health.ts</code>, <code>alerts/explain.ts</code>. Espejo
+Rust en <code>sc-sync/src/sanitize.rs:4</code></td>
+</tr>
+<tr>
+<td><strong>Tests de clase C</strong></td>
+<td><strong>Hecho</strong></td>
+<td>grep</td>
+<td><code>web/lib/schemas/ingest-class-c.test.ts</code> +
+<code>sc-agent/tests/ot_privacy_class_c.rs</code>
+(<code>assert_sin_clase_c</code> en 3 superficies: snapshot, envelope,
+<code>/status</code>)</td>
+</tr>
+<tr>
+<td><strong>Claims públicos de pasividad</strong></td>
+<td><strong>Hecho</strong></td>
+<td>grep</td>
+<td><code>(marketing)/page.tsx:476</code> <em>“Seguridad IT + OT
+Pasiva”</em>, <code>:80</code> <em>“Colector pasivo”</em>,
+<code>:559</code> <em>“Paquetes crudos nunca en la nube”</em>; inglés:
+<code>en/page.tsx:547</code></td>
+</tr>
+<tr>
+<td><strong>B-029 abierta</strong></td>
+<td><strong>Hecho</strong></td>
+<td><code>etapa-2-backlog.md:116</code></td>
+<td><em>“Decisión <code>anonymize_hosts</code> (privacidad
+vs. debug)”</em> — prioridad Alta, nivel N1/N3</td>
 </tr>
 <tr>
 <td><code>GetIpNetTable2</code> sin elevación en IPv4 <strong>y</strong>
@@ -36387,41 +36891,89 @@ Windows activos</td>
 admin”</td>
 </tr>
 <tr>
+<td>Que <code>v0.2.0</code> esté libre como número</td>
+<td><strong>Hecho</strong></td>
+<td><code>git tag --sort=-creatordate</code></td>
+<td>el tag más alto es <code>v0.1.19</code>; <code>v0.2.0</code> no
+existe</td>
+</tr>
+<tr>
 <td>Gates de calidad</td>
 <td><strong>No hecho</strong></td>
 <td>—</td>
-<td>nivel N0; no corrí <code>cargo test</code>, Vitest,
-<code>verify-contracts.sh</code> ni <code>verify-passive.sh</code></td>
+<td>nivel N0; no corrí <code>cargo test</code>, Vitest ni
+<code>verify-passive.sh</code></td>
+</tr>
+<tr>
+<td><strong>Gate del journal</strong></td>
+<td><strong>Hecho — FALLA ahora</strong></td>
+<td><code>node scripts/check-migrations-journal.mjs</code></td>
+<td><code>exit 1</code>: <em>“journal: 31 entradas; archivos .sql:
+32”</em> →
+<code>FALLO [sql_fuera_del_journal] 0031_admin_audit_log.sql está en el directorio pero no en meta/_journal.json</code>.
+<strong>Preexiste a este plan</strong> y rompe los tests web</td>
+</tr>
+<tr>
+<td><strong>Trabajo concurrente en el repo</strong></td>
+<td><strong>Hecho</strong></td>
+<td><code>git status</code> + <code>LastWriteTime</code></td>
+<td><strong>22 archivos modificados entre 19:27 y 19:31</strong> (yo
+trabajaba de 19:10 a 19:41), incluidos
+<code>web/lib/db/schema.ts</code>,
+<code>web/lib/cleanup/retention.ts</code>,
+<code>legal/privacy/page.tsx</code>,
+<code>docs/explanation/threat-model.md</code> (nuevo, 32 L) y 10 rutas
+de API. Otro proceso está escribiendo en las mismas superficies que este
+plan debe tocar</td>
+</tr>
+<tr>
+<td><strong>Anclajes re-medidos tras ese cambio</strong></td>
+<td><strong>Hecho</strong></td>
+<td>conteos directos</td>
+<td>tablas <strong>25 → 26</strong>; retención <strong>20 → 21
+claves</strong>; <code>/legal/privacy</code> <strong>18 → 23
+filas</strong>; migración siguiente <strong>0031 → 0032</strong>. ADR
+siguiente sigue siendo <strong>0041</strong> (40 archivos)</td>
 </tr>
 <tr>
 <td>Ejecución del plan</td>
 <td><strong>No hecho</strong></td>
 <td>—</td>
-<td>solo se creó este archivo; ningún otro archivo tocado</td>
+<td>solo se creó/actualizó este archivo; ningún otro archivo tocado</td>
 </tr>
 </tbody>
 </table>
 <hr />
 <h2 id="parada-5">PARADA</h2>
-<p>Este documento es <strong>N0 más la creación de este archivo en
-<code>docs/plans/</code></strong>. No se modificó código, no se crearon
-crates, no se tocó el servicio, Neon ni Vercel, no se hizo commit.</p>
+<p>Este documento es <strong>N0 más la creación y actualización de este
+archivo en <code>docs/plans/</code></strong>. No se modificó código, no
+se crearon crates, no se tocó el servicio, Neon ni Vercel, no se hizo
+commit ni tag.</p>
+<p><strong>D5 no se puede aplicar como está pedida.</strong>
+<code>v0.1.19</code> tiene release publicada con 6 assets y
+<code>versioning.md:49-51</code> hace que el CI falle si se intenta
+reemplazar. Esto no es una objeción de gusto: es una regla del repo con
+un incidente ya registrado (<code>v0.1.16</code>) como precedente de lo
+que hay que evitar. <strong>Necesito confirmación para
+<code>v0.2.0</code></strong> (D5-a) antes de seguir.</p>
 <p><strong>Nada de lo que sigue está autorizado por este plan</strong>
 (AGENTS.md §3.2):</p>
 <ul>
-<li><strong>N1</strong> — Fase 0 y Fase 1 (código local
-reversible).</li>
+<li><strong>N1</strong> — Fases 0 y 1 (código local reversible).</li>
 <li><strong>N2</strong> — push, tag, release.</li>
-<li><strong>N3</strong> — migración 0031 en Neon,
+<li><strong>N3</strong> — migración 0032 en Neon,
 <code>deploy-agent-service.ps1</code> en modo real, cualquier prueba de
-escucha en la red del cliente.</li>
-<li><strong>N4</strong> — el nivel A en una red de producción ajena
-(§10.6 exige además autorización del <strong>dueño de la red</strong>,
-que no es necesariamente el propietario del producto).</li>
+escucha o sonda en la red del cliente.</li>
+<li><strong>N4</strong> — subir la MAC a la nube si D6=(b); y el nivel
+activo en una red ajena, que además exige autorización del <strong>dueño
+de la red</strong> (<code>§10.6</code>), que no es necesariamente el
+propietario del producto.</li>
 </ul>
-<p>Sugerencia de primer paso: <strong>solo D1 y D5</strong>. Con esas
-dos respuestas se puede redactar ADR-0041 y decidir si esto entra en un
-release o va al backlog.</p>
+<p><strong>Primer paso sugerido: D5-a, D6 y D7.</strong> Son tres
+respuestas cortas. Con ellas se pueden redactar los ADR-0041/0042/0043 y
+la Fase L cierra; sin ellas, las Fases 0 y 1 quedan bloqueadas porque el
+banco de escenarios depende de qué campos se muestran y de si el
+segmento OT está excluido.</p>
 <h1 id="plan-de-release-v0.1.18-sc-sentinel">Plan de release v0.1.18 —
 SC-Sentinel</h1>
 <ul>
@@ -51669,7 +52221,7 @@ más lento pero sin remanente.</li>
 <p>Recomendación: opción 1 para no alargar el despliegue; documentar el
 remanente.</p>
 <h2 id="alertas-por-webhook">3. Alertas por webhook</h2>
-<h3 id="decisiones-2">3.1 Decisiones</h3>
+<h3 id="decisiones-3">3.1 Decisiones</h3>
 <ul>
 <li>Sin email/Resend; canal webhook (Slack, Discord, URL propia).</li>
 <li>Reutilizar <code>web/lib/ai/cost-alert.ts</code> y
