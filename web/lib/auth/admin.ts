@@ -3,8 +3,8 @@
 import { NextRequest } from 'next/server';
 import {
   LEGACY_ADMIN_PRINCIPAL,
-  SESSION_COOKIE,
   readSessionPrincipal,
+  sessionCookieName,
   type SessionPrincipal,
 } from '@/lib/auth/session';
 import { safeEqual } from '@/lib/auth/secrets';
@@ -57,7 +57,7 @@ export async function verifyAdminAuth(
   }
 
   // 3. Cookie de sesión firmada (dashboard en el browser)
-  const sessionCookie = request.cookies.get(SESSION_COOKIE)?.value;
+  const sessionCookie = request.cookies.get(sessionCookieName())?.value;
   if (sessionCookie) {
     const principal = await readSessionPrincipal(sessionCookie);
     if (principal) {

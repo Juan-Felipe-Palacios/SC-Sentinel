@@ -7,6 +7,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { authorize } from '@/lib/auth/resolve';
+import { recordAdminAudit } from '@/lib/auth/audit';
 import {
   createManagedEntry,
   listManagedEntries,
@@ -58,6 +59,8 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   const check = await authorize(request, { requiredRole: 'admin', allowGuest: false });
   if (!check.ok) return check.response;
+  if (check.auth.role === 'guest') return NextResponse.json({ error: 'forbidden' }, { status: 403 });
+  const actor = check.auth.principal;
 
   const body = await request.json().catch(() => null);
   const parsed = CreateManagedEntrySchema.safeParse(body);
@@ -85,6 +88,14 @@ export async function POST(request: NextRequest) {
 
     switch (outcome.status) {
       case 'created':
+        await recordAdminAudit({
+          request,
+          actor,
+          action: 'blacklist.create',
+          targetType: 'blacklist_entry',
+          targetId: outcome.entry.id,
+          details: { device_id: parsed.data.device_id },
+        });
         return NextResponse.json(
           { created: true, entry: outcome.entry },
           { status: 201, headers: noStoreHeaders }

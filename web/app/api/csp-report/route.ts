@@ -35,7 +35,21 @@ export async function POST(request: NextRequest) {
 
   const violations = normalizeCspReports(payload);
   if (violations.length > 0) {
-    console.warn(JSON.stringify({ event: 'csp_violation', violations }));
+    const windowMs = 5 * 60 * 1000;
+    const windowStart = new Date(Math.floor(Date.now() / windowMs) * windowMs).toISOString();
+    const directives: Record<string, number> = {};
+    for (const violation of violations) {
+      directives[violation.directive] = (directives[violation.directive] ?? 0) + 1;
+    }
+    console.warn(
+      JSON.stringify({
+        event: 'csp_violation',
+        window_start: windowStart,
+        violation_count: violations.length,
+        directives,
+        violations,
+      })
+    );
   }
 
   return noContent();

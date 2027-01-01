@@ -203,7 +203,7 @@ aplicando (`Content-Security-Policy`) para que el bloqueo se vea al instante.
 
 | Pieza | Comportamiento |
 |---|---|
-| `web/lib/security/headers.ts` | `buildContentSecurityPolicy(nonce, isDev, reportOnly)` agrega los destinos de reporte; `resolveCspMode()` decide el modo |
+| `web/lib/security/headers.ts` | `buildContentSecurityPolicy(nonce, isDev)` agrega siempre los destinos de reporte (Report-Only y enforcement); `resolveCspMode()` decide el modo |
 | `web/middleware.ts` | Elige la cabecera según el modo, la propaga en request (Next lee el nonce de ahí) y en todas las respuestas, incluidas redirecciones |
 | `web/app/api/csp-report/route.ts` | `POST` sin sesión, rate limit 30/min por IP, cuerpo ≤ 16 KB, siempre `204`; `GET` → `405` |
 | `web/lib/security/csp-report.ts` | Normaliza formatos legacy y Reporting API, descarta campos desconocidos y sanea URLs |
@@ -215,7 +215,11 @@ Reglas de log del colector (higiene de secretos):
 - solo se registran directiva y URLs (documento y bloqueado) reducidas a
   origen + ruta, sin query ni fragmento;
 - la ruta de Trust Page `/p/<token>` se redacta como `/p/[redacted]`;
-- un único log por request, con máximo 5 violaciones.
+- un único log por request, con máximo 5 violaciones;
+- cada log incluye `window_start` (ventana UTC de 5 min), `violation_count` y
+  `directives` (conteo por directiva) para agregar en P3 sin persistencia:
+  buscar `"event":"csp_violation"` en Runtime Logs de Vercel y agrupar por
+  `window_start`.
 
 Modo por entorno:
 
@@ -274,17 +278,20 @@ una variable de entorno del entorno de Vercel, no un cambio de código.
   justificación.
 - D1 resuelta y reflejada en el código antes de P1.
 
-## Estado al 2026-11-20
+## Estado al 2026-12-31
 
-`https://sc-sentinel.vercel.app` sirve hoy `Content-Security-Policy-Report-Only`
-con un nonce distinto por request y `report-uri /api/csp-report`, es decir P2 ya
-está en producción, no solo en código. Lo que queda:
+`https://sc-sentinel.vercel.app` sirve `Content-Security-Policy-Report-Only` con
+un nonce distinto por request (P2 en producción; cabeceras no reverificadas por
+`curl` en esta fecha). El PR #8 (Analytics) está **CLOSED/draft sin merge** y se
+da por retirado; `@vercel/analytics` ya está en el código actual. El código ahora
+emite `report-uri`, `report-to` y `Reporting-Endpoints` también en enforcement
+(corregido el 2026-12-31, con tests) para no perder telemetría durante P4/P5.
 
 | Fase | Estado |
 |---|---|
 | P3 · corregir violaciones reales | Pendiente: requiere leer los reportes de producción |
-| P4 · enforcement en preview | Decidido: 48 h con `CSP_ENFORCE=1`, **después** de resolver el PR #8 (Analytics) |
-| P5 · enforcement en producción | Pendiente de P4 |
+| P4 · enforcement en preview | Pendiente de autorización N3: 48 h con `CSP_ENFORCE=1`; PR #8 ya no bloquea |
+| P5 · enforcement en producción | Pendiente de P4 y de autorización N3 |
 
 Durante las 48 h de preview, producción sigue en Report-Only: se analizan **dos**
 fuentes de violaciones, no una.

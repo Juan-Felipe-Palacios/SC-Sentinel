@@ -29,6 +29,10 @@ pub const MAX_ALLOWLIST_ENTRIES: usize = 64;
 /// Máximo de eventos por ventana: el tope de `ot.events` del contrato.
 pub const MAX_EVENTS_PER_WINDOW: usize = 8;
 
+/// Topes de `ot.protocols` y `ot.endpoints` del contrato (`OtBlockSchema`).
+pub const MAX_PROTOCOLS_PER_WINDOW: usize = 6;
+pub const MAX_ENDPOINTS_PER_WINDOW: usize = 16;
+
 /// Códigos de función que caben en la evidencia de un evento.
 pub const MAX_FN_CODES: usize = 8;
 
@@ -382,7 +386,7 @@ fn valid_host_key(value: &str) -> bool {
 }
 
 pub fn build_ot_block(
-    events: Vec<OtEvent>,
+    mut events: Vec<OtEvent>,
     observations: &[OtObservation],
     first_seen: &str,
     last_seen: &str,
@@ -416,7 +420,12 @@ pub fn build_ot_block(
             }
         }
     }
-    let protocols: Vec<OtProtocol> = protocol_names
+    let mut truncated = false;
+    if events.len() > MAX_EVENTS_PER_WINDOW {
+        events.truncate(MAX_EVENTS_PER_WINDOW);
+        truncated = true;
+    }
+    let mut protocols: Vec<OtProtocol> = protocol_names
         .into_iter()
         .map(|name| OtProtocol {
             name,
@@ -425,12 +434,20 @@ pub fn build_ot_block(
             last_seen: last_seen.to_string(),
         })
         .collect();
+    if protocols.len() > MAX_PROTOCOLS_PER_WINDOW {
+        protocols.truncate(MAX_PROTOCOLS_PER_WINDOW);
+        truncated = true;
+    }
+    if endpoints.len() > MAX_ENDPOINTS_PER_WINDOW {
+        endpoints.truncate(MAX_ENDPOINTS_PER_WINDOW);
+        truncated = true;
+    }
     OtBlock {
         engine: "passive".to_string(),
         // SPAN es captura en vivo; el contrato solo admite `live` u `offline`
         // (`docs/contracts/window-snapshot.v1.schema.json:105`).
         capture_mode: "live".to_string(),
-        truncated: false,
+        truncated,
         events,
         protocols,
         endpoints,
@@ -715,6 +732,68 @@ mod tests {
             event.evidence.get("fn_codes").map(String::as_str),
             Some("1,2,3,4,5,6,7,8")
         );
+    }
+
+    #[test]
+    fn build_ot_block_trunca_a_los_topes_del_contrato_y_marca_truncated() {
+        let events: Vec<OtEvent> = (0..10)
+            .map(|index| OtEvent {
+                rule: "ot_new_master".to_string(),
+                host_key: format!("{index:032}"),
+                protocol: "modbus".to_string(),
+                confidence: 0.95,
+                evidence: BTreeMap::new(),
+                client: format!("{index:032}"),
+                server: "fedcba9876543210fedcba9876543210".to_string(),
+            })
+            .collect();
+        let observations: Vec<OtObservation> = (0..20)
+            .map(|index| {
+                observation(
+                    &format!("{index:032}"),
+                    "fedcba9876543210fedcba9876543210",
+                    Protocol::Modbus,
+                    502,
+                )
+            })
+            .collect();
+
+        let block = build_ot_block(
+            events,
+            &observations,
+            "2026-12-31T00:00:00Z",
+            "2026-12-31T00:00:30Z",
+        );
+
+        assert!(block.truncated);
+        assert_eq!(block.events.len(), MAX_EVENTS_PER_WINDOW);
+        assert_eq!(block.endpoints.len(), MAX_ENDPOINTS_PER_WINDOW);
+        assert!(block.protocols.len() <= MAX_PROTOCOLS_PER_WINDOW);
+    }
+
+    #[test]
+    fn build_ot_block_no_marca_truncado_si_entra_en_los_topes() {
+        let events = vec![OtEvent {
+            rule: "ot_new_master".to_string(),
+            host_key: "0123456789abcdef0123456789abcdef".to_string(),
+            protocol: "modbus".to_string(),
+            confidence: 0.95,
+            evidence: BTreeMap::new(),
+            client: "0123456789abcdef0123456789abcdef".to_string(),
+            server: "fedcba9876543210fedcba9876543210".to_string(),
+        }];
+        let observations = vec![observation(
+            "0123456789abcdef0123456789abcdef",
+            "fedcba9876543210fedcba9876543210",
+            Protocol::Modbus,
+            502,
+        )];
+
+        let block = build_ot_block(events, &observations, "a", "b");
+
+        assert!(!block.truncated);
+        assert_eq!(block.events.len(), 1);
+        assert_eq!(block.endpoints.len(), 2);
     }
 
     #[test]

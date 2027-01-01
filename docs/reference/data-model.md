@@ -14,7 +14,8 @@
 | `ingest_batches` | `id` | ledger independiente de ingesta (sin FK por diseño) |
 | `settings` | `key` | configuración runtime (jsonb) |
 | `trust_page_access_logs` | — | auditoría de accesos a Trust Pages |
-| `rate_limits` | `key` | (futuro, M4) limitador distribuido en Postgres |
+| `admin_audit_log` | `id` (text) | auditoría de mutaciones administrativas (actor, acción, objetivo, ruta, método, IP anonimizada /24 IPv4 o /64 IPv6); sin FK; retención 90 d |
+| `rate_limits` | `key` | descartada para M4: ADR-0040 fija límite en memoria y regla WAF de borde (no tabla Postgres) |
 | `ot_assets` | `id` | **M6, no implementada**: requiere la migración `0017_ot-assets.sql`. Inventario OT por dispositivo, `UNIQUE(device_id, host_key)`, `fillfactor=80`; fuera de la retención 7/15/30 d, con poda manual >180 d opt-in (ADR-0021) |
 
 ## Relaciones
@@ -43,7 +44,7 @@ Reglas que sigue el camino de ingesta y que cualquier tabla nueva debe respetar:
 
 ## Migraciones
 
-- **Directorio único:** `web/lib/db/migrations/` (`.sql` versionados; hoy `0000`…`0016`).
+- **Directorio único:** `web/lib/db/migrations/` (`.sql` versionados; hoy `0000`…`0031`).
 - **Ledger autoritativo:** `sc_schema_migrations`, que mantiene
   `scripts/apply-migrations.mjs`. Las migraciones no son idempotentes (`CREATE TABLE` /
   `ADD COLUMN` sin `IF NOT EXISTS`), así que el ledger es la fuente de verdad.

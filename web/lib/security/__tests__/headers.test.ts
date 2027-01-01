@@ -59,14 +59,12 @@ describe('cabeceras de seguridad', () => {
     expect(() => buildContentSecurityPolicy("bad'nonce", false)).toThrow();
   });
 
-  it('la política Report-Only agrega los destinos de reporte y conserva el nonce', () => {
-    const reportOnly = buildContentSecurityPolicy('nonce-abc', false, true);
+  it('ambos modos CSP conservan el nonce y emiten los destinos de reporte', () => {
+    const csp = buildContentSecurityPolicy('nonce-abc', false);
 
-    expect(reportOnly).toContain("script-src 'self' 'nonce-nonce-abc' 'strict-dynamic'");
-    expect(reportOnly).toContain('report-uri /api/csp-report');
-    expect(reportOnly).toContain('report-to csp-endpoint');
-    // La política aplicada no reporta: P2 es solo observación.
-    expect(buildContentSecurityPolicy('nonce-abc', false)).not.toContain('report-uri');
+    expect(csp).toContain("script-src 'self' 'nonce-nonce-abc' 'strict-dynamic'");
+    expect(csp).toContain('report-uri /api/csp-report');
+    expect(csp).toContain('report-to csp-endpoint');
   });
 
   it('resuelve el modo CSP por entorno con CSP_ENFORCE explícito', () => {

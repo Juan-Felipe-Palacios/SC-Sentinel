@@ -32,6 +32,39 @@ impl Default for SpoolConfig {
     }
 }
 
+#[cfg(unix)]
+fn restrict_permissions(path: &std::path::Path, mode: u32) -> Result<(), SpoolError> {
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode))
+        .map_err(|e| SpoolError::Open(format!("permisos {}: {e}", path.display())))
+}
+
+#[cfg(unix)]
+fn restrict_spool_permissions(path: &std::path::Path) -> Result<(), SpoolError> {
+    if let Some(parent) = path.parent() {
+        restrict_permissions(parent, 0o700)?;
+    }
+    // El archivo puede no existir aún antes de Connection::open; los sidecars
+    // WAL/SHM aparecen después del PRAGMA. Se restringen los que existan.
+    if path.exists() {
+        restrict_permissions(path, 0o600)?;
+    }
+    for suffix in ["-wal", "-shm"] {
+        let sidecar = PathBuf::from(format!("{}{}", path.display(), suffix));
+        if sidecar.exists() {
+            restrict_permissions(&sidecar, 0o600)?;
+        }
+    }
+    Ok(())
+}
+
+#[cfg(not(unix))]
+fn restrict_spool_permissions(_path: &std::path::Path) -> Result<(), SpoolError> {
+    // En Windows el ACL lo aplica install-agent.ps1 (SYSTEM + Administradores,
+    // sin herencia; Administradores solo lectura sobre spool).
+    Ok(())
+}
+
 #[derive(Debug)]
 pub struct BatchRow {
     pub row_id: i64,
@@ -61,12 +94,17 @@ impl Spool {
         if let Some(parent) = cfg.path.parent() {
             std::fs::create_dir_all(parent).map_err(|e| SpoolError::Open(e.to_string()))?;
         }
+        restrict_spool_permissions(&cfg.path)?;
         let conn = Connection::open(&cfg.path).map_err(|e| SpoolError::Open(e.to_string()))?;
+        // Si el archivo no existía, Connection::open lo creó; aplicar 0600 antes
+        // de escribir datos (los sidecars WAL se restringen tras el PRAGMA).
+        restrict_spool_permissions(&cfg.path)?;
         // WAL: los commits no tocan el archivo principal hasta el checkpoint, así que
         // el apagado hace `flush()` (checkpoint TRUNCATE) para consolidarlos.
         let _: String = conn
             .query_row("PRAGMA journal_mode = WAL", [], |row| row.get(0))
             .map_err(|e| SpoolError::Open(e.to_string()))?;
+        restrict_spool_permissions(&cfg.path)?;
         conn.execute_batch(
             "CREATE TABLE IF NOT EXISTS batches (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -320,6 +358,33 @@ mod tests {
         };
         let spool = Spool::open(cfg).expect("open spool");
         (dir, spool)
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn spool_restringe_permisos_en_unix() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("privado").join("spool.sqlite");
+        let spool = Spool::open(SpoolConfig {
+            path: path.clone(),
+            ..SpoolConfig::default()
+        })
+        .expect("open spool");
+        drop(spool);
+
+        let dir_mode = std::fs::metadata(path.parent().unwrap())
+            .expect("meta dir")
+            .permissions()
+            .mode()
+            & 0o777;
+        let file_mode = std::fs::metadata(&path)
+            .expect("meta file")
+            .permissions()
+            .mode()
+            & 0o777;
+        assert_eq!(dir_mode, 0o700);
+        assert_eq!(file_mode, 0o600);
     }
 
     #[test]

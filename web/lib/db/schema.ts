@@ -149,6 +149,25 @@ export const alertAuditLog = pgTable('alert_audit_log', {
   alertCreatedIdx: index('alert_audit_alert_created_idx').on(table.alertId, table.createdAt),
 }));
 
+// Auditoría de mutaciones administrativas (L4, auditoría 2026-11-09).
+// Sin FK a operators: la auditoría sobrevive al borrado de la cuenta.
+export const adminAuditLog = pgTable('admin_audit_log', {
+  id: text('id').primaryKey(),
+  actor: text('actor').notNull(),
+  actorOperatorId: text('actor_operator_id'),
+  action: text('action').notNull(),
+  targetType: text('target_type').notNull(),
+  targetId: text('target_id').notNull(),
+  route: text('route').notNull(),
+  method: text('method').notNull(),
+  ipAnonymized: text('ip_anonymized').notNull(),
+  outcome: text('outcome').default('success').notNull(),
+  details: jsonb('details'),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+}, (table) => ({
+  createdIdx: index('admin_audit_created_at_idx').on(table.createdAt),
+}));
+
 export const agentHealth = pgTable('agent_health', {
   id: text('id').primaryKey(),
   deviceId: text('device_id').notNull().references(() => devices.id),

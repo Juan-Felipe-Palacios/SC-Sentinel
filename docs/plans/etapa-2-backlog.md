@@ -4,6 +4,10 @@
 propietario. Este documento es la única lista de lo diferido: si un ítem no está
 aquí, no está diferido, está olvidado.
 
+**Registro de deuda residual:** el estado de los ítems de seguridad y OT se
+mantiene en `docs/plans/deuda-seguridad-ot.md` (registro único, tres frentes).
+Este backlog conserva la fuente original de cada ítem; no se duplican estados.
+
 ## Decisiones del propietario (2026-11-20)
 
 | Decisión | Veredicto |

@@ -63,6 +63,9 @@ describe('POST /api/csp-report', () => {
     expect(events).toHaveLength(1);
     expect(events[0]).toEqual({
       event: 'csp_violation',
+      window_start: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:00\.000Z$/),
+      violation_count: 1,
+      directives: { 'script-src': 1 },
       violations: [
         {
           directive: 'script-src',
@@ -110,6 +113,9 @@ describe('POST /api/csp-report', () => {
     expect(events).toHaveLength(1);
     expect(events[0]).toEqual({
       event: 'csp_violation',
+      window_start: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:00\.000Z$/),
+      violation_count: 2,
+      directives: { 'script-src-elem': 2 },
       violations: [
         {
           directive: 'script-src-elem',

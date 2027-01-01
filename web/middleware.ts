@@ -4,7 +4,7 @@
 // P2: fuera de desarrollo la cabecera es Report-Only y apunta a /api/csp-report.
 
 import { NextRequest, NextResponse } from 'next/server';
-import { SESSION_COOKIE, verifySessionToken } from '@/lib/auth/session';
+import { sessionCookieName, verifySessionToken } from '@/lib/auth/session';
 import { GUEST_COOKIE, verifyGuestToken } from '@/lib/auth/guest';
 import {
   CSP_HEADER,
@@ -31,7 +31,7 @@ export async function middleware(request: NextRequest) {
   const isDocsApi = pathname === '/docs/api';
   const csp = isDocsApi
     ? buildDocsApiContentSecurityPolicy()
-    : buildContentSecurityPolicy(nonce, isDev, reportOnly);
+    : buildContentSecurityPolicy(nonce, isDev);
   // Next.js lee el nonce de la cabecera CSP de la request (acepta también la
   // variante Report-Only: app-render consulta ambas). El visor /docs/api usa
   // CSP mínima siempre aplicada (sin scripts de cliente).
@@ -44,7 +44,7 @@ export async function middleware(request: NextRequest) {
 
   const withCsp = (response: NextResponse) => {
     response.headers.set(cspHeader, csp);
-    if (reportOnly) response.headers.set('Reporting-Endpoints', CSP_REPORTING_ENDPOINTS);
+    if (!isDocsApi) response.headers.set('Reporting-Endpoints', CSP_REPORTING_ENDPOINTS);
     response.cookies.set('sc-locale', locale, { path: '/', sameSite: 'lax' });
     return response;
   };
@@ -55,7 +55,7 @@ export async function middleware(request: NextRequest) {
   }
 
   // /dashboard/*: misma protección que antes.
-  const token = request.cookies.get(SESSION_COOKIE)?.value;
+  const token = request.cookies.get(sessionCookieName())?.value;
   if (token && (await verifySessionToken(token))) {
     return withCsp(NextResponse.next({ request: { headers: requestHeaders } }));
   }

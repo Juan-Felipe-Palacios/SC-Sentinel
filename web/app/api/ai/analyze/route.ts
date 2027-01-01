@@ -7,6 +7,7 @@ import { authorize } from '@/lib/auth/resolve';
 import { resolveDeviceId } from '@/lib/query/device';
 import { parseAiLanguage, runAiPipeline } from '@/lib/ai';
 import { logServerError } from '@/lib/logging/error';
+import { checkRateLimit } from '@/lib/rate-limit/ingest';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -14,10 +15,32 @@ export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
 
 const noStoreHeaders = { 'Cache-Control': 'no-store, max-age=0' };
+const AI_ANALYZE_PER_MINUTE = 6;
+const AI_ANALYZE_BURST = 3;
 
 export async function POST(request: NextRequest) {
   const check = await authorize(request, { requiredRole: 'operator', allowGuest: false });
   if (!check.ok) return check.response;
+
+  // Mitigación por sesión en memoria (sin DB): evita ráfagas sobre los créditos
+  // de IA. En serverless es por instancia, no una cuota global (ADR-0011/M4).
+  const actorKey =
+    check.auth.role === 'guest'
+      ? `guest:${check.auth.guest.tokenId}`
+      : `${check.auth.role}:${check.auth.principal.operatorId ?? 'admin'}`;
+  const limit = checkRateLimit(`ai:analyze:${actorKey}`, AI_ANALYZE_PER_MINUTE, AI_ANALYZE_BURST);
+  if (!limit.allowed) {
+    return NextResponse.json(
+      { error: 'rate_limited', message: 'Demasiados análisis seguidos. Reintentá en unos segundos.' },
+      {
+        status: 429,
+        headers: {
+          ...noStoreHeaders,
+          'Retry-After': String(Math.max(1, limit.retryAfterSeconds ?? 1)),
+        },
+      }
+    );
+  }
 
   try {
     const deviceId = await resolveDeviceId(undefined);

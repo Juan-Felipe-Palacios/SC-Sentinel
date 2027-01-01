@@ -11,6 +11,7 @@ import { logTrustAccess } from '@/lib/trust/access-log';
 import { maybeAlertLeak } from '@/lib/trust/leak-alert';
 import { enqueueSiemEvent } from '@/lib/siem/outbox';
 import { redactTrustAlert, redactTrustHost, redactTrustInsight } from '@/lib/trust/redact';
+import { clientIpFromHeaders } from '@/lib/http/client-ip';
 import { queryOverview } from '@/lib/query/overview';
 import { queryHosts } from '@/lib/query/hosts';
 import { queryAlerts } from '@/lib/query/alerts';
@@ -59,7 +60,7 @@ export default async function TrustPage({ params }: PageProps) {
   }
 
   const headersList = await headers();
-  const ip = headersList.get('x-forwarded-for')?.split(',')[0]?.trim() || headersList.get('x-real-ip') || 'unknown';
+  const ip = clientIpFromHeaders(headersList);
   const userAgent = headersList.get('user-agent') || '';
   void logTrustAccess(tokenHash, ip, userAgent);
   void maybeAlertLeak(tokenHash);

@@ -5,6 +5,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { authorize } from '@/lib/auth/resolve';
+import { recordAdminAudit } from '@/lib/auth/audit';
 import { enrollDevice } from '@/lib/query/devices';
 import { logServerError } from '@/lib/logging/error';
 
@@ -20,6 +21,8 @@ const EnrollSchema = z.object({
 export async function POST(request: NextRequest) {
   const check = await authorize(request, { requiredRole: 'admin', allowGuest: false });
   if (!check.ok) return check.response;
+  if (check.auth.role === 'guest') return NextResponse.json({ error: 'forbidden' }, { status: 403 });
+  const actor = check.auth.principal;
 
   let body: unknown = {};
   try {
@@ -39,6 +42,13 @@ export async function POST(request: NextRequest) {
 
   try {
     const enrollment = await enrollDevice({ name: parsed.data.name ?? null });
+    await recordAdminAudit({
+      request,
+      actor,
+      action: 'device.enroll',
+      targetType: 'device',
+      targetId: enrollment.device.id,
+    });
     return NextResponse.json(
       {
         device_id: enrollment.device.id,

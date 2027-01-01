@@ -56,24 +56,29 @@ describe('middleware CSP', () => {
     expect(nonceFrom(reportOnlyHeader(response))).toBeTruthy();
   });
 
-  it('en desarrollo aplica la política y no la reporta', async () => {
+  it('en desarrollo aplica la política y conserva los destinos de reporte', async () => {
     vi.stubEnv('NODE_ENV', 'development');
 
     const response = await middleware(new NextRequest('http://localhost/'));
 
-    expect(nonceFrom(enforcedHeader(response))).toBeTruthy();
+    const csp = enforcedHeader(response);
+    expect(nonceFrom(csp)).toBeTruthy();
+    expect(csp).toContain('report-uri /api/csp-report');
+    expect(csp).toContain('report-to csp-endpoint');
     expect(reportOnlyHeader(response)).toBeNull();
-    expect(response.headers.get('reporting-endpoints')).toBeNull();
+    expect(response.headers.get('reporting-endpoints')).toBe('csp-endpoint="/api/csp-report"');
   });
 
-  it('con CSP_ENFORCE=1 aplica la política en preview', async () => {
+  it('con CSP_ENFORCE=1 aplica la política en preview y conserva los destinos de reporte', async () => {
     vi.stubEnv('CSP_ENFORCE', '1');
 
     const response = await middleware(new NextRequest('http://localhost/'));
 
     const csp = enforcedHeader(response);
     expect(nonceFrom(csp)).toBeTruthy();
-    expect(csp).not.toContain('report-uri');
+    expect(csp).toContain('report-uri /api/csp-report');
+    expect(csp).toContain('report-to csp-endpoint');
     expect(reportOnlyHeader(response)).toBeNull();
+    expect(response.headers.get('reporting-endpoints')).toBe('csp-endpoint="/api/csp-report"');
   });
 });

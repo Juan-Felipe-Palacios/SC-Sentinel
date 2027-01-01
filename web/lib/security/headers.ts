@@ -31,11 +31,7 @@ export function resolveCspMode(
   return env.nodeEnv === 'development' ? 'enforce' : 'report-only';
 }
 
-export function buildContentSecurityPolicy(
-  nonce: string,
-  isDev: boolean,
-  reportOnly = false
-): string {
+export function buildContentSecurityPolicy(nonce: string, isDev: boolean): string {
   if (!nonce || /['"\s]/.test(nonce)) {
     throw new Error('nonce inválido para CSP');
   }
@@ -54,9 +50,10 @@ export function buildContentSecurityPolicy(
     "object-src 'none'",
     ...(isDev ? [] : ["upgrade-insecure-requests"]),
     // `report-uri` es legacy pero todavía soportado; `report-to` usa el grupo
-    // declarado en `Reporting-Endpoints`. Se emiten los dos porque ningún
-    // navegador implementa ambos.
-    ...(reportOnly ? [`report-uri ${CSP_REPORT_PATH}`, `report-to ${CSP_REPORT_GROUP}`] : []),
+    // declarado en `Reporting-Endpoints`. Se emiten en ambos modos: en
+    // enforcement también se necesita telemetría para el monitoreo de P4/P5.
+    `report-uri ${CSP_REPORT_PATH}`,
+    `report-to ${CSP_REPORT_GROUP}`,
   ].join("; ");
 }
 

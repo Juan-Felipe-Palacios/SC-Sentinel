@@ -4,6 +4,7 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { authorize } from '@/lib/auth/resolve';
+import { recordAdminAudit } from '@/lib/auth/audit';
 import { deleteManagedEntry } from '@/lib/query/blacklist-managed';
 import { logServerError } from '@/lib/logging/error';
 
@@ -18,6 +19,8 @@ export async function DELETE(
 ) {
   const check = await authorize(request, { requiredRole: 'admin', allowGuest: false });
   if (!check.ok) return check.response;
+  if (check.auth.role === 'guest') return NextResponse.json({ error: 'forbidden' }, { status: 403 });
+  const actor = check.auth.principal;
 
   const { id } = await params;
   const deviceId = request.nextUrl.searchParams.get('device_id')?.trim() ?? '';
@@ -30,6 +33,14 @@ export async function DELETE(
     if (!deleted) {
       return NextResponse.json({ error: 'not_found' }, { status: 404, headers: noStoreHeaders });
     }
+    await recordAdminAudit({
+      request,
+      actor,
+      action: 'blacklist.delete',
+      targetType: 'blacklist_entry',
+      targetId: id,
+      details: { device_id: deviceId },
+    });
     return NextResponse.json({ deleted: true, id }, { status: 200, headers: noStoreHeaders });
   } catch (error) {
     logServerError('blacklist_managed_delete_failed', error);

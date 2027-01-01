@@ -4,6 +4,7 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { authorize } from '@/lib/auth/resolve';
+import { recordAdminAudit } from '@/lib/auth/audit';
 import { rotateDeviceToken } from '@/lib/query/devices';
 import { logServerError } from '@/lib/logging/error';
 
@@ -18,6 +19,8 @@ export async function POST(
 ) {
   const check = await authorize(request, { requiredRole: 'admin', allowGuest: false });
   if (!check.ok) return check.response;
+  if (check.auth.role === 'guest') return NextResponse.json({ error: 'forbidden' }, { status: 403 });
+  const actor = check.auth.principal;
 
   const { id } = await params;
   if (!id) {
@@ -29,6 +32,13 @@ export async function POST(
     if (!rotated) {
       return NextResponse.json({ error: 'not_found' }, { status: 404, headers: noStoreHeaders });
     }
+    await recordAdminAudit({
+      request,
+      actor,
+      action: 'device.rotate_token',
+      targetType: 'device',
+      targetId: id,
+    });
 
     return NextResponse.json(
       { device_id: id, token: rotated.token },

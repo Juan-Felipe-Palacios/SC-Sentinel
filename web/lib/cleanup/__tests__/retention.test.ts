@@ -11,6 +11,7 @@ describe('lib/cleanup/retention', () => {
       asnStats: 7,
       alerts: 30,
       alertAudit: 90,
+      adminAudit: 90,
       agentHealth: 7,
       aiInsights: 15,
       ingestBatches: 2,

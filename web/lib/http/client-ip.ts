@@ -27,23 +27,32 @@ function firstValidIp(value: string | null): string | null {
  * - Otros despliegues: solo usa headers de proxy si `TRUST_PROXY=1`.
  * - Sin proxy declarado: devuelve `unknown` (bucket compartido, no spoofeable).
  */
-export function clientIp(request: NextRequest): string {
+export interface IpHeaderSource {
+  get(name: string): string | null;
+}
+
+/** Igual que `clientIp` pero acepta cualquier fuente con `get` (p. ej. `headers()`). */
+export function clientIpFromHeaders(headers: IpHeaderSource): string {
   if (process.env.VERCEL === '1') {
     return (
-      firstValidIp(request.headers.get('x-vercel-forwarded-for')) ??
-      firstValidIp(request.headers.get('x-forwarded-for')) ??
-      firstValidIp(request.headers.get('x-real-ip')) ??
+      firstValidIp(headers.get('x-vercel-forwarded-for')) ??
+      firstValidIp(headers.get('x-forwarded-for')) ??
+      firstValidIp(headers.get('x-real-ip')) ??
       UNKNOWN_IP
     );
   }
 
   if (process.env.TRUST_PROXY === '1') {
     return (
-      firstValidIp(request.headers.get('x-forwarded-for')) ??
-      firstValidIp(request.headers.get('x-real-ip')) ??
+      firstValidIp(headers.get('x-forwarded-for')) ??
+      firstValidIp(headers.get('x-real-ip')) ??
       UNKNOWN_IP
     );
   }
 
   return UNKNOWN_IP;
+}
+
+export function clientIp(request: NextRequest): string {
+  return clientIpFromHeaders(request.headers);
 }

@@ -2,7 +2,7 @@
 // Rol de la sesión para el layout del dashboard (server components).
 
 import { cookies } from 'next/headers';
-import { SESSION_COOKIE, readSessionPrincipal, type SessionPrincipal } from '@/lib/auth/session';
+import { readSessionPrincipal, sessionCookieName, type SessionPrincipal } from '@/lib/auth/session';
 import { GUEST_COOKIE, verifyGuestToken, type GuestSession } from '@/lib/auth/guest';
 import { isFeatureEnabled } from '@/lib/config/flags';
 import { findActiveOperatorById } from '@/lib/query/operators';
@@ -15,7 +15,7 @@ export type DashboardAuth =
 export async function getDashboardAuth(): Promise<DashboardAuth | null> {
   const store = await cookies();
 
-  const sessionToken = store.get(SESSION_COOKIE)?.value;
+  const sessionToken = store.get(sessionCookieName())?.value;
   if (sessionToken) {
     const principal = await readSessionPrincipal(sessionToken);
     if (principal) {

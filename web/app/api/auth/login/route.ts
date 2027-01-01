@@ -3,9 +3,9 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import {
-  SESSION_COOKIE,
   createOperatorSessionToken,
   createSessionToken,
+  sessionCookieName,
   sessionCookieOptions,
 } from '@/lib/auth/session';
 import { GUEST_COOKIE, guestCookieOptions } from '@/lib/auth/guest';
@@ -101,7 +101,7 @@ export async function POST(request: NextRequest) {
 
     const response = NextResponse.json({ ok: true }, { headers: noStoreHeaders });
     response.cookies.set(GUEST_COOKIE, '', { ...guestCookieOptions(), maxAge: 0 });
-    response.cookies.set(SESSION_COOKIE, token, sessionCookieOptions(rememberMe));
+    response.cookies.set(sessionCookieName(), token, sessionCookieOptions(rememberMe));
     return response;
   } catch (error) {
     logServerError('login_session_failed', error);

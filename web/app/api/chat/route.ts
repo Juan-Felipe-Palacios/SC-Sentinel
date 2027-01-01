@@ -50,7 +50,7 @@ export const maxDuration = 60;
 const noStoreHeaders = { 'Cache-Control': 'no-store, max-age=0' };
 const streamHeaders = {
   'Content-Type': 'text/event-stream; charset=utf-8',
-  'Cache-Control': 'no-cache, no-transform',
+  'Cache-Control': 'no-store, no-transform',
   Connection: 'keep-alive',
   'X-Accel-Buffering': 'no',
 };

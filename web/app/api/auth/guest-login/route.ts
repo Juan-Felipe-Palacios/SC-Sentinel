@@ -13,7 +13,7 @@ import {
   createGuestToken,
   guestCookieOptions,
 } from '@/lib/auth/guest';
-import { SESSION_COOKIE, sessionCookieOptions } from '@/lib/auth/session';
+import { sessionCookieName, sessionCookieOptions } from '@/lib/auth/session';
 import { clientIp } from '@/lib/auth/resolve';
 import { resolveGuestDevice } from '@/lib/auth/guest-device';
 import { isFeatureEnabled } from '@/lib/config/flags';
@@ -31,7 +31,7 @@ const GuestLoginSchema = z
   .strict();
 
 function clearAdminCookie(response: NextResponse): void {
-  response.cookies.set(SESSION_COOKIE, '', {
+  response.cookies.set(sessionCookieName(), '', {
     ...sessionCookieOptions(false),
     maxAge: 0,
   });

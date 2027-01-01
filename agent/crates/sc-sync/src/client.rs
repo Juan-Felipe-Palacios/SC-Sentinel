@@ -9,6 +9,7 @@ use reqwest::header::{
 use sc_core::IngestEnvelope;
 use secrecy::{ExposeSecret, SecretString};
 use std::io::Write;
+use std::time::Duration;
 use thiserror::Error;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -39,7 +40,14 @@ pub struct IngestClient {
 impl IngestClient {
     pub fn new(url: impl Into<String>, token_env: Option<String>) -> Result<Self, IngestError> {
         let token = token_env.unwrap_or_default();
-        let http = reqwest::Client::new();
+        // L5: sin timeout un servidor colgado bloquea el sync indefinidamente;
+        // sin política de redirecciones el token podría viajar a otro origen.
+        let http = reqwest::Client::builder()
+            .timeout(Duration::from_secs(30))
+            .connect_timeout(Duration::from_secs(10))
+            .redirect(reqwest::redirect::Policy::none())
+            .build()
+            .map_err(|e| IngestError::Transport(e.to_string()))?;
         Ok(IngestClient {
             http,
             url: url.into(),

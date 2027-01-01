@@ -4,6 +4,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { authorize } from '@/lib/auth/resolve';
+import { recordAdminAudit } from '@/lib/auth/audit';
 import { featureNotFoundResponse, isFeatureEnabled } from '@/lib/config/flags';
 import { updateAnomalyDecision } from '@/lib/query/anomalies';
 import { logServerError } from '@/lib/logging/error';
@@ -21,6 +22,8 @@ export async function PATCH(
   if (!isFeatureEnabled('FEATURE_ML')) return featureNotFoundResponse('FEATURE_ML');
   const check = await authorize(request, { requiredRole: 'admin', allowGuest: false });
   if (!check.ok) return check.response;
+  if (check.auth.role === 'guest') return NextResponse.json({ error: 'forbidden' }, { status: 403 });
+  const actor = check.auth.principal;
 
   const rawId = (await params).id;
   if (!/^\d+$/.test(rawId)) {
@@ -50,6 +53,14 @@ export async function PATCH(
     if (!anomaly) {
       return NextResponse.json({ error: 'not_found' }, { status: 404, headers: noStoreHeaders });
     }
+    await recordAdminAudit({
+      request,
+      actor,
+      action: 'anomaly.decision',
+      targetType: 'anomaly_candidate',
+      targetId: rawId,
+      details: { decision: parsed.data.decision },
+    });
     return NextResponse.json({ anomaly }, { status: 200, headers: noStoreHeaders });
   } catch (error) {
     logServerError('anomaly_decision_failed', error);

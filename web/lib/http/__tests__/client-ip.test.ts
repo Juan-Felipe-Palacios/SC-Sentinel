@@ -2,7 +2,7 @@
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { NextRequest } from 'next/server';
-import { clientIp } from '@/lib/http/client-ip';
+import { clientIp, clientIpFromHeaders } from '@/lib/http/client-ip';
 
 function request(headers: Record<string, string>): NextRequest {
   return new NextRequest('http://localhost/api/ingest', { headers });
@@ -61,5 +61,15 @@ describe('clientIp', () => {
     );
 
     expect(ip).toBe('192.0.2.44');
+  });
+
+  it('clientIpFromHeaders aplica la misma política a cabeceras de page/headers()', () => {
+    const headers = new Map([['x-forwarded-for', '203.0.113.10']]);
+    const source = (name: string) => headers.get(name) ?? null;
+
+    expect(clientIpFromHeaders({ get: source })).toBe('unknown');
+
+    process.env.TRUST_PROXY = '1';
+    expect(clientIpFromHeaders({ get: source })).toBe('203.0.113.10');
   });
 });

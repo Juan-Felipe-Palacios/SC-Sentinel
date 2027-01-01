@@ -94,8 +94,8 @@ const OT_GUARANTEES_ES = [
   },
   {
     icon: AlertTriangle,
-    title: "Detección de Cruce IT / OT",
-    desc: "Regla dedicada (ot_it_zone_crossing) que alerta cuando un host corporativo IT intenta comunicarse directamente con activos de la red industrial OT.",
+    title: "Detección de acceso no autorizado OT",
+    desc: "La regla determinista ot_new_master alerta cuando un maestro fuera de la allowlist local inicia comunicación con un activo OT. La correlación de cruces de zona IT/OT está prevista para una fase posterior.",
   },
 ];
 
@@ -112,8 +112,8 @@ const OT_GUARANTEES_EN = [
   },
   {
     icon: AlertTriangle,
-    title: "IT / OT crossing detection",
-    desc: "Dedicated rule (ot_it_zone_crossing) that alerts when a corporate IT host tries to communicate directly with industrial OT network assets.",
+    title: "Unauthorized OT access detection",
+    desc: "The deterministic ot_new_master rule alerts when a master outside the local allowlist starts communicating with an OT asset. IT/OT zone-crossing correlation is planned for a later phase.",
   },
 ];
 
@@ -142,8 +142,8 @@ export default function OtSecuritySection({ locale = "es" }: { locale?: "es" | "
           </h2>
           <p className="mt-4 text-base sm:text-lg text-slate-400 leading-relaxed">
             {isEn
-              ? "SC-Sentinel includes passive Rust dissectors for the main industrial protocols. Full visibility over your OT assets, IT/OT zone crossings and deterministic alerts without ever touching your PLCs."
-              : "SC-Sentinel incorpora dissectores pasivos en Rust para los principales protocolos industriales. Visibilidad completa sobre tus activos OT, cruces de zona IT/OT y alertas deterministas sin tocar jamás tus PLCs."}
+              ? "SC-Sentinel includes passive Rust dissectors for the main industrial protocols. Visibility over your OT assets and deterministic alerts without ever touching your PLCs."
+              : "SC-Sentinel incorpora dissectores pasivos en Rust para los principales protocolos industriales. Visibilidad sobre tus activos OT y alertas deterministas sin tocar jamás tus PLCs."}
           </p>
         </div>
 

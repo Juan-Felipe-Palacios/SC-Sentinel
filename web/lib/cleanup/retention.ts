@@ -12,6 +12,7 @@ import { readRetentionConfig } from '@/lib/config/retention';
  * - asn_stats:    7 días (misma vida que host_stats: deriva del mismo snapshot de ventana)
  * - alerts:       30 días (se atan a flow_windows.start_at — alerts no tiene timestamp propio)
  * - alert_audit_log: 90 días (sobrevive al borrado de la alerta y se poda aparte)
+ * - admin_audit_log: 90 días (auditoría de mutaciones administrativas, L4)
  * - agent_health: 7 días
  * - ai_insights:  15 días
  * - ingest_batches: 2 días (solo idempotencia) — se borra solo si NO tiene flow_windows vivo
@@ -42,6 +43,7 @@ export const RETENTION_DAYS = {
   asnStats: 7,
   alerts: 30,
   alertAudit: 90,
+  adminAudit: 90,
   agentHealth: 7,
   aiInsights: 15,
   ingestBatches: 2,
@@ -97,6 +99,7 @@ export async function runRetentionCleanup(now: Date = new Date()): Promise<Clean
     asnStats: retentionCutoff(effectiveDays.asnStats, now),
     alerts: retentionCutoff(effectiveDays.alerts, now),
     alertAudit: retentionCutoff(effectiveDays.alertAudit, now),
+    adminAudit: retentionCutoff(effectiveDays.adminAudit, now),
     agentHealth: retentionCutoff(effectiveDays.agentHealth, now),
     aiInsights: retentionCutoff(effectiveDays.aiInsights, now),
     ingestBatches: retentionCutoff(effectiveDays.ingestBatches, now),
@@ -127,6 +130,13 @@ export async function runRetentionCleanup(now: Date = new Date()): Promise<Clean
   const alertAuditResult = await db.execute(sql`
     DELETE FROM alert_audit_log
     WHERE created_at < ${cutoffs.alertAudit}
+    RETURNING id
+  `);
+
+  // 2b. Auditoría administrativa más vieja que 90 días (L4).
+  const adminAuditResult = await db.execute(sql`
+    DELETE FROM admin_audit_log
+    WHERE created_at < ${cutoffs.adminAudit}
     RETURNING id
   `);
 
@@ -291,6 +301,7 @@ export async function runRetentionCleanup(now: Date = new Date()): Promise<Clean
       asnStats: asnStatsResult.rows.length,
       alerts: alertsResult.rows.length,
       alertAudit: alertAuditResult.rows.length,
+      adminAudit: adminAuditResult.rows.length,
       agentHealth: healthResult.rows.length,
       aiInsights: aiInsightsResult.rows.length,
       ingestBatches: batchesResult.rows.length,

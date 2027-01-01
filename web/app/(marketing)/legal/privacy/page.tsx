@@ -26,6 +26,7 @@ const retention = [
   ["Ventanas/snapshots (flow_windows)", "7 días"],
   ["Estadísticas por host (host_stats)", "7 días"],
   ["Alertas", "30 días"],
+  ["Auditoría de mutaciones administrativas (admin_audit_log)", "90 días"],
   ["Salud del agente (agent_health)", "7 días"],
   ["Insights de IA", "15 días"],
   ["Registro de batches (idempotencia)", "2 días"],
@@ -123,6 +124,13 @@ export default function Privacy() {
           <code>RETENTION_SIEM_OUTBOX_DAYS</code>, <code>RETENTION_ALERT_RULE_STATE_DAYS</code>,{" "}
           <code>EXPORT_PDF_ROW_LIMIT</code> y <code>EXPORT_TABULAR_ROW_LIMIT</code>); los valores de la tabla son
           los de por defecto. Un valor inválido impide el arranque del servidor.
+        </p>
+        <p className="text-sm leading-relaxed text-sc-text-muted">
+          Las mutaciones administrativas (alta, rotación, revocación y eliminación de dispositivos,
+          páginas de confianza, reglas de alertas, decisiones de anomalías y entradas de blacklist)
+          se auditan en <code>admin_audit_log</code> durante 90 días: actor, acción, objetivo, ruta,
+          método y una IP anonimizada (IPv4 /24 o IPv6 /64). Nunca se guardan tokens, secretos ni
+          contraseñas.
         </p>
         <p className="text-sm leading-relaxed text-sc-text-muted">
           La purga es automática, todos los días a las 03:00 UTC. Si el spool local del agente supera su cota

@@ -3,6 +3,7 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { authorize } from '@/lib/auth/resolve';
+import { recordAdminAudit } from '@/lib/auth/audit';
 import { deleteDevice } from '@/lib/query/devices';
 import { logServerError } from '@/lib/logging/error';
 
@@ -17,6 +18,8 @@ export async function DELETE(
 ) {
   const check = await authorize(request, { requiredRole: 'admin', allowGuest: false });
   if (!check.ok) return check.response;
+  if (check.auth.role === 'guest') return NextResponse.json({ error: 'forbidden' }, { status: 403 });
+  const actor = check.auth.principal;
 
   const { id } = await params;
   if (!id) {
@@ -28,6 +31,13 @@ export async function DELETE(
     if (!deleted) {
       return NextResponse.json({ error: 'not_found' }, { status: 404, headers: noStoreHeaders });
     }
+    await recordAdminAudit({
+      request,
+      actor,
+      action: 'device.delete',
+      targetType: 'device',
+      targetId: id,
+    });
 
     return NextResponse.json(
       { deleted: true, device_id: id },

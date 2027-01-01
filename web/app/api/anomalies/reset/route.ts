@@ -4,6 +4,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { authorize } from '@/lib/auth/resolve';
+import { recordAdminAudit } from '@/lib/auth/audit';
 import { featureNotFoundResponse, isFeatureEnabled } from '@/lib/config/flags';
 import { requestBaselineReset } from '@/lib/query/anomalies';
 import { logServerError } from '@/lib/logging/error';
@@ -18,6 +19,8 @@ export async function POST(request: NextRequest) {
   if (!isFeatureEnabled('FEATURE_ML')) return featureNotFoundResponse('FEATURE_ML');
   const check = await authorize(request, { requiredRole: 'admin', allowGuest: false });
   if (!check.ok) return check.response;
+  if (check.auth.role === 'guest') return NextResponse.json({ error: 'forbidden' }, { status: 403 });
+  const actor = check.auth.principal;
 
   let body: unknown;
   try {
@@ -41,6 +44,13 @@ export async function POST(request: NextRequest) {
     if (!command) {
       return NextResponse.json({ error: 'bad_request' }, { status: 400, headers: noStoreHeaders });
     }
+    await recordAdminAudit({
+      request,
+      actor,
+      action: 'anomaly.reset_baseline',
+      targetType: 'device',
+      targetId: parsed.data.device_id,
+    });
     return NextResponse.json({ ok: true, id: command.id }, { status: 201, headers: noStoreHeaders });
   } catch (error) {
     if (error instanceof Error && /foreign key/i.test(`${error.message} ${String((error as Error & { cause?: unknown }).cause ?? '')}`)) {

@@ -6,6 +6,8 @@ import {
   createSessionToken,
   getSessionSecret,
   readSessionPrincipal,
+  sessionCookieName,
+  sessionCookieOptions,
   verifySessionToken,
 } from '@/lib/auth/session';
 
@@ -60,6 +62,16 @@ describe('lib/auth/session', () => {
     delete process.env.SC_SESSION_SECRET;
     process.env.ADMIN_SECRET = TEST_SECRET;
     expect(() => getSessionSecret()).toThrow(/SC_SESSION_SECRET/);
+  });
+
+  it('en producción usa la cookie __Host- con Secure, Path=/ y sin Domain', () => {
+    expect(sessionCookieName('production')).toBe('__Host-sc_session');
+    expect(sessionCookieName('development')).toBe('sc_session');
+    expect(sessionCookieName('test')).toBe('sc_session');
+    const options = sessionCookieOptions(true, 'production');
+    expect(options).toMatchObject({ httpOnly: true, sameSite: 'lax', secure: true, path: '/' });
+    expect(options).not.toHaveProperty('domain');
+    expect(sessionCookieOptions(false, 'test').secure).toBe(false);
   });
 
   it('el token de operador incluye el claim access y se lee en el principal', async () => {

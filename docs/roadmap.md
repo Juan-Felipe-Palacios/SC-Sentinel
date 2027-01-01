@@ -380,11 +380,14 @@ Orden acordado: M6 → M7 → M8.
 
 ## 7. Clasificación de datos
 
+Canon: `AGENTS.md` §8 y ADR-0026 (OT). La allowlist OT y `host_key` son clase B
+(pseudónimo HMAC con clave OT local); nunca clase C.
+
 | Clase | Descripción | Ejemplos |
 |---|---|---|
-| A | Públicos / no sensibles | Métricas agregadas, conteos |
-| B | OT sin identificadores de host (default alertas) | Severidad, conteos, timestamps |
-| C | Identificadores de host / PII | `host_key`, IP, device id (solo con consentimiento y cifrado) |
+| A | Agregados IT por ventana | Métricas agregadas, conteos |
+| B | Agregados OT con host hasheado (HMAC con clave OT local) | `host_key` pseudónimo, protocolo, puertos, contadores, severidad, timestamps; webhooks sin identificadores de host |
+| C | Identificadores reales y datos de proceso | IP real, nombres de host, MAC, valores y direcciones de registros, setpoints, payload; **nunca salen del nodo** |
 
 ## 8. Definición de terminado
 

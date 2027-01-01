@@ -97,3 +97,18 @@ Controles que rigen desde `v0.1.16`:
    terceros (`--notes-file`), no las notas autogeneradas de GitHub.
 4. **Borrar una release** sigue siendo una operación N4 reservada al propietario; si ocurre,
    se documenta aquí y en `changelog.md` con fecha y motivo.
+
+## Excepción registrada: corrección del ledger de `v0.1.19` (2026-12-31)
+
+La fila de `v0.1.19` se agregó antes del tag con estado «anotado (previsto) / pendiente»
+y la nota «tag no creado ni assets publicados». La verificación del 2026-12-31 con
+`gh release view v0.1.19` y `git ls-remote --tags origin` mostró que el tag anotado
+`d99e558` apunta al commit `df4a37a` y que la release está publicada desde
+`2026-12-31T11:35:48Z` con 6 assets (`auto-update.json`, `linux-x64-sensor.tar.gz`,
+`linux-x64.tar.gz`, `windows-x64-setup.exe`, `windows-x64.zip`, `SHA256SUMS.txt`).
+
+Por instrucción del propietario se corrigió únicamente el contenido de esa fila para
+reflejar la publicación real. No se movió el tag ni se reemplazaron assets. Esta nota
+deja constancia de la excepción a la regla 2 del ledger (la fila no se edita después).
+Los 3 commits posteriores en `main` (`93bdc9d`, `d4e8b86`, `fb74685`) solo tocan
+web/docs/dependencias y no al agente; no justifican una versión nueva.

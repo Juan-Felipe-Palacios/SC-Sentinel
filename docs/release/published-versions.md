@@ -17,7 +17,7 @@ el incidente de `v0.1.16` (tag movido y release reemplazada).
 
 | Tag | Tipo de tag | Publicada (UTC) | Assets | Notas |
 |---|---|---|---|---|
-| `v0.1.19` | anotado (previsto) | pendiente | — | Preparada el 2026-12-31 con `sc-gui` optimizado y auto-update completo; tag no creado ni assets publicados. |
+| `v0.1.19` | anotado | 2026-12-31T11:35:48Z | 6 | Preparada el 2026-12-31 con `sc-gui` optimizado y auto-update completo; tag sobre `df4a37a`. Fila corregida el 2026-12-31: la release estaba publicada con 6 assets (`auto-update.json`, `linux-x64-sensor.tar.gz`, `linux-x64.tar.gz`, `windows-x64-setup.exe`, `windows-x64.zip`, `SHA256SUMS.txt`) aunque el registro inicial decía «pendiente». No se movió el tag ni se reemplazaron assets; excepción documentada en `versioning.md`. |
 | `v0.1.18` | anotado | 2026-12-29T11:16:34Z | 6 | Release única con fases 0–11; migraciones aditivas 0025–0030. Tag sobre `3355c68`; publicada por `workflow_dispatch` tras corregir la verificación del ledger en `9d1c2a4`. Setup Windows SHA-256 `0364a540d40c4bcc4256f260ad67f2216c5c770249b5fb01d97ac1e424938e12`. |
 | `v0.1.17` | anotado | 2026-12-13T16:04:38Z | 5 | Setup Windows SHA-256 `1f6ca8b6bf5e334594aaabe186b48d467db9d523f7b32028bafdd3e811352685`. Corrige el falso código 19 al actualizar Windows. Fila registrada después de crear el tag. |
 | `v0.1.16` | **ligero** | 2026-12-12T14:29:00Z | 5 | Republicada: el tag se movió de `24f97ba` a `725dbd9` y se reemplazaron los assets de la release ya publicada. Excepción registrada en `versioning.md`. |

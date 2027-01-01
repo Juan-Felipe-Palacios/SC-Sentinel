@@ -100,6 +100,7 @@ describe('POST /api/chat (visitante)', () => {
     );
 
     expect(response.status).toBe(200);
+    expect(response.headers.get('cache-control')).toBe('no-store, no-transform');
     const stream = await response.text();
 
     expect(stream).toContain('"conversationId":null');

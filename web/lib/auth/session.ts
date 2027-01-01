@@ -5,7 +5,8 @@
 
 import { SignJWT, jwtVerify } from 'jose';
 
-export const SESSION_COOKIE = 'sc_session';
+export const SESSION_COOKIE = '__Host-sc_session';
+export const SESSION_COOKIE_DEV = 'sc_session';
 export const SESSION_TTL_SECONDS = 60 * 60 * 8; // 8 h base
 export const SESSION_REMEMBER_TTL_SECONDS = 60 * 60 * 24 * 30; // 30 días
 
@@ -115,11 +116,18 @@ export async function verifySessionToken(token: string): Promise<boolean> {
   return (await readSessionPrincipal(token)) !== null;
 }
 
-export function sessionCookieOptions(rememberMe: boolean) {
+export function sessionCookieName(nodeEnv: string | undefined = process.env.NODE_ENV): string {
+  return nodeEnv === 'production' ? SESSION_COOKIE : SESSION_COOKIE_DEV;
+}
+
+export function sessionCookieOptions(
+  rememberMe: boolean,
+  nodeEnv: string | undefined = process.env.NODE_ENV
+) {
   return {
     httpOnly: true,
     sameSite: 'lax' as const,
-    secure: process.env.NODE_ENV === 'production',
+    secure: nodeEnv === 'production',
     path: '/',
     maxAge: getSessionTtlSeconds(rememberMe),
   };

@@ -4,6 +4,7 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { authorize } from '@/lib/auth/resolve';
+import { recordAdminAudit } from '@/lib/auth/audit';
 import { featureNotFoundResponse, isFeatureEnabled } from '@/lib/config/flags';
 import {
   AlertRuleInputSchema,
@@ -40,6 +41,8 @@ export async function POST(request: NextRequest) {
   if (!isFeatureEnabled('FEATURE_ALERT_RULES')) return featureNotFoundResponse('FEATURE_ALERT_RULES');
   const check = await authorize(request, { requiredRole: 'admin', allowGuest: false });
   if (!check.ok) return check.response;
+  if (check.auth.role === 'guest') return NextResponse.json({ error: 'forbidden' }, { status: 403 });
+  const actor = check.auth.principal;
 
   let body: unknown;
   try {
@@ -61,6 +64,13 @@ export async function POST(request: NextRequest) {
 
   try {
     const rule = await createAlertRule(parsed.data);
+    await recordAdminAudit({
+      request,
+      actor,
+      action: 'alert_rule.create',
+      targetType: 'alert_rule',
+      targetId: String(rule.id),
+    });
     return NextResponse.json({ rule }, { status: 201, headers: noStoreHeaders });
   } catch (error) {
     if (error instanceof AlertRuleLimitError) {

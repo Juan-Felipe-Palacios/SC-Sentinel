@@ -16,7 +16,7 @@ Basado en `docs/security/audit-2026-11-09.md` (H1–H7, M1–M8, L1–L5).
 |---|---|---|
 | Spoofing | robo de token de device | hash SHA-256, rotación (M7), HTTPS obligatorio (H5) |
 | Tampering | payload manipulado en `/api/ingest` | validación zod, límites de tamaño (H3) |
-| Repudiation | acciones admin sin traza | `admin_audit_log` (L4, pendiente) |
+| Repudiation | acciones admin sin traza | `admin_audit_log` (L4, código local listo; migración 0031 y despliegue pendientes N3) |
 | Info disclosure | Trust Page filtra IPs (H1), demo expone device (H2) | minimización de props, allowlist explícita |
 | DoS | gzip bomb (H3), fuerza bruta login (H4) | límites de descompresión, rate limit |
 | Elevation | bypasses de dev en prod (M2) | bandera explícita `SC_DEV_AUTH` |

@@ -3,6 +3,7 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { authorize } from '@/lib/auth/resolve';
+import { recordAdminAudit } from '@/lib/auth/audit';
 import { featureNotFoundResponse, isFeatureEnabled } from '@/lib/config/flags';
 import { AlertRuleUpdateSchema } from '@/lib/schemas/alert-rules';
 import {
@@ -56,6 +57,8 @@ export async function PATCH(
   if (!isFeatureEnabled('FEATURE_ALERT_RULES')) return featureNotFoundResponse('FEATURE_ALERT_RULES');
   const check = await authorize(request, { requiredRole: 'admin', allowGuest: false });
   if (!check.ok) return check.response;
+  if (check.auth.role === 'guest') return NextResponse.json({ error: 'forbidden' }, { status: 403 });
+  const actor = check.auth.principal;
 
   const id = parseId((await params).id);
   if (id === null) return notFound();
@@ -80,6 +83,13 @@ export async function PATCH(
   try {
     const rule = await updateAlertRule(id, parsed.data);
     if (!rule) return notFound();
+    await recordAdminAudit({
+      request,
+      actor,
+      action: 'alert_rule.update',
+      targetType: 'alert_rule',
+      targetId: String(id),
+    });
     return NextResponse.json({ rule }, { status: 200, headers: noStoreHeaders });
   } catch (error) {
     if (error instanceof AlertRuleNameConflictError) {
@@ -106,6 +116,8 @@ export async function DELETE(
   if (!isFeatureEnabled('FEATURE_ALERT_RULES')) return featureNotFoundResponse('FEATURE_ALERT_RULES');
   const check = await authorize(request, { requiredRole: 'admin', allowGuest: false });
   if (!check.ok) return check.response;
+  if (check.auth.role === 'guest') return NextResponse.json({ error: 'forbidden' }, { status: 403 });
+  const actor = check.auth.principal;
 
   const id = parseId((await params).id);
   if (id === null) return notFound();
@@ -113,6 +125,13 @@ export async function DELETE(
   try {
     const removed = await deleteAlertRule(id);
     if (!removed) return notFound();
+    await recordAdminAudit({
+      request,
+      actor,
+      action: 'alert_rule.delete',
+      targetType: 'alert_rule',
+      targetId: String(id),
+    });
     return NextResponse.json({ ok: true }, { status: 200, headers: noStoreHeaders });
   } catch (error) {
     logServerError('alert_rule_delete_failed', error);
