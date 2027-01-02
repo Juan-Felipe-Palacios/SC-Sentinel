@@ -461,14 +461,14 @@ export default function MarketingHomeEn() {
 
             <div className="rounded-2xl border border-slate-800/80 bg-slate-900/50 p-6">
               <p className="font-mono text-[10px] uppercase tracking-widest text-amber-400 mb-2">
-                02 · Passive IT + OT security
+                02 · IT + OT security, passive
               </p>
               <h3 className="font-display text-lg font-bold text-slate-100 mb-2">
                 NetFlow/IPFIX and OT protocols
               </h3>
               <p className="text-xs sm:text-sm text-slate-300 leading-relaxed mb-3">
                 Native support for NetFlow v5/v9, IPFIX and passive dissectors for{" "}
-                <strong className="text-slate-100">Modbus/TCP, DNP3, IEC-104 and Siemens S7comm</strong>. IT/OT cross rules without exposing Class C data.
+                <strong className="text-slate-100">Modbus/TCP, DNP3, IEC-104 and Siemens S7comm</strong>. IT/OT cross rules without exposing Class C data. Optional LAN discovery: passive listening and active ARP only on authorized IT subnets; no active traffic in OT.
               </p>
             </div>
 
