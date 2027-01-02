@@ -113,7 +113,7 @@ nivel (N0–N4).
 | Ítem | Qué falta | Dueño | Prioridad | Nivel |
 |---|---|---|---|---|
 | **B-028** | Runbook de rotación por secreto y ventana de corte de `SC_HMAC_KEY`: discontinuidad de `host_key` aceptada con retención de 7 días, o versionado de clave si se exige continuidad. La decisión es del propietario. | Propietario | **Alta** | N4 |
-| **B-029** | Decisión `anonymize_hosts` (privacidad vs. debug). Nota: los históricos guardan `ip_display` hasta la retención de 7 días; `host_key` es HMAC en ambos modos y no cambia al activar la anonimización. | Propietario | **Alta** | N1/N3 |
+| **B-029** | **Cerrada (2027-01-02) por ADR-0043 (decisión O-2):** con `anonymize_hosts=true` se anulan IP, hostname, MAC y modelo con causa `anonymized`; con `false` viajan con la política por campo del inventario. Nota: los históricos guardan `ip_display` hasta la retención de 7 días; `host_key` es HMAC en ambos modos y no cambia al activar la anonimización. Queda su implementación en las tareas 2.5 y 2.6 del plan de descubrimiento. | Propietario | Cerrada | N1/N3 |
 | **B-008** | Host always-on (NUC/VM, Ethernet, sin suspensión, arranque automático y watchdog) + `service_started_at`/`stopped_at` y motivo + UI «sin datos por mantenimiento». | Propietario (infra) / agente (código) | Media | N1/N3 |
 | **B-030** | Política de ruteo explícita por entorno (`AI_PROVIDER`) y cadena de fallback logueada; dejar de depender del orden de detección de claves. | Agente | Media | N1/N2 |
 | **B-031** | Status del proveedor en `chat_fallback`/`chat_stream_failed`: **medido en Preview** (`status=404`, `error=ApiError`) y cubierto por test. Queda el remanente de llevarlo a producción con el próximo release; no se reabre como investigación. | Agente | Media | N1/N2 |

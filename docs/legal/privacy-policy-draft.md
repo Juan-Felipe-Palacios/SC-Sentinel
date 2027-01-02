@@ -19,8 +19,18 @@
 
 - Paquetes crudos ni contenido de tráfico (nunca se envían ni guardan).
 - Flujos individuales: solo agregación por ventana.
-- IPs reales, nombres de host ni MAC **persistidos en la nube**: la versión nueva del agente no los envía; la 0.1.12 y anteriores los envían, pero el ingest los anula y no los guarda.
+- IPs reales, nombres de host ni MAC en las ventanas de tráfico **persistidas en la nube**: la versión nueva del agente no los envía en el snapshot; la 0.1.12 y anteriores los envían, pero el ingest los anula y no los guarda. Excepción documentada: el inventario de dispositivos (ADR-0043, v0.2.0) se describe en §2.1.
 - Credenciales: el token del agente se guarda hasheado (SHA-256); el plaintext se muestra una única vez al crear.
+
+## 2.1 Inventario de dispositivos (v0.2.0, ADR-0043)
+
+Con el descubrimiento de dispositivos habilitado (opt-in, desactivado por defecto), el agente envía a la nube un inventario de los equipos vistos en la LAN: `device_key` (HMAC-SHA256 de la MAC con clave propia del nodo), IP (`ip_display`), nombre de host, MAC, fabricante del NIC (registro OUI de IEEE, consultado en el nodo), modelo (si el propio equipo lo anuncia), tipo estimado, familia de sistema operativo, fuentes y confianza.
+
+- **Anonimización:** con `anonymize_hosts=true` la IP, el nombre de host, la MAC y el modelo se envían como `null` con causa `anonymized` (decisión O-2, 2027-01-02).
+- **Cifrado en reposo:** la MAC y el modelo se guardan cifrados con AES-GCM y una clave que vive fuera de la base de datos (decisión O-1).
+- **Visibilidad:** la MAC se muestra enmascarada por defecto; revelarla o exportarla exige un rol autorizado y queda auditado (decisión O-4).
+- **Sin venta ni publicidad:** el inventario solo se usa para mostrar los dispositivos del cliente en su panel.
+- **Retención:** 30 días desde el último avistamiento (`last_seen`); luego se borra por la limpieza diaria.
 
 ## 3. Retención
 
@@ -31,6 +41,7 @@
 | Métricas de salud | 7 días |
 | Insights de IA | 15 días |
 | Registro de batches (idempotencia) | 2 días |
+| Inventario de dispositivos (`device_inventory`: IP, hostname, MAC, modelo, fabricante, tipo, SO) | 30 días |
 
 Purga automática diaria (03:00 UTC). Si el spool local del agente supera su cota (500 MB / 7 días), se descartan los datos más antiguos por FIFO y la pérdida queda reflejada en la salud del agente (nunca es silenciosa).
 

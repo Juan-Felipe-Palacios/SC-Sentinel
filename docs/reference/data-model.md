@@ -17,11 +17,12 @@
 | `admin_audit_log` | `id` (text) | auditoría de mutaciones administrativas (actor, acción, objetivo, ruta, método, IP anonimizada /24 IPv4 o /64 IPv6); sin FK; retención 90 d |
 | `rate_limits` | `key` | descartada para M4: ADR-0040 fija límite en memoria y regla WAF de borde (no tabla Postgres) |
 | `ot_assets` | `id` | **M6, no implementada**: requiere la migración `0017_ot-assets.sql`. Inventario OT por dispositivo, `UNIQUE(device_id, host_key)`, `fillfactor=80`; fuera de la retención 7/15/30 d, con poda manual >180 d opt-in (ADR-0021) |
+| `device_inventory` | `id` | **v0.2.0, planificada** (migración `0032_device_inventory.sql`, aún no creada): inventario LAN por dispositivo, `UNIQUE(device_id, device_key)`, `fillfactor=80`; IP, hostname, MAC y modelo son clase C con política de ADR-0043 (`anonymize_hosts` ⇒ `null` con causa `anonymized`; MAC y modelo cifrados con AES-GCM); retención de 30 días por `last_seen` (`deviceInventory` en `RETENTION_DAYS`); `devices_seen` se deriva con `COUNT(*)`. El registro OUI se consulta en el nodo con descarga en runtime (ADR-0042) y no se empaqueta |
 
 ## Relaciones
 
 `devices 1—N flow_windows`, `flow_windows 1—N alerts`, `flow_windows 1—N agent_health`,
-`devices 1—N ai_insights`, `devices 1—N ot_assets` (M6).
+`devices 1—N ai_insights`, `devices 1—N ot_assets` (M6), `devices 1—N device_inventory` (v0.2.0).
 
 ## Escritura y idempotencia
 
