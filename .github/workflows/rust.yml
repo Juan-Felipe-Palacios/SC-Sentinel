@@ -2,9 +2,9 @@ name: Rust CI
 on:
   workflow_dispatch:
   push:
-    paths: ["agent/**", "scripts/verify-passive.sh", "ci/**", ".github/workflows/rust.yml"]
+    paths: ["agent/**", "scripts/verify-passive.sh", "scripts/tests/**", "ci/**", ".github/workflows/rust.yml"]
   pull_request:
-    paths: ["agent/**", "scripts/verify-passive.sh", "ci/**", ".github/workflows/rust.yml"]
+    paths: ["agent/**", "scripts/verify-passive.sh", "scripts/tests/**", "ci/**", ".github/workflows/rust.yml"]
 
 jobs:
   test:
@@ -124,3 +124,5 @@ jobs:
           workspaces: agent -> target
       - name: verify-passive.sh
         run: bash scripts/verify-passive.sh
+      - name: Controles negativos del gate pasivo
+        run: bash scripts/tests/passive-negative-control.sh

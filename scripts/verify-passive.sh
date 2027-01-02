@@ -12,7 +12,9 @@
 #   4. Grafo de dependencias: sin crates de red ni sc-sync, con y sin features.
 set -euo pipefail
 
-ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# SC_PASSIVE_ROOT permite a los controles negativos apuntar el gate a un
+# workspace temporal. En uso normal se calcula desde la ubicación del script.
+ROOT="${SC_PASSIVE_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
 AGENT="$ROOT/agent"
 ALLOWLIST="$ROOT/ci/passive-allowlist.txt"
 
@@ -20,7 +22,15 @@ FAILURES=0
 ok() { printf '  [ OK ] %s\n' "$*"; }
 bad() { printf '  [FALLO] %s\n' "$*"; FAILURES=$((FAILURES + 1)); }
 
-CRATES=(sc-ot sc-capture)
+CRATES=(sc-ot sc-capture sc-discover)
+
+# Toda la lista de crates se deriva de CRATES: un crate nuevo no queda fuera.
+CLIPPY_ARGS=()
+SRC_PATHS=()
+for crate in "${CRATES[@]}"; do
+  CLIPPY_ARGS+=(-p "$crate")
+  SRC_PATHS+=("$AGENT/crates/$crate/src")
+done
 
 echo '== 1. forbid(unsafe_code) =='
 for crate in "${CRATES[@]}"; do
@@ -34,9 +44,9 @@ done
 
 echo '== 2. Clippy semántico =='
 CLIPPY_LOG="$(mktemp)"
-if (cd "$AGENT" && cargo clippy -p sc-ot -p sc-capture --all-targets -- -D warnings) \
+if (cd "$AGENT" && cargo clippy "${CLIPPY_ARGS[@]}" --all-targets -- -D warnings) \
   >"$CLIPPY_LOG" 2>&1; then
-  ok 'clippy sin warnings en sc-ot y sc-capture'
+  ok "clippy sin warnings en ${CRATES[*]}"
 else
   bad 'clippy reportó hallazgos (disallowed-types/methods o warnings)'
   tail -25 "$CLIPPY_LOG"
@@ -51,6 +61,8 @@ PATTERNS=(
   'UdpSocket'
   'TcpListener'
   'socket2::Socket'
+  'send_to'
+  'SendARP'
   'libc::send'
   'libc::sendto'
   'libc::sendmsg'
@@ -76,7 +88,7 @@ for pattern in "${PATTERNS[@]}"; do
       continue
     fi
     bad "uso activo de $pattern en $hit"
-  done < <(grep -rInE -- "$pattern" "$AGENT/crates/sc-ot/src" "$AGENT/crates/sc-capture/src" 2>/dev/null || true)
+  done < <(grep -rInE -- "$pattern" "${SRC_PATHS[@]}" 2>/dev/null || true)
 done
 
 if [ -f "$ALLOWLIST" ]; then
@@ -105,6 +117,10 @@ echo '== 4. Grafo de dependencias =='
 # Cualquier crate con capacidad de red o el cliente de sync queda prohibido en
 # el sensor pasivo, directa o transitivamente, incluidas features.
 FORBIDDEN='^(socket2|reqwest|hyper|ureq|axum|sc-sync)( |$)'
+# windows-sys/windows se prohíbe como dependencia directa normal: en Windows
+# aparece transitivamente en dev-deps (proptest/tempfile) y no es un uso del
+# crate base. sc-discover-active (SendARP) tiene su propia allowlist.
+WIN_FORBIDDEN='^(windows-sys|windows)( |$)'
 for crate in "${CRATES[@]}"; do
   for mode in normal features; do
     if [ "$mode" = 'features' ]; then
@@ -117,12 +133,21 @@ for crate in "${CRATES[@]}"; do
       continue
     fi
     if printf '%s\n' "$tree" | grep -Eq "$FORBIDDEN"; then
-      bad "$crate depende de un crate de red ($mode):"
+      bad "$crate depende de un crate de red o Windows ($mode):"
       printf '%s\n' "$tree" | grep -E "$FORBIDDEN" | sed 's/^/         /'
     else
       ok "$crate sin crates de red ($mode)"
     fi
   done
+  win_tree="$(cd "$AGENT" && cargo tree -p "$crate" --prefix none -e normal --depth 1 2>/dev/null || true)"
+  if [ -z "$win_tree" ]; then
+    bad "cargo tree no devolvió nada para $crate (windows)"
+  elif printf '%s\n' "$win_tree" | grep -Eq "$WIN_FORBIDDEN"; then
+    bad "$crate depende directamente de windows-sys/windows:"
+    printf '%s\n' "$win_tree" | grep -E "$WIN_FORBIDDEN" | sed 's/^/         /'
+  else
+    ok "$crate sin dependencia directa de windows-sys/windows"
+  fi
 done
 
 echo

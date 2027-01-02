@@ -6,5 +6,10 @@
 #   - Agregar una línea es un cambio de seguridad: requiere revisión y, si
 #     toca un invariante, un ADR previo al merge (ADR-0022, regla 1).
 #
-# Hoy sc-ot y sc-capture no usan sockets ni envío: la lista está vacía a
-# propósito y el gate sólo debe crecer con una excepción justificada.
+# Hoy sc-ot, sc-capture y el crate base sc-discover no usan sockets ni envío:
+# la lista está vacía a propósito.
+#
+# Reservado (Fase 4, ADR-0041): la única excepción admitida será la del crate
+# sc-discover-active, acotada a SendARP y a sus features de windows-sys. No se
+# agrega hasta que el crate exista y use esas firmas; una entrada sin uso real
+# hace fallar el gate por obsoleta.
