@@ -13,6 +13,6 @@ disallowed-methods = [
     "std::net::UdpSocket::bind",
     "std::net::TcpListener::bind",
     "std::net::UdpSocket::send_to",
-    "sendto",
-    "SendARP",
+    { path = "sendto", allow-invalid = true },
+    { path = "SendARP", allow-invalid = true },
 ]

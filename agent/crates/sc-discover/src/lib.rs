@@ -14,5 +14,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod oui;
+
 /// Techo duro de dispositivos en la caché local y en el bloque enviado.
 pub const MAX_DEVICES: usize = 2048;
