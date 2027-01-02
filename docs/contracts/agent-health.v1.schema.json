@@ -74,6 +74,25 @@
       "minimum": 0,
       "description": "Cantidad de entradas de la blacklist activa del agente (IT)."
     },
+    "devices_seen": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Conteo bruto de dispositivos vistos por el descubrimiento en esta ventana (incluye truncados). La nube no persiste columna: lo deriva con COUNT(*) de device_inventory."
+    },
+    "discovery_mode": {
+      "type": "string",
+      "enum": ["passive", "active"],
+      "description": "Modo del descubrimiento cuando está habilitado; ausente si está deshabilitado."
+    },
+    "discovery_capable": {
+      "type": "boolean",
+      "description": "El agente soporta descubrimiento LAN (v0.2.0+)."
+    },
+    "inventory_schema_version": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Versión del bloque devices que emite el agente."
+    },
     "last_error": {
       "type": ["string", "null"],
       "maxLength": 500,

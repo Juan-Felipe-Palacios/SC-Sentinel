@@ -120,6 +120,19 @@ validateValid("snapshot-ot-valid", "window-snapshot.v1.schema.json", "examples/s
 validateValid("snapshot-with-totals", "window-snapshot.v1.schema.json", "examples/snapshot-with-totals.json");
 validateValid("snapshot-without-totals", "window-snapshot.v1.schema.json", "examples/snapshot-without-totals.json");
 validateValid("snapshot-with-anomaly", "window-snapshot.v1.schema.json", "examples/snapshot-with-anomaly.json");
+// Contrato de inventario LAN (2.5, ADR-0043): con bloque, sin bloque (0.1.19) y el bloque contra su schema.
+validateValid("snapshot-with-inventory", "window-snapshot.v1.schema.json", "examples/snapshot-with-inventory.json");
+validateValid("snapshot-no-inventory", "window-snapshot.v1.schema.json", "examples/snapshot-no-inventory.json");
+function validateInventoryBlock() {
+  const snapshot = load("examples/snapshot-with-inventory.json");
+  const root = load("device-inventory.v1.schema.json");
+  const schema = resolveRefs(root, root);
+  const errors = [];
+  validate(snapshot.devices, schema, false, errors, "$");
+  if (errors.length) fail(`snapshot-with-inventory.devices: ${errors.join("; ")}`);
+  else console.log("OK: snapshot-with-inventory.devices valida contra device-inventory.v1.schema.json");
+}
+validateInventoryBlock();
 validateInvalid("snapshot-ot-malformed", "window-snapshot.v1.schema.json", "examples/snapshot-ot-malformed.json");
 validateInvalid("snapshot-ot-oversize", "window-snapshot.v1.schema.json", "examples/snapshot-ot-oversize.json");
 // El envelope completo de /api/ingest (§5.1) se valida desde M2 con ajv.

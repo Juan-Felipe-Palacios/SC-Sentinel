@@ -147,6 +147,43 @@ test('Contrato anomaly_candidate (Fase 10, ADR-0038): opcional y acotado', async
   });
 });
 
+test('Contrato device-inventory (2.5, ADR-0043): opcional, aditivo y acotado', async (t) => {
+  const { WindowSnapshotSchema, DeviceBlockSchema } = await import(
+    '../web/lib/schemas/ingest.ts'
+  );
+
+  await t.test('snapshot sin devices (agente 0.1.19) sigue validando', () => {
+    const result = WindowSnapshotSchema.safeParse(readExample('snapshot-no-inventory.json'));
+    assert.equal(result.success, true, JSON.stringify(result.error?.issues));
+    assert.equal(result.data.devices, undefined);
+  });
+
+  await t.test('snapshot con devices válido pasa el core y la segunda pasada', () => {
+    const fixture = readExample('snapshot-with-inventory.json');
+    const core = WindowSnapshotSchema.safeParse(fixture);
+    assert.equal(core.success, true, JSON.stringify(core.error?.issues));
+    const block = DeviceBlockSchema.safeParse(fixture.devices);
+    assert.equal(block.success, true, JSON.stringify(block.error?.issues));
+    assert.equal(block.data.devices.length, 2);
+    assert.equal(block.data.truncated, false);
+  });
+
+  await t.test('devices malformado NO da 4xx: el core pasa y la segunda pasada falla', () => {
+    const fixture = readExample('snapshot-with-inventory.json');
+    fixture.devices.devices[0].device_key = 'no-es-hex';
+    assert.equal(WindowSnapshotSchema.safeParse(fixture).success, true);
+    assert.equal(DeviceBlockSchema.safeParse(fixture.devices).success, false);
+  });
+
+  await t.test('reject se filtra en la nube sin 4xx', () => {
+    const fixture = readExample('snapshot-with-inventory.json');
+    fixture.devices.devices[0].os_confidence = 'reject';
+    const result = DeviceBlockSchema.safeParse(fixture.devices);
+    assert.equal(result.success, true, JSON.stringify(result.error?.issues));
+    assert.equal(result.data.devices.length, 1);
+  });
+});
+
 test('Contrato ot (M6 E2): fixtures contra WindowSnapshotSchema', async (t) => {
   const { WindowSnapshotSchema, OtBlockSchema } = await import('../web/lib/schemas/ingest.ts');
 

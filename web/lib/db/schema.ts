@@ -1,4 +1,4 @@
-import { pgTable, text, timestamp, bigint, boolean, jsonb, uniqueIndex, index, integer, smallint, numeric, primaryKey, date, serial } from 'drizzle-orm/pg-core';
+import { pgTable, text, timestamp, bigint, bigserial, boolean, jsonb, uniqueIndex, index, integer, smallint, numeric, primaryKey, date, serial } from 'drizzle-orm/pg-core';
 
 export const devices = pgTable('devices', {
   id: text('id').primaryKey(),
@@ -411,6 +411,40 @@ export const baselineCommands = pgTable('baseline_commands', {
   ackedAt: timestamp('acked_at', { withTimezone: true }),
 }, (table) => ({
   pendingIdx: index('baseline_commands_pending_idx').on(table.deviceId, table.createdAt),
+}));
+
+// Inventario LAN pasivo (tarea 2.5, ADR-0043). Retención 30 días.
+// La fuente de verdad del DDL es 0032_device_inventory.sql; esta definición
+// existe para las consultas tipadas del dashboard (patrón de ot_assets).
+export const deviceInventory = pgTable('device_inventory', {
+  id: bigserial('id', { mode: 'number' }).primaryKey(),
+  deviceId: text('device_id')
+    .notNull()
+    .references(() => devices.id, { onDelete: 'cascade' }),
+  deviceKey: text('device_key').notNull(),
+  ipDisplay: text('ip_display'),
+  mac: text('mac'),
+  hostname: text('hostname'),
+  ouiVendor: text('oui_vendor'),
+  model: text('model'),
+  deviceType: text('device_type').notNull(),
+  osFamily: text('os_family'),
+  osConfidence: text('os_confidence').notNull(),
+  typeConfidence: text('type_confidence').notNull(),
+  sources: text('sources').notNull(),
+  firstSeen: timestamp('first_seen', { withTimezone: true }).notNull(),
+  lastSeen: timestamp('last_seen', { withTimezone: true }).notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+}, (table) => ({
+  deviceKeyIdx: uniqueIndex('device_inventory_device_id_device_key_key').on(
+    table.deviceId,
+    table.deviceKey
+  ),
+  deviceLastSeenIdx: index('device_inventory_device_last_seen_idx').on(
+    table.deviceId,
+    table.lastSeen
+  ),
+  lastSeenIdx: index('device_inventory_last_seen_idx').on(table.lastSeen),
 }));
 
 // Serie diaria agregada por device (Fase 4, ADR-0032). Solo clase A/B.

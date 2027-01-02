@@ -42,6 +42,7 @@ const retention = [
   ["Estado de reglas de alertas (alert_rule_state)", "90 días"],
   ["Candidatos de anomalía (anomaly_candidates)", "30 días"],
   ["Comandos de línea base (baseline_commands)", "30 días"],
+  ["Inventario de dispositivos de la red local (device_inventory: IP, hostname, MAC, modelo, fabricante, tipo y SO)", "30 días"],
 ];
 
 const terceros = [

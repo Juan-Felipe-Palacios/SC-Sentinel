@@ -1,0 +1,72 @@
+{
+  "top_hosts": [
+    {
+      "host_key": "hmac-truncated-01",
+      "ip_display": null,
+      "country": "AR",
+      "bytes_in": 1048576,
+      "bytes_out": 524288,
+      "packets": 1500
+    }
+  ],
+  "top_ports": [
+    { "port": 443, "protocol": "tcp", "bytes": 2097152, "connections": 50 }
+  ],
+  "top_countries": [
+    { "country": "AR", "bytes": 5242880, "hosts": 15 }
+  ],
+  "alerts": [],
+  "health": {
+    "capture_status": "ok",
+    "packets_seen": 50000,
+    "packets_dropped": 0,
+    "parse_errors": 0,
+    "devices_seen": 2,
+    "discovery_mode": "passive",
+    "discovery_capable": true,
+    "inventory_schema_version": 1
+  },
+  "devices": {
+    "devices_seen": 2,
+    "truncated": false,
+    "devices": [
+      {
+        "device_key": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+        "ip_display": "192.0.2.10",
+        "mac": "02:00:00:00:00:10",
+        "hostname": "router-lab",
+        "oui_vendor": "Example Networks",
+        "model": null,
+        "device_type": "router",
+        "os_family": "network",
+        "os_confidence": "probable",
+        "type_confidence": "confirmed",
+        "sources": ["arp", "mdns"],
+        "first_seen": "2027-01-02T10:00:00Z",
+        "last_seen": "2027-01-02T10:30:00Z",
+        "redaction": { "model": "not_discovered" }
+      },
+      {
+        "device_key": "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210",
+        "ip_display": null,
+        "mac": null,
+        "hostname": null,
+        "oui_vendor": null,
+        "model": null,
+        "device_type": "unknown",
+        "os_family": "unknown",
+        "os_confidence": "probable",
+        "type_confidence": "probable",
+        "sources": ["ssdp"],
+        "first_seen": "2027-01-02T10:01:00Z",
+        "last_seen": "2027-01-02T10:29:00Z",
+        "redaction": {
+          "ip_display": "anonymized",
+          "mac": "anonymized",
+          "hostname": "anonymized",
+          "model": "anonymized"
+        }
+      }
+    ]
+  }
+}

@@ -687,11 +687,32 @@ La IA solo recibe hechos agregados y normalizados:
 | agent_health | 7 días |
 | ingest_batches | 2 días (solo idempotencia) |
 | rollups diarios | 90 días (si se implementan) |
+| device_inventory (inventario LAN, clase C con política ADR-0043) | 30 días desde `last_seen` (DESC-3, sin excepción) |
+| ot_assets | Exenta de esta tabla: poda propia según ADR-0021 |
 
 > Los datos de puertos y países viven dentro de `flow_windows.snapshot_json` — no hay tablas separadas en v1 (decisión: evitar duplicación innecesaria; se agregarían post-v1 si las queries lo requieren).
 > `host_stats` es la excepción deliberada: se precalcula por host para las queries de
 > dashboard, IA y chat, y su retención es la misma que `flow_windows` (7 días). No es
 > un drift respecto de §6.1.
+
+### 12.1.1 Inventario de dispositivos LAN
+
+El bloque aditivo `snapshot.devices` (`docs/contracts/device-inventory.v1.md`)
+llega desde el descubrimiento pasivo del agente (`sc-discover`, v0.2.0). Campos:
+`device_key` (HMAC-SHA256 hex de 64), `ip_display`, `mac`, `hostname`,
+`oui_vendor`, `model`, `device_type`, `os_family`, `os_confidence`,
+`type_confidence`, `sources`, `first_seen`, `last_seen` y `redaction` con causas
+`anonymized|unsupported|not_discovered|redacted`. Límites: `max_devices = 2048`,
+256 KiB por bloque, `truncated` y `devices_seen` como conteo bruto.
+
+La web extrae el bloque a la tabla `device_inventory` (migración
+`0032_device_inventory.sql`) con upsert delta/coalescido, lo elimina de
+`snapshot_json` y **nunca responde 4xx** por el bloque. Las entradas `reject` se
+filtran en la nube. `devices_seen` no se persiste como columna: se deriva con
+`COUNT(*)` sobre `device_inventory`. La política de clase C (IP, hostname, MAC y
+modelo) es la de ADR-0043: viajan con `anonymize_hosts=false` y se anulan con
+causa `anonymized` cuando `anonymize_hosts=true`. Retención: 30 días por
+`last_seen` (§12.1).
 
 ### 12.2 Cálculo de capacidad
 

@@ -17,6 +17,10 @@
 import { createHash } from 'crypto';
 import { alertDeadlines } from '@/lib/alerts/policy';
 import { buildOtAssetsUpsertStatement, type OtAssetSeed } from '@/lib/ot/upsert';
+import {
+  buildDeviceInventoryUpsertStatement,
+  type DeviceInventorySeed,
+} from '@/lib/discovery/upsert';
 import { formatSiemEvent } from '@/lib/siem/format';
 import { siemTransport } from '@/lib/siem/config';
 import { SIEM_MAX_QUEUE_BYTES, SIEM_MAX_QUEUE_ROWS } from '@/lib/siem/outbox';
@@ -93,6 +97,8 @@ export interface PersistInput {
    * contador. Sin activos no se agrega ningún statement.
    */
   otAssets?: OtAssetSeed[];
+  /** Inventario LAN de la ventana (tarea 2.5): un statement extra; nunca en snapshot_json. */
+  inventoryDevices?: DeviceInventorySeed[];
   health: AgentHealthInput;
   /** Solo se envía cuando el device acaba de enrolarse (ADR-0010). */
   promoteToActive: boolean;
@@ -201,6 +207,12 @@ export function buildPersistStatements(sql: SqlTag, input: PersistInput): unknow
     assets: input.otAssets ?? [],
   });
   if (otUpsert) statements.push(otUpsert);
+
+  const inventoryUpsert = buildDeviceInventoryUpsertStatement(sql, {
+    deviceId: input.deviceId,
+    devices: input.inventoryDevices ?? [],
+  });
+  if (inventoryUpsert) statements.push(inventoryUpsert);
 
   const h = input.health;
   statements.push(sql`

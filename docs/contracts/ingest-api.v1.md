@@ -29,6 +29,8 @@ Estructura `{ v, device, window, snapshot }`. Esquemas normativos:
 | `snapshot.alerts[n]` | `alert.v1.schema.json` |
 | `snapshot.health` (referencia salud extendida) | `agent-health.v1.schema.json` |
 
+Bloque aditivo de inventario LAN (`snapshot.devices`, opcional, desde v0.2.0): ver `device-inventory.v1.md` y `device-inventory.v1.schema.json`. Cap 256 KiB y 2048 dispositivos. La web lo extrae a `device_inventory`, lo elimina de `snapshot_json` y **nunca responde 4xx** por un bloque `devices` inválido (lo descarta y registra `devices_block_discarded`). Las entradas `reject` se filtran sin 4xx. Un agente `0.1.19` sin `devices` sigue pasando sin cambios. Señales de salud opcionales: `health.devices_seen`, `health.discovery_mode`, `health.discovery_capable`, `health.inventory_schema_version`.
+
 Indicadores OT de salud (M6, opcionales): `snapshot.health.ot_assets_count` (entero ≥0), `snapshot.health.ot_protocols` (array de strings, máx. 8), `snapshot.health.ot_events_count` (entero ≥0). Un agente que no emite bloque `ot` los omite (null en persistencia).
 
 Ejemplo completo válido: `examples/ingest-request.valid.json`. Contraejemplo: `examples/ingest-request.invalid.json`.
@@ -44,7 +46,7 @@ Ejemplo completo válido: `examples/ingest-request.valid.json`. Contraejemplo: `
 ### 1.3 Límites
 
 - Payload máximo comprimido: **128 KB**; sin comprimir: **512 KB** (413 si se excede).
-- `top_hosts` ≤ 50 · `top_ports` ≤ 50 · `top_countries` ≤ 30 · `alerts` ≤ 50 por ventana. El tope de alertas está aplicado en el agente (`agent/crates/sc-detect/src/lib.rs:113`, `alerts.truncate(config.max_alerts)`, default 50 en `:60`), además del límite de Zod en la web.
+- `top_hosts` ≤ 50 · `top_ports` ≤ 50 · `top_countries` ≤ 30 · `alerts` ≤ 50 por ventana · `devices` ≤ 2048 entradas y ≤ 256 KiB de JSON UTF-8. El tope de alertas está aplicado en el agente (`agent/crates/sc-detect/src/lib.rs:113`, `alerts.truncate(config.max_alerts)`, default 50 en `:60`), además del límite de Zod en la web.
 
 ### 1.4 Rate limit
 

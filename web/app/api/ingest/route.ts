@@ -27,14 +27,17 @@ async function enqueueIngestRejected(deviceId: string, reason: string): Promise<
   }
 }
 import {
+  DeviceBlockSchema,
   IngestEnvelopeSchema,
   OtBlockSchema,
   sanitizeClassCValue,
   sanitizeEvidenceMap,
   sanitizeSnapshotForPersistence,
+  type DeviceBlock,
   type IngestEnvelope,
   type OtBlock,
 } from '@/lib/schemas/ingest';
+import { devicesFromBlock } from '@/lib/discovery/upsert';
 import {
   alertsFromOtBlock,
   applyConfidenceCeiling,
@@ -198,6 +201,27 @@ async function processOneWindow(
     }
   }
 
+  // Bloque aditivo `devices` (tarea 2.5): segunda pasada; nunca 4xx por él.
+  let devicesBlock: DeviceBlock | null = null;
+  if (envelope.snapshot.devices !== undefined && envelope.snapshot.devices !== null) {
+    const parsedDevices = DeviceBlockSchema.safeParse(envelope.snapshot.devices);
+    if (parsedDevices.success) {
+      devicesBlock = parsedDevices.data;
+    } else {
+      const firstIssue = parsedDevices.error.issues[0];
+      const params = (firstIssue as unknown as { params?: { reason?: string; bytes?: number } } | undefined)
+        ?.params;
+      logServerError(
+        'devices_block_discarded',
+        new Error(`${firstIssue?.path.join('.') || 'devices'}: ${firstIssue?.message ?? 'invalid'}`),
+        {
+          code: params?.reason === 'oversize' ? 'devices_block_oversize' : 'devices_validation_failed',
+          includeMessage: true,
+        }
+      );
+    }
+  }
+
   if (sql) {
     const cloudRisk = evaluateCloudRisk(envelope.snapshot);
     const alertRows = [...envelope.snapshot.alerts];
@@ -214,6 +238,10 @@ async function processOneWindow(
     }));
 
     const health = envelope.snapshot.health;
+    // El bloque `devices` se extrae a `device_inventory` y NO se guarda en
+    // `snapshot_json` (costo Neon y contrato device-inventory.v1 §2).
+    const snapshotForStorage: Record<string, unknown> = { ...envelope.snapshot };
+    delete snapshotForStorage.devices;
     const statements = buildPersistStatements(sql as unknown as SqlTag, {
       deviceId: envelope.device.id,
       windowId: envelope.window.id,
@@ -221,7 +249,7 @@ async function processOneWindow(
       start: new Date(envelope.window.start),
       end: new Date(envelope.window.end),
       sequence: envelope.window.sequence,
-      snapshot: sanitizeSnapshotForPersistence(envelope.snapshot),
+      snapshot: sanitizeSnapshotForPersistence(snapshotForStorage),
       hostStats: envelope.snapshot.top_hosts.map((h) => ({
         hostKey: sanitizeClassCValue(h.host_key),
         ipDisplay: h.ip_display ? sanitizeClassCValue(h.ip_display) : null,
@@ -254,6 +282,7 @@ async function processOneWindow(
         })),
       ],
       otAssets: otBlock ? sanitizeSnapshotForPersistence(assetsFromOtBlock(otBlock)) : [],
+      inventoryDevices: devicesBlock ? devicesFromBlock(devicesBlock) : [],
       health: {
         captureStatus: health.capture_status,
         packetsSeen: health.packets_seen,

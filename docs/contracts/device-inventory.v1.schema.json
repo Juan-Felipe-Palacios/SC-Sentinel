@@ -1,0 +1,132 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://sc-sentinel.vercel.app/schemas/device-inventory.v1.json",
+  "title": "DeviceInventory v1",
+  "description": "Bloque aditivo `snapshot.devices` del inventario LAN pasivo. Cap 256 KiB y max_devices=2048 (validado en Zod). No se persiste en snapshot_json.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["devices_seen", "truncated", "devices"],
+  "properties": {
+    "devices_seen": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Conteo bruto de dispositivos vistos, incluidos los truncados."
+    },
+    "truncated": { "type": "boolean" },
+    "devices": {
+      "type": "array",
+      "maxItems": 2048,
+      "items": { "$ref": "#/$defs/device_entry" }
+    }
+  },
+  "$defs": {
+    "device_entry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "device_key",
+        "ip_display",
+        "mac",
+        "hostname",
+        "oui_vendor",
+        "model",
+        "device_type",
+        "os_family",
+        "os_confidence",
+        "type_confidence",
+        "sources",
+        "first_seen",
+        "last_seen"
+      ],
+      "properties": {
+        "device_key": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "description": "HMAC-SHA256 hex de 64 caracteres (clave propia de descubrimiento o fallback O-3)."
+        },
+        "ip_display": {
+          "type": ["string", "null"],
+          "maxLength": 64,
+          "description": "IP legible condicional (clase C, ADR-0043); null con causa anonymized si anonymize_hosts=true."
+        },
+        "mac": {
+          "type": ["string", "null"],
+          "maxLength": 32,
+          "description": "MAC condicional (DESC-6); null con causa anonymized o not_discovered."
+        },
+        "hostname": {
+          "type": ["string", "null"],
+          "maxLength": 255
+        },
+        "oui_vendor": {
+          "type": ["string", "null"],
+          "maxLength": 128
+        },
+        "model": {
+          "type": ["string", "null"],
+          "maxLength": 128,
+          "description": "Modelo condicional (DESC-4); null con causa."
+        },
+        "device_type": {
+          "type": "string",
+          "enum": [
+            "router",
+            "switch",
+            "ap",
+            "phone",
+            "laptop",
+            "desktop",
+            "server",
+            "tv",
+            "console",
+            "camera",
+            "printer",
+            "iot",
+            "voip",
+            "nas",
+            "vm",
+            "unknown"
+          ]
+        },
+        "os_family": {
+          "type": ["string", "null"],
+          "enum": ["windows", "linux", "macos", "ios", "android", "embedded", "network", "unknown", null]
+        },
+        "os_confidence": {
+          "type": "string",
+          "enum": ["confirmed", "probable"],
+          "description": "reject se filtra en la nube sin 4xx."
+        },
+        "type_confidence": {
+          "type": "string",
+          "enum": ["confirmed", "probable"]
+        },
+        "sources": {
+          "type": "array",
+          "maxItems": 8,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "enum": ["arp", "mdns", "ssdp", "wsdd", "netbios", "ttl"]
+          }
+        },
+        "first_seen": { "type": "string", "format": "date-time" },
+        "last_seen": { "type": "string", "format": "date-time" },
+        "redaction": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "ip_display": { "$ref": "#/$defs/redaction_cause" },
+            "hostname": { "$ref": "#/$defs/redaction_cause" },
+            "mac": { "$ref": "#/$defs/redaction_cause" },
+            "model": { "$ref": "#/$defs/redaction_cause" }
+          }
+        }
+      }
+    },
+    "redaction_cause": {
+      "type": "string",
+      "enum": ["anonymized", "unsupported", "not_discovered", "redacted"]
+    }
+  }
+}

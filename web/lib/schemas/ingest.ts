@@ -223,6 +223,11 @@ export const AgentHealthSchema = z.object({
   ot_protocols: z.array(z.string().min(1).max(32)).max(8).optional(),
   ot_events_count: CounterSchema.optional(),
   blacklist_entries: CounterSchema.optional(),
+  // Señales de descubrimiento LAN (v0.2.0). Opcionales: agentes anteriores las omiten.
+  devices_seen: CounterSchema.optional(),
+  discovery_mode: z.enum(['passive', 'active']).optional(),
+  discovery_capable: z.boolean().optional(),
+  inventory_schema_version: z.number().int().min(1).optional(),
   last_error: z.string().max(500).nullable().optional(),
 });
 
@@ -291,6 +296,85 @@ export const OtBlockSchema = z
     }
   });
 
+/** Límites del bloque de inventario LAN (tarea 2.5, ADR-0043). */
+export const DEVICE_BLOCK_MAX_DEVICES = 2048;
+export const DEVICE_BLOCK_MAX_BYTES = 256 * 1024;
+
+export const DEVICE_TYPES = [
+  'router', 'switch', 'ap', 'phone', 'laptop', 'desktop', 'server', 'tv',
+  'console', 'camera', 'printer', 'iot', 'voip', 'nas', 'vm', 'unknown',
+] as const;
+export const OS_FAMILIES = [
+  'windows', 'linux', 'macos', 'ios', 'android', 'embedded', 'network', 'unknown',
+] as const;
+export const DEVICE_SOURCES = ['arp', 'mdns', 'ssdp', 'wsdd', 'netbios', 'ttl'] as const;
+export const REDACTION_CAUSES = ['anonymized', 'unsupported', 'not_discovered', 'redacted'] as const;
+
+const DeviceEntryRawSchema = z.object({
+  device_key: z.string().regex(/^[0-9a-f]{64}$/),
+  ip_display: z.string().max(64).nullable(),
+  mac: z.string().max(32).nullable(),
+  hostname: z.string().max(255).nullable(),
+  oui_vendor: z.string().max(128).nullable(),
+  model: z.string().max(128).nullable(),
+  device_type: z.enum(DEVICE_TYPES),
+  os_family: z.enum(OS_FAMILIES).nullable(),
+  // `reject` se acepta en la primera lectura y se filtra en la transformación:
+  // la nube solo persiste confirmed|probable y nunca responde 4xx por eso.
+  os_confidence: z.enum(['confirmed', 'probable', 'reject']),
+  type_confidence: z.enum(['confirmed', 'probable', 'reject']),
+  sources: z.array(z.enum(DEVICE_SOURCES)).max(8),
+  first_seen: z.string().datetime({ offset: true }),
+  last_seen: z.string().datetime({ offset: true }),
+  redaction: z
+    .object({
+      ip_display: z.enum(REDACTION_CAUSES).optional(),
+      hostname: z.enum(REDACTION_CAUSES).optional(),
+      mac: z.enum(REDACTION_CAUSES).optional(),
+      model: z.enum(REDACTION_CAUSES).optional(),
+    })
+    .strict()
+    .optional(),
+});
+
+export type DeviceEntry = Omit<
+  z.infer<typeof DeviceEntryRawSchema>,
+  'os_confidence' | 'type_confidence'
+> & {
+  os_confidence: 'confirmed' | 'probable';
+  type_confidence: 'confirmed' | 'probable';
+};
+
+/** Bloque `devices`: segunda pasada; un bloque inválido u oversize se descarta, nunca 4xx. */
+export const DeviceBlockSchema = z
+  .object({
+    devices_seen: CounterSchema,
+    truncated: z.boolean(),
+    devices: z.array(DeviceEntryRawSchema).max(DEVICE_BLOCK_MAX_DEVICES),
+  })
+  .strict()
+  .transform((block, ctx) => {
+    const bytes = new TextEncoder().encode(JSON.stringify(block)).length;
+    if (bytes > DEVICE_BLOCK_MAX_BYTES) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: `bloque devices de ${bytes} B supera el cap de ${DEVICE_BLOCK_MAX_BYTES} B`,
+        params: { reason: 'oversize', bytes },
+      });
+      return z.NEVER;
+    }
+    const devices = block.devices.filter(
+      (entry) => entry.os_confidence !== 'reject' && entry.type_confidence !== 'reject'
+    ) as DeviceEntry[];
+    return {
+      devices_seen: block.devices_seen,
+      truncated: block.truncated,
+      devices,
+    };
+  });
+
+export type DeviceBlock = z.infer<typeof DeviceBlockSchema>;
+
 /** Candidato de anomalía local `anomaly-candidate.v1` (Fase 10, ADR-0038). */
 export const AnomalySignalSchema = z
   .object({
@@ -329,6 +413,9 @@ export const WindowSnapshotSchema = z.object({
   alerts: z.array(AlertSchema).max(50),
   health: AgentHealthSchema,
   ot: z.unknown().optional(),
+  // Bloque aditivo de inventario LAN: se valida en la segunda pasada
+  // (DeviceBlockSchema) y nunca produce 4xx por sí mismo.
+  devices: z.unknown().optional(),
   anomaly_candidate: AnomalyCandidateSchema.optional(),
 });
 
