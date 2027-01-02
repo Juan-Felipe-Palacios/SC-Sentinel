@@ -9,6 +9,10 @@
 //! - [`ssdp`]: cabeceras HTTP-over-UDP 1900 (NOTIFY y respuesta).
 //! - [`wsdd`]: SOAP WS-Discovery Hello/Announce sobre UDP 3702.
 //! - [`netbios`]: respuesta NetBIOS name status sobre UDP 137.
+//! - [`fingerprint`]: TTL inicial + ventana/opciones TCP → familia de SO
+//!   (siempre confianza `Probable`).
+//! - [`classify`]: señales → [`DeviceType`] y SO con confianza
+//!   `Confirmed`/`Probable`/`Reject`.
 //!
 //! El crate es stateless: la caché con TTL (`DeviceCache`) vive en `sc-agent`.
 //! `[dependencies]` sigue vacío; `proptest` es solo dev-dependency.
@@ -16,15 +20,21 @@
 #![forbid(unsafe_code)]
 
 pub mod arp;
+pub mod classify;
 mod dns;
 pub mod error;
+pub mod fingerprint;
 pub mod mdns;
 pub mod netbios;
 pub mod oui;
 pub mod ssdp;
 pub mod wsdd;
 
+pub use classify::{
+    classify_frame, classify_signals, Classification, Confidence, DeviceType, Signals, Source,
+};
 pub use error::{DecodeError, DecodeResult};
+pub use fingerprint::{Fingerprint, OsFamily, TcpSignature};
 
 /// Techo duro de dispositivos en la caché local y en el bloque enviado.
 pub const MAX_DEVICES: usize = 2048;
