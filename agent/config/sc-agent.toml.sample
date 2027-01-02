@@ -102,6 +102,19 @@ host_key_file = "./ot/.host-key"
 max_entries = 64
 cooldown_windows = 120
 
+[discovery]
+# Descubrimiento de dispositivos LAN (v0.2.0): opt-in y pasivo por defecto.
+enabled = false
+mode = "passive"              # "passive" | "active" (active exige ADR-0041 y subredes)
+interfaces = []              # \Device\NPF_{GUID}; vacío = deshabilitado con aviso
+active_subnets = []          # allowlist IT explícita para mode = "active"
+oui_cache = "./discovery/oui.csv"
+host_key_env = "SC_DISCOVERY_HMAC_KEY"
+host_key_file = "./discovery/.host-key"
+local_db = "C:/ProgramData/SC-Sentinel/discovery/devices.sqlite"
+max_devices = 2048
+advert_report_hours = 24
+
 [auto_update]
 # Auto-update opt-in: desactivado por defecto (ADR-0035).
 enabled = false

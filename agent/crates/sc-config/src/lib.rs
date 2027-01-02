@@ -38,6 +38,18 @@ const DEFAULT_OT_HOST_KEY_ENV: &str = "SC_OT_HMAC_KEY";
 const DEFAULT_OT_HOST_KEY_FILE: &str = "./ot/.host-key";
 const DEFAULT_OT_MAX_ENTRIES: usize = 64;
 const DEFAULT_OT_COOLDOWN_WINDOWS: u64 = 120;
+/// Descubrimiento de dispositivos LAN (v0.2.0): opt-in y pasivo por defecto.
+const DEFAULT_DISCOVERY_ENABLED: bool = false;
+const DEFAULT_DISCOVERY_MODE: &str = "passive";
+const DEFAULT_DISCOVERY_OUI_CACHE: &str = "./discovery/oui.csv";
+const DEFAULT_DISCOVERY_HOST_KEY_ENV: &str = "SC_DISCOVERY_HMAC_KEY";
+const DEFAULT_DISCOVERY_HOST_KEY_FILE: &str = "./discovery/.host-key";
+const DEFAULT_DISCOVERY_LOCAL_DB: &str = "C:\\ProgramData\\SC-Sentinel\\discovery\\devices.sqlite";
+const DEFAULT_DISCOVERY_MAX_DEVICES: usize = 2048;
+const DEFAULT_DISCOVERY_ADVERT_REPORT_HOURS: u64 = 24;
+const DISCOVERY_MODES: [&str; 2] = ["passive", "active"];
+/// Formato obligatorio de interfaz de captura (AGENTS.md §6.6).
+const DISCOVERY_INTERFACE_PREFIX: &str = "\\Device\\NPF_{";
 /// Manifiesto estable de auto-update publicado como asset de la última release (ADR-0035).
 const DEFAULT_AUTO_UPDATE_MANIFEST_URL: &str =
     "https://github.com/Juan-Felipe-Palacios/SC-Sentinel/releases/latest/download/auto-update.json";
@@ -85,6 +97,7 @@ pub struct AgentConfig {
     pub siem: SiemSection,
     pub auto_update: AutoUpdateSection,
     pub ml: MlSection,
+    pub discovery: DiscoverySection,
 }
 
 #[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
@@ -261,6 +274,52 @@ pub struct OtSection {
     pub cooldown_windows: u64,
 }
 
+/// Descubrimiento pasivo de dispositivos LAN (v0.2.0). Opt-in: desactivado por
+/// defecto y solo pasivo salvo que el propietario elija `mode = "active"` con
+/// `active_subnets` explícita (ADR-0041).
+#[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields, default)]
+pub struct DiscoverySection {
+    /// Opt-in: sin esto el agente no observa descubrimiento.
+    pub enabled: bool,
+    /// `passive` (por defecto) o `active` (solo `SendARP` unicast, ADR-0041).
+    pub mode: String,
+    /// Interfaces de captura en formato `\\Device\\NPF_{GUID}`; vacío ⇒
+    /// deshabilitado con aviso, nunca «todas».
+    pub interfaces: Vec<String>,
+    /// Allowlist IT explícita para `mode = "active"`; vacía ⇒ inválido.
+    pub active_subnets: Vec<String>,
+    /// Caché local del registro OUI (CSV IEEE).
+    pub oui_cache: PathBuf,
+    /// Nombre de la variable de entorno con la clave HMAC propia del dominio.
+    pub host_key_env: String,
+    /// Archivo de respaldo de la clave HMAC propia; nunca se versiona.
+    pub host_key_file: PathBuf,
+    /// SQLite local del inventario (clase C completa en el nodo).
+    pub local_db: PathBuf,
+    /// Techo duro de dispositivos en caché local y bloque enviado.
+    pub max_devices: usize,
+    /// Horas entre re-anuncios de un dispositivo al sync.
+    pub advert_report_hours: u64,
+}
+
+impl Default for DiscoverySection {
+    fn default() -> Self {
+        Self {
+            enabled: DEFAULT_DISCOVERY_ENABLED,
+            mode: DEFAULT_DISCOVERY_MODE.to_string(),
+            interfaces: Vec::new(),
+            active_subnets: Vec::new(),
+            oui_cache: PathBuf::from(DEFAULT_DISCOVERY_OUI_CACHE),
+            host_key_env: DEFAULT_DISCOVERY_HOST_KEY_ENV.to_string(),
+            host_key_file: PathBuf::from(DEFAULT_DISCOVERY_HOST_KEY_FILE),
+            local_db: PathBuf::from(DEFAULT_DISCOVERY_LOCAL_DB),
+            max_devices: DEFAULT_DISCOVERY_MAX_DEVICES,
+            advert_report_hours: DEFAULT_DISCOVERY_ADVERT_REPORT_HOURS,
+        }
+    }
+}
+
 /// Salida syslog del agente (Fase 6, ADR-0036). Desactivada por defecto:
 /// sin `syslog_host` el agente no consulta la cola SIEM.
 #[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
@@ -430,6 +489,9 @@ impl AgentConfig {
             absolutize(path, base);
         }
         absolutize(&mut self.ot.host_key_file, base);
+        absolutize(&mut self.discovery.oui_cache, base);
+        absolutize(&mut self.discovery.host_key_file, base);
+        absolutize(&mut self.discovery.local_db, base);
     }
 
     /// Parsea TOML sin tocar el filesystem (tests y defaults).
@@ -533,6 +595,47 @@ impl AgentConfig {
         }
         if let Some(path) = lookup("ML_BASELINE_PATH") {
             self.ml.baseline_path = PathBuf::from(path.trim());
+        }
+        if let Some(raw) = lookup("SC_DISCOVERY_ENABLED") {
+            self.discovery.enabled = parse_bool("SC_DISCOVERY_ENABLED", &raw)?;
+        }
+        if let Some(raw) = lookup("SC_DISCOVERY_MODE") {
+            self.discovery.mode = raw.trim().to_ascii_lowercase();
+        }
+        if let Some(raw) = lookup("SC_DISCOVERY_INTERFACES") {
+            self.discovery.interfaces = parse_csv(&raw);
+        }
+        if let Some(raw) = lookup("SC_DISCOVERY_ACTIVE_SUBNETS") {
+            self.discovery.active_subnets = parse_csv(&raw);
+        }
+        if let Some(path) = lookup("SC_DISCOVERY_OUI_CACHE") {
+            self.discovery.oui_cache = PathBuf::from(path.trim());
+        }
+        if let Some(path) = lookup("SC_DISCOVERY_HOST_KEY_FILE") {
+            self.discovery.host_key_file = PathBuf::from(path.trim());
+        }
+        if let Some(path) = lookup("SC_DISCOVERY_LOCAL_DB") {
+            self.discovery.local_db = PathBuf::from(path.trim());
+        }
+        if let Some(raw) = lookup("SC_DISCOVERY_MAX_DEVICES") {
+            self.discovery.max_devices =
+                raw.trim()
+                    .parse::<usize>()
+                    .map_err(|_| ConfigError::Invalid {
+                        field: "SC_DISCOVERY_MAX_DEVICES",
+                        value: raw,
+                        expected: "entero entre 1 y 2048",
+                    })?;
+        }
+        if let Some(raw) = lookup("SC_DISCOVERY_ADVERT_REPORT_HOURS") {
+            self.discovery.advert_report_hours =
+                raw.trim()
+                    .parse::<u64>()
+                    .map_err(|_| ConfigError::Invalid {
+                        field: "SC_DISCOVERY_ADVERT_REPORT_HOURS",
+                        value: raw,
+                        expected: "entero en horas mayor que 0",
+                    })?;
         }
         self.validate()?;
         Ok(self)
@@ -670,9 +773,9 @@ impl AgentConfig {
         }
         self.validate_detection()?;
         self.validate_collector()?;
-        // La validación OT es aislable: un error aquí deshabilita OT pero no
-        // aborta el arranque del agente. Se expone vía `validate_ot()` para que
-        // el runtime la invoque y publique `configuration_error` en `/status`.
+        // La validación OT y la de descubrimiento son aislables: un error aquí
+        // deshabilita la función pero no aborta el arranque. Se exponen vía
+        // `validate_ot()` y `validate_discovery()`.
         Ok(())
     }
 
@@ -850,6 +953,109 @@ impl AgentConfig {
         Ok(())
     }
 
+    /// Valida la sección de descubrimiento de forma aislable. Un valor fuera
+    /// de rango o un modo desconocido deshabilita descubrimiento sin abortar el
+    /// agente; el runtime publica el error en `/status`.
+    pub fn validate_discovery(&self) -> Result<(), ConfigError> {
+        let mode = self.discovery.mode.trim().to_ascii_lowercase();
+        if !DISCOVERY_MODES.contains(&mode.as_str()) {
+            return Err(ConfigError::Invalid {
+                field: "discovery.mode",
+                value: self.discovery.mode.clone(),
+                expected: "passive o active",
+            });
+        }
+        if mode == "active" && self.discovery.active_subnets.is_empty() {
+            return Err(ConfigError::Invalid {
+                field: "discovery.active_subnets",
+                value: "[]".to_string(),
+                expected: "allowlist IT explícita y no vacía cuando mode = active (ADR-0041)",
+            });
+        }
+        for iface in &self.discovery.interfaces {
+            if !iface.starts_with(DISCOVERY_INTERFACE_PREFIX) || !iface.ends_with('}') {
+                return Err(ConfigError::Invalid {
+                    field: "discovery.interfaces",
+                    value: iface.clone(),
+                    expected: "\\Device\\NPF_{GUID}",
+                });
+            }
+        }
+        if self.discovery.host_key_env.trim().is_empty() {
+            return Err(ConfigError::Invalid {
+                field: "discovery.host_key_env",
+                value: self.discovery.host_key_env.clone(),
+                expected: "nombre de una variable de entorno",
+            });
+        }
+        if self.discovery.host_key_file.as_os_str().is_empty() {
+            return Err(ConfigError::Invalid {
+                field: "discovery.host_key_file",
+                value: self.discovery.host_key_file.display().to_string(),
+                expected: "ruta para persistir la clave HMAC de descubrimiento",
+            });
+        }
+        if self.discovery.oui_cache.as_os_str().is_empty() {
+            return Err(ConfigError::Invalid {
+                field: "discovery.oui_cache",
+                value: self.discovery.oui_cache.display().to_string(),
+                expected: "ruta de la caché del registro OUI",
+            });
+        }
+        if self.discovery.local_db.as_os_str().is_empty() {
+            return Err(ConfigError::Invalid {
+                field: "discovery.local_db",
+                value: self.discovery.local_db.display().to_string(),
+                expected: "ruta del SQLite local del inventario",
+            });
+        }
+        if self.discovery.max_devices == 0 || self.discovery.max_devices > 2048 {
+            return Err(ConfigError::Invalid {
+                field: "discovery.max_devices",
+                value: self.discovery.max_devices.to_string(),
+                expected: "un entero entre 1 y 2048",
+            });
+        }
+        if self.discovery.advert_report_hours == 0 {
+            return Err(ConfigError::Invalid {
+                field: "discovery.advert_report_hours",
+                value: "0".to_string(),
+                expected: "un entero mayor que 0",
+            });
+        }
+        Ok(())
+    }
+
+    /// `true` solo si descubrimiento está habilitado, tiene interfaces
+    /// explícitas y la sección valida. `interfaces` vacío nunca significa
+    /// «todas»: queda deshabilitado con aviso.
+    pub fn discovery_effective_enabled(&self) -> bool {
+        self.discovery.enabled
+            && !self.discovery.interfaces.is_empty()
+            && self.validate_discovery().is_ok()
+    }
+
+    /// Resuelve la clave HMAC propia de descubrimiento (nunca reutiliza
+    /// `SC_HMAC_KEY` ni `SC_OT_HMAC_KEY`).
+    pub fn resolve_discovery_hmac_key(&self) -> Result<ResolvedHmacKey, ConfigError> {
+        self.resolve_discovery_hmac_key_from(|key| {
+            std::env::var(key).ok().filter(|value| !value.is_empty())
+        })
+    }
+
+    /// Variante testeable de `resolve_discovery_hmac_key`.
+    pub fn resolve_discovery_hmac_key_from(
+        &self,
+        lookup: impl Fn(&str) -> Option<String>,
+    ) -> Result<ResolvedHmacKey, ConfigError> {
+        resolve_hmac_key_parts(
+            &self.discovery.host_key_env,
+            &self.discovery.host_key_file,
+            "discovery.host_key_file",
+            lookup,
+        )
+    }
+
     /// Resuelve la clave HMAC de `host_mark` (nunca se registra su valor).
     ///
     /// Precedencia: variable de entorno nombrada por `privacy.hmac_key_env` →
@@ -1017,6 +1223,15 @@ fn validate_public_https_url(field: &'static str, url: &str) -> Result<(), Confi
         }
     }
     Ok(())
+}
+
+/// `a,b` → lista sin espacios ni entradas vacías (para listas de entorno).
+fn parse_csv(raw: &str) -> Vec<String> {
+    raw.split(',')
+        .map(str::trim)
+        .filter(|item| !item.is_empty())
+        .map(str::to_string)
+        .collect()
 }
 
 fn parse_bool(field: &'static str, raw: &str) -> Result<bool, ConfigError> {
@@ -2102,5 +2317,131 @@ host_key_file = \"ot/.host-key\"
         assert!(config.validate().is_err());
         config.auto_update.manifest_url = "https://usuario@example.test/a.json".to_string();
         assert!(config.validate().is_err());
+    }
+
+    #[test]
+    fn discovery_defaults_apagado_y_pasivo() {
+        let config = AgentConfig::default();
+        assert!(!config.discovery.enabled);
+        assert_eq!(config.discovery.mode, "passive");
+        assert!(config.discovery.interfaces.is_empty());
+        assert!(config.discovery.active_subnets.is_empty());
+        assert_eq!(config.discovery.max_devices, 2048);
+        assert_eq!(config.discovery.advert_report_hours, 24);
+        assert_ne!(config.discovery.host_key_env, "SC_HMAC_KEY");
+        assert_ne!(config.discovery.host_key_env, "SC_OT_HMAC_KEY");
+        assert!(!config.discovery_effective_enabled());
+    }
+
+    #[test]
+    fn parsea_el_sample_con_descubrimiento() {
+        let config = AgentConfig::parse(&sample_toml()).expect("sample válido");
+        assert!(!config.discovery.enabled);
+        assert_eq!(config.discovery.mode, "passive");
+        assert_eq!(config.discovery.max_devices, 2048);
+        assert_eq!(config.discovery.advert_report_hours, 24);
+        assert!(config.validate_discovery().is_ok());
+    }
+
+    #[test]
+    fn discovery_interfaces_vacio_queda_deshabilitado() {
+        let mut config = AgentConfig::default();
+        config.discovery.enabled = true;
+        assert!(config.validate_discovery().is_ok());
+        assert!(!config.discovery_effective_enabled());
+        config.discovery.interfaces =
+            vec![r"\Device\NPF_{11111111-2222-3333-4444-555555555555}".to_string()];
+        assert!(config.discovery_effective_enabled());
+    }
+
+    #[test]
+    fn discovery_active_exige_subredes_y_modo_valido() {
+        let mut config = AgentConfig::default();
+        config.discovery.mode = "active".to_string();
+        assert!(matches!(
+            config.validate_discovery(),
+            Err(ConfigError::Invalid {
+                field: "discovery.active_subnets",
+                ..
+            })
+        ));
+        config.discovery.active_subnets = vec!["192.0.2.0/24".to_string()];
+        assert!(config.validate_discovery().is_ok());
+        config.discovery.mode = "scan".to_string();
+        assert!(matches!(
+            config.validate_discovery(),
+            Err(ConfigError::Invalid {
+                field: "discovery.mode",
+                ..
+            })
+        ));
+    }
+
+    #[test]
+    fn discovery_rechaza_interfaz_sin_formato_npf_y_topes() {
+        let mut config = AgentConfig::default();
+        config.discovery.interfaces = vec!["Ethernet".to_string()];
+        assert!(matches!(
+            config.validate_discovery(),
+            Err(ConfigError::Invalid {
+                field: "discovery.interfaces",
+                ..
+            })
+        ));
+        config.discovery.interfaces = vec![r"\Device\NPF_{aaaa}".to_string()];
+        config.discovery.max_devices = 0;
+        assert!(matches!(
+            config.validate_discovery(),
+            Err(ConfigError::Invalid {
+                field: "discovery.max_devices",
+                ..
+            })
+        ));
+    }
+
+    #[test]
+    fn discovery_overrides_de_entorno() {
+        let mut config = AgentConfig::default();
+        config
+            .with_env_from(|key| match key {
+                "SC_DISCOVERY_ENABLED" => Some("true".to_string()),
+                "SC_DISCOVERY_MODE" => Some("passive".to_string()),
+                "SC_DISCOVERY_INTERFACES" => {
+                    Some(r"\Device\NPF_{11111111-2222-3333-4444-555555555555}".to_string())
+                }
+                "SC_DISCOVERY_MAX_DEVICES" => Some("512".to_string()),
+                "SC_DISCOVERY_ADVERT_REPORT_HOURS" => Some("12".to_string()),
+                _ => None,
+            })
+            .expect("overrides válidos");
+        assert!(config.discovery.enabled);
+        assert_eq!(config.discovery.max_devices, 512);
+        assert_eq!(config.discovery.advert_report_hours, 12);
+        assert!(config.discovery_effective_enabled());
+    }
+
+    #[test]
+    fn discovery_host_key_es_propia_y_no_lee_claves_ajenas() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let mut config = AgentConfig::default();
+        config.discovery.host_key_file = dir.path().join("discovery-host-key");
+        let resolved = config
+            .resolve_discovery_hmac_key_from(|key| {
+                (key == "SC_DISCOVERY_HMAC_KEY").then(|| "clave-discovery".to_string())
+            })
+            .expect("clave propia");
+        assert_eq!(resolved.key, b"clave-discovery");
+        // Solo existen claves de otros dominios: no se reutilizan; se usa el
+        // archivo propio (aquí se genera una clave nueva de descubrimiento).
+        let other_dir = tempfile::tempdir().expect("tempdir");
+        let mut other = AgentConfig::default();
+        other.discovery.host_key_file = other_dir.path().join("discovery-host-key");
+        let no_fallback = other
+            .resolve_discovery_hmac_key_from(|key| {
+                (key == "SC_HMAC_KEY" || key == "SC_OT_HMAC_KEY").then(|| "clave-ajena".to_string())
+            })
+            .expect("clave propia generada");
+        assert_ne!(no_fallback.key, b"clave-ajena");
+        assert_eq!(no_fallback.key.len(), HMAC_KEY_LEN);
     }
 }
