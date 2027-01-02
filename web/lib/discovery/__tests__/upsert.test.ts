@@ -18,6 +18,8 @@ interface Captured {
 function fakeSql() {
   const captured: Captured[] = [];
   const sql = ((strings: TemplateStringsArray, ...values: unknown[]) => {
+    // Neon exige strings.raw en un tagged template armado a mano.
+    expect(Array.isArray(strings.raw)).toBe(true);
     const statement = { text: strings.join('?').replace(/\s+/g, ' ').trim(), values };
     captured.push(statement);
     return statement;

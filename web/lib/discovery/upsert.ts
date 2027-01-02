@@ -147,5 +147,10 @@ export function buildDeviceInventoryUpsertStatement(
         updated_at = now()
       WHERE device_inventory.last_seen < EXCLUDED.last_seen`);
 
-  return sql(segments as unknown as TemplateStringsArray, ...values);
+  // Neon exige un template real: sin `.raw` interpreta la llamada como
+  // `sql("SELECT $1", [valor])` y lanza error. Se replica el shape de un
+  // tagged template para que el driver lo acepte.
+  const strings = segments as unknown as TemplateStringsArray & { raw: string[] };
+  strings.raw = [...segments];
+  return sql(strings, ...values);
 }
