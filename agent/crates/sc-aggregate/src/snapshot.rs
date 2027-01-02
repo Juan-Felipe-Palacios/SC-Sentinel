@@ -34,6 +34,7 @@ pub fn build_snapshot(
         health: health_snap,
         totals: Some(accumulator.build_totals()),
         ot: None,
+        devices: None,
         anomaly_candidate: None,
     };
     AggregatedWindow {

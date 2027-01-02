@@ -194,6 +194,15 @@ pub struct AgentHealth {
     // se omite cuando el agente no reporta (compatibilidad con agentes anteriores).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub blacklist_entries: Option<u64>,
+    // Señales de descubrimiento LAN (v0.2.0, contrato agent-health.v1).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub devices_seen: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub discovery_mode: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub discovery_capable: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub inventory_schema_version: Option<u32>,
     pub last_error: Option<String>, // nullable en el contrato; sin datos sensibles (spec 9.3)
 }
 
@@ -251,6 +260,47 @@ pub struct OtBlock {
     pub endpoints: Vec<OtEndpoint>,
 }
 
+/// Causas de `null` por campo en el bloque `devices` (ADR-0043).
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct DeviceRedaction {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ip_display: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hostname: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mac: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
+}
+
+/// Entrada del inventario LAN (contrato device-inventory.v1, tarea 2.6).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DeviceEntry {
+    pub device_key: String,
+    pub ip_display: Option<String>,
+    pub mac: Option<String>,
+    pub hostname: Option<String>,
+    pub oui_vendor: Option<String>,
+    pub model: Option<String>,
+    pub device_type: String,
+    pub os_family: Option<String>,
+    pub os_confidence: String,
+    pub type_confidence: String,
+    pub sources: Vec<String>,
+    pub first_seen: String,
+    pub last_seen: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub redaction: Option<DeviceRedaction>,
+}
+
+/// Bloque `devices` del snapshot: delta/coalescido, cap 2048 y 256 KiB.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DeviceBlock {
+    pub devices_seen: u64,
+    pub truncated: bool,
+    pub devices: Vec<DeviceEntry>,
+}
+
 /// Totales reales de la ventana (ADR-0031): bytes y paquetes de todos los flujos.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WindowTotals {
@@ -298,6 +348,8 @@ pub struct WindowSnapshot {
     pub totals: Option<WindowTotals>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ot: Option<OtBlock>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub devices: Option<DeviceBlock>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub anomaly_candidate: Option<AnomalyCandidate>,
 }
@@ -369,6 +421,10 @@ mod tests {
             ot_protocols: None,
             ot_events_count: None,
             blacklist_entries: None,
+            devices_seen: None,
+            discovery_mode: None,
+            discovery_capable: None,
+            inventory_schema_version: None,
             last_error: None,
         }
     }
@@ -400,6 +456,7 @@ mod tests {
             health: sample_health(),
             totals: None,
             ot: None,
+            devices: None,
             anomaly_candidate: None,
         }
     }

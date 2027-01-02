@@ -4,10 +4,15 @@
 //! lleva IP, MAC ni hostname; el inventario local conserva clase C en el nodo
 //! y el saneamiento con `anonymize_hosts` la anula por campo (O-2).
 
-use sc_agent::discovery::{device_key_from_mac, observe_frame, DeviceCache, DeviceRecord};
+use sc_agent::discovery::{
+    build_device_block, device_key_from_mac, observe_frame, DeviceCache, DeviceRecord,
+};
 use sc_capture::DiscoveryFrame;
+use sc_core::{AgentHealth, CaptureStatus, WindowSnapshot};
+use sc_sync::{build_envelope, DeviceInfo};
 use sc_telemetry::status::{StatusConfig, StatusShared};
 use sc_telemetry::HealthRegistry;
+use std::collections::HashMap;
 
 const HOSTNAME: &str = "host-clase-c.local";
 const MAC: &str = "02:1a:2b:3c:4d:5e";
@@ -157,4 +162,88 @@ fn inventario_local_conserva_clase_c_y_se_sanea_por_campo() {
         con_host.clone(),
         "sin anonymize_hosts el registro no se altera"
     );
+}
+
+fn empty_snapshot() -> WindowSnapshot {
+    WindowSnapshot {
+        top_hosts: Vec::new(),
+        top_ports: Vec::new(),
+        top_countries: Vec::new(),
+        top_asns: Vec::new(),
+        alerts: Vec::new(),
+        health: AgentHealth {
+            capture_status: CaptureStatus::Ok,
+            packets_seen: 0,
+            packets_dropped: 0,
+            parse_errors: 0,
+            queue_depth: None,
+            spool_bytes: None,
+            cpu_percent: None,
+            memory_bytes: None,
+            collector_packets_received: None,
+            collector_packets_dropped: None,
+            collector_parse_errors: None,
+            collector_templates_cached: None,
+            collector_flows_normalized: None,
+            ot_assets_count: None,
+            ot_protocols: None,
+            ot_events_count: None,
+            blacklist_entries: None,
+            devices_seen: Some(1),
+            discovery_mode: Some("passive".to_string()),
+            discovery_capable: Some(true),
+            inventory_schema_version: Some(1),
+            last_error: None,
+        },
+        totals: None,
+        ot: None,
+        devices: None,
+        anomaly_candidate: None,
+    }
+}
+
+#[test]
+fn bloque_devices_envelope_respeta_anonymize_y_contrato() {
+    let mut record = DeviceRecord {
+        device_key: "a".repeat(64),
+        ip: Some(IP.to_string()),
+        hostname: Some(HOSTNAME.to_string()),
+        mac: Some(MAC.to_string()),
+        manufacturer: Some("Example Networks".to_string()),
+        model: Some("Modelo X".to_string()),
+        device_type: "router".to_string(),
+        os_family: Some("network".to_string()),
+        confidence: "probable".to_string(),
+        sources: vec!["arp".to_string()],
+        first_seen: 1_800_000_000,
+        last_seen: 1_800_000_030,
+        seen_count: 1,
+    };
+    record.model = Some("Modelo X".to_string());
+    let device = DeviceInfo {
+        id: "dev_test".to_string(),
+        agent_version: "0.2.0".to_string(),
+        boot_id: "boot-1".to_string(),
+    };
+
+    // anonymize_hosts=true: el bloque no lleva IP, MAC, hostname ni modelo.
+    let mut last = HashMap::new();
+    let mut snapshot = empty_snapshot();
+    snapshot.devices = build_device_block(&[record.clone()], &mut last, 2048, true);
+    assert!(snapshot.devices.is_some());
+    let envelope = build_envelope(&device, "win_dev_anon".to_string(), 1, 100, 130, &snapshot);
+    let json = serde_json::to_string(&envelope).expect("serializa");
+    assert_sin_clase_c("envelope devices anónimo", &json);
+    assert!(json.contains("\"anonymized\""), "{json}");
+    assert!(json.contains("Example Networks"), "{json}");
+
+    // anonymize_hosts=false: MAC y modelo viajan según ADR-0043.
+    let mut last = HashMap::new();
+    let mut snapshot = empty_snapshot();
+    snapshot.devices = build_device_block(&[record], &mut last, 2048, false);
+    let envelope = build_envelope(&device, "win_dev_ok".to_string(), 2, 100, 130, &snapshot);
+    let json = serde_json::to_string(&envelope).expect("serializa");
+    assert!(json.contains(MAC), "la MAC debe viajar: {json}");
+    assert!(json.contains("Modelo X"), "el modelo debe viajar: {json}");
+    assert!(json.contains(IP), "la IP debe viajar: {json}");
 }

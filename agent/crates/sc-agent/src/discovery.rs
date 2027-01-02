@@ -8,6 +8,7 @@
 use hmac::{Hmac, Mac};
 use rusqlite::{params, Connection};
 use sc_capture::DiscoveryFrame;
+use sc_core::{DeviceBlock, DeviceEntry, DeviceRedaction};
 use sc_discover::arp::{self, ArpObservation};
 use sc_discover::classify::{Confidence, DeviceType, Signals, Source};
 use sc_discover::fingerprint::Fingerprint;
@@ -326,6 +327,150 @@ pub fn has_type(classification: &Classification) -> bool {
 /// Fuente canónica como cadena (útil para el bloque `sources`).
 pub fn source_str(source: Source) -> &'static str {
     source.as_str()
+}
+
+/// Techo de bytes del bloque `devices` serializado (contrato device-inventory.v1).
+pub const DEVICE_BLOCK_MAX_BYTES: usize = 256 * 1024;
+
+const ALLOWED_DEVICE_TYPES: [&str; 16] = [
+    "router", "switch", "ap", "phone", "laptop", "desktop", "server", "tv", "console", "camera",
+    "printer", "iot", "voip", "nas", "vm", "unknown",
+];
+const ALLOWED_OS_FAMILIES: [&str; 8] = [
+    "windows", "linux", "macos", "ios", "android", "embedded", "network", "unknown",
+];
+const ALLOWED_SOURCES: [&str; 6] = ["arp", "mdns", "ssdp", "wsdd", "netbios", "ttl"];
+
+fn iso_utc(secs: i64) -> String {
+    chrono::DateTime::from_timestamp(secs, 0).map_or_else(
+        || "1970-01-01T00:00:00Z".to_string(),
+        |dt| dt.to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
+    )
+}
+
+fn normalized(value: &str, allowed: &[&str], fallback: &str) -> String {
+    if allowed.contains(&value) {
+        value.to_string()
+    } else {
+        fallback.to_string()
+    }
+}
+
+/// Mapea un registro local a la entrada del contrato (O-2: con `anonymize_hosts`
+/// se anulan IP, hostname, MAC y modelo con causa `anonymized`).
+fn device_entry(record: &DeviceRecord, anonymize_hosts: bool) -> DeviceEntry {
+    let os_family = record
+        .os_family
+        .as_deref()
+        .map(|value| normalized(value, &ALLOWED_OS_FAMILIES, "unknown"));
+    let mut sources: Vec<String> = record
+        .sources
+        .iter()
+        .filter(|source| ALLOWED_SOURCES.contains(&source.as_str()))
+        .cloned()
+        .collect();
+    sources.sort();
+    sources.dedup();
+    sources.truncate(MAX_SOURCES_PER_DEVICE);
+    let redaction = anonymize_hosts.then(|| DeviceRedaction {
+        ip_display: Some("anonymized".to_string()),
+        hostname: Some("anonymized".to_string()),
+        mac: Some("anonymized".to_string()),
+        model: Some("anonymized".to_string()),
+    });
+    DeviceEntry {
+        device_key: record.device_key.clone(),
+        ip_display: if anonymize_hosts {
+            None
+        } else {
+            record.ip.clone()
+        },
+        mac: if anonymize_hosts {
+            None
+        } else {
+            record.mac.clone()
+        },
+        hostname: if anonymize_hosts {
+            None
+        } else {
+            record.hostname.clone()
+        },
+        oui_vendor: record.manufacturer.clone(),
+        model: if anonymize_hosts {
+            None
+        } else {
+            record.model.clone()
+        },
+        device_type: normalized(&record.device_type, &ALLOWED_DEVICE_TYPES, "unknown"),
+        os_family,
+        os_confidence: record.confidence.clone(),
+        type_confidence: record.confidence.clone(),
+        sources,
+        first_seen: iso_utc(record.first_seen),
+        last_seen: iso_utc(record.last_seen),
+        redaction,
+    }
+}
+
+/// Construye el bloque `devices` delta/coalescido: solo entradas nuevas o con
+/// `last_seen` posterior al último envío, filtradas por confianza `reject`,
+/// acotadas a `max_devices` y 256 KiB. `devices_seen` es el conteo bruto de la
+/// caché, incluidos los truncados. Devuelve `None` si no hay novedades.
+pub fn build_device_block(
+    records: &[DeviceRecord],
+    last_reported: &mut HashMap<String, i64>,
+    max_devices: usize,
+    anonymize_hosts: bool,
+) -> Option<DeviceBlock> {
+    if records.is_empty() {
+        last_reported.clear();
+        return None;
+    }
+    let devices_seen = records.len() as u64;
+    let cap = max_devices.clamp(1, MAX_DEVICES);
+    let mut ordered: Vec<&DeviceRecord> = records.iter().collect();
+    ordered.sort_by(|a, b| a.device_key.cmp(&b.device_key));
+    let mut entries: Vec<DeviceEntry> = Vec::new();
+    let mut reported: Vec<(String, i64)> = Vec::new();
+    let mut truncated = false;
+    let mut bytes = 96usize;
+    for record in ordered {
+        let previous = last_reported.get(&record.device_key).copied();
+        if previous.is_some_and(|seen| seen >= record.last_seen) {
+            continue;
+        }
+        if record.confidence == "reject" {
+            reported.push((record.device_key.clone(), record.last_seen));
+            continue;
+        }
+        if entries.len() >= cap {
+            truncated = true;
+            break;
+        }
+        let entry = device_entry(record, anonymize_hosts);
+        let size = serde_json::to_string(&entry).map_or(0, |json| json.len()) + 1;
+        if bytes + size > DEVICE_BLOCK_MAX_BYTES {
+            truncated = true;
+            break;
+        }
+        bytes += size;
+        entries.push(entry);
+        reported.push((record.device_key.clone(), record.last_seen));
+    }
+    if entries.is_empty() {
+        for (key, seen) in reported {
+            last_reported.insert(key, seen);
+        }
+        return None;
+    }
+    for (key, seen) in reported {
+        last_reported.insert(key, seen);
+    }
+    Some(DeviceBlock {
+        devices_seen,
+        truncated,
+        devices: entries,
+    })
 }
 
 // ---------------------------------------------------------------------------
@@ -679,5 +824,80 @@ mod tests {
         let fp = sc_discover::fingerprint::classify(&Fingerprint { ttl: 64, tcp: None });
         assert!(fp.is_some());
         assert_eq!(source_str(Source::Mdns), "mdns");
+    }
+
+    fn sample_record(key: &str, last_seen: i64) -> DeviceRecord {
+        DeviceRecord {
+            device_key: key.to_string(),
+            ip: Some("192.0.2.10".to_string()),
+            hostname: Some("host-clase-c.local".to_string()),
+            mac: Some("02:1a:2b:3c:4d:5e".to_string()),
+            manufacturer: Some("Example Networks".to_string()),
+            model: Some("Modelo X".to_string()),
+            device_type: "router".to_string(),
+            os_family: Some("network".to_string()),
+            confidence: "probable".to_string(),
+            sources: vec!["mdns".to_string(), "arp".to_string()],
+            first_seen: 1_800_000_000,
+            last_seen,
+            seen_count: 1,
+        }
+    }
+
+    #[test]
+    fn bloque_devices_es_delta_y_coalescido() {
+        let mut last = HashMap::new();
+        let records = vec![sample_record(&"a".repeat(64), 1_800_000_030)];
+        let first = build_device_block(&records, &mut last, 2048, false).expect("primer bloque");
+        assert_eq!(first.devices.len(), 1);
+        assert_eq!(first.devices_seen, 1);
+        assert!(!first.truncated);
+        assert_eq!(first.devices[0].sources, vec!["arp", "mdns"]);
+        assert_eq!(first.devices[0].ip_display.as_deref(), Some("192.0.2.10"));
+        assert_eq!(first.devices[0].mac.as_deref(), Some("02:1a:2b:3c:4d:5e"));
+        assert_eq!(
+            first.devices[0].oui_vendor.as_deref(),
+            Some("Example Networks")
+        );
+        assert_eq!(first.devices[0].first_seen, "2027-01-15T08:00:00Z");
+        // Mismo last_seen: no se reenvía.
+        assert!(build_device_block(&records, &mut last, 2048, false).is_none());
+        // Avanza last_seen: se reenvía solo el delta.
+        let updated = vec![sample_record(&"a".repeat(64), 1_800_000_060)];
+        let again = build_device_block(&updated, &mut last, 2048, false).expect("delta");
+        assert_eq!(again.devices.len(), 1);
+        assert_eq!(again.devices[0].last_seen, "2027-01-15T08:01:00Z");
+    }
+
+    #[test]
+    fn bloque_devices_anonymize_y_reject() {
+        let mut last = HashMap::new();
+        let records = vec![sample_record(&"a".repeat(64), 100)];
+        let block = build_device_block(&records, &mut last, 2048, true).expect("bloque");
+        let entry = &block.devices[0];
+        assert!(entry.ip_display.is_none());
+        assert!(entry.mac.is_none());
+        assert!(entry.hostname.is_none());
+        assert!(entry.model.is_none());
+        let redaction = entry.redaction.as_ref().expect("redacción");
+        assert_eq!(redaction.mac.as_deref(), Some("anonymized"));
+        assert_eq!(redaction.model.as_deref(), Some("anonymized"));
+        assert_eq!(entry.oui_vendor.as_deref(), Some("Example Networks"));
+
+        let mut reject = sample_record(&"b".repeat(64), 100);
+        reject.confidence = "reject".to_string();
+        assert!(build_device_block(&[reject], &mut last, 2048, false).is_none());
+    }
+
+    #[test]
+    fn bloque_devices_respeta_topes() {
+        let mut last = HashMap::new();
+        let records: Vec<DeviceRecord> = (0..3)
+            .map(|i| sample_record(&format!("{i:064x}"), 100))
+            .collect();
+        let block = build_device_block(&records, &mut last, 2, false).expect("bloque");
+        assert_eq!(block.devices.len(), 2);
+        assert!(block.truncated);
+        assert_eq!(block.devices_seen, 3);
     }
 }

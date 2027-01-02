@@ -136,6 +136,10 @@ fn health() -> AgentHealth {
         ot_protocols: Some(vec!["modbus".to_string()]),
         ot_events_count: Some(1),
         blacklist_entries: None,
+        devices_seen: None,
+        discovery_mode: None,
+        discovery_capable: None,
+        inventory_schema_version: None,
         last_error: Some(format!("fallo al leer {MASTER_IP}")),
     }
 }
@@ -195,6 +199,7 @@ fn snapshot_con_clase_c() -> WindowSnapshot {
         health: health(),
         totals: None,
         ot: Some(ot_block),
+        devices: None,
         anomaly_candidate: None,
     }
 }

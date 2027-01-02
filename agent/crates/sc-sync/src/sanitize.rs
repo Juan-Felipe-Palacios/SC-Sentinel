@@ -163,6 +163,30 @@ pub(crate) fn sanitize_snapshot_class_c(snapshot: &WindowSnapshot) -> WindowSnap
         }
     }
 
+    // Bloque `devices` (ADR-0043, tarea 2.6): IP, hostname, MAC y modelo son
+    // inventario permitido y viajan según la política del contrato; el agente
+    // los anula antes con causa `anonymized` cuando `anonymize_hosts=true`.
+    // Acá se respeta la causa: si un campo trae causa de redacción, se fuerza
+    // a null (defensa en profundidad), pero no se redacta MAC/modelo válidos.
+    if let Some(devices) = &mut clean.devices {
+        for entry in &mut devices.devices {
+            if let Some(redaction) = &entry.redaction {
+                if redaction.ip_display.is_some() {
+                    entry.ip_display = None;
+                }
+                if redaction.hostname.is_some() {
+                    entry.hostname = None;
+                }
+                if redaction.mac.is_some() {
+                    entry.mac = None;
+                }
+                if redaction.model.is_some() {
+                    entry.model = None;
+                }
+            }
+        }
+    }
+
     // El candidato de anomalía solo lleva agregados y su device_id interno;
     // no contiene clase C, pero se sanea por defensa en profundidad.
     if let Some(candidate) = &mut clean.anomaly_candidate {

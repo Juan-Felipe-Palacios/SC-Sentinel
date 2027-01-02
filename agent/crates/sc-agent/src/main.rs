@@ -1353,6 +1353,10 @@ pub(crate) async fn run_agent(args: Args) -> i32 {
         None
     };
     status_shared.set_oui_loaded(oui_table.is_some(), None);
+    // Última foto de la caché compartida entre la tarea de descubrimiento y el
+    // spooler que arma la ventana (bloque `devices`, tarea 2.6).
+    let discovery_records: Arc<std::sync::Mutex<Vec<sc_agent::discovery::DeviceRecord>>> =
+        Arc::new(std::sync::Mutex::new(Vec::new()));
     if discovery_enabled {
         if let (Some(disc), Some(key)) = (discovery_rx, discovery_key.clone()) {
             let mut rx = disc.rx;
@@ -1375,6 +1379,7 @@ pub(crate) async fn run_agent(args: Args) -> i32 {
             let task_device = device.id.clone();
             let max_devices = config.discovery.max_devices;
             let mut shutdown_disc = shutdown_rx.clone();
+            let task_records = discovery_records.clone();
             tokio::spawn(async move {
                 let mut cache = DeviceCache::new(max_devices, DEVICE_TTL_SECS);
                 let mut ticker = tokio::time::interval(Duration::from_secs(30));
@@ -1403,6 +1408,9 @@ pub(crate) async fn run_agent(args: Args) -> i32 {
                                         }
                                     }
                                     task_status.set_devices_seen(cache.len() as u64);
+                                    if let Ok(mut guard) = task_records.lock() {
+                                        *guard = cache.records();
+                                    }
                                 }
                             }
                             None => break,
@@ -1411,6 +1419,9 @@ pub(crate) async fn run_agent(args: Args) -> i32 {
                             let now = chrono::Utc::now().timestamp();
                             cache.expire(now);
                             task_status.set_devices_seen(cache.len() as u64);
+                            if let Ok(mut guard) = task_records.lock() {
+                                *guard = cache.records();
+                            }
                             if let Some(store) = &store {
                                 if let Ok(guard) = store.lock() {
                                     let _ = guard.prune_older_than(now - DEVICE_TTL_SECS);
@@ -1456,7 +1467,13 @@ pub(crate) async fn run_agent(args: Args) -> i32 {
     let device_clone = device.clone();
     let status_windows = status_shared.clone();
     let ml_store_spooler = ml_store.clone();
+    let discovery_records_spooler = discovery_records.clone();
+    let discovery_mode_spooler = config.discovery.mode.clone();
+    let discovery_max_devices = config.discovery.max_devices;
+    let anonymize_hosts = config.privacy.anonymize_hosts;
     let spooler_handle = tokio::spawn(async move {
+        let mut last_reported_devices: std::collections::HashMap<String, i64> =
+            std::collections::HashMap::new();
         let mut anomaly_tracker = anomaly::AnomalyTracker::new();
         let mut ot_detector = ot_detector;
         let mut detector_config = detector_config;
@@ -1543,6 +1560,26 @@ pub(crate) async fn run_agent(args: Args) -> i32 {
                     "alertas deterministas generadas"
                 );
             }
+            // Inventario LAN (tarea 2.6): bloque delta/coalescido y señal
+            // `health.devices_seen`; nunca se guarda en snapshot_json en la web.
+            if discovery_enabled {
+                let records = discovery_records_spooler
+                    .lock()
+                    .map(|guard| guard.clone())
+                    .unwrap_or_default();
+                snapshot.health.devices_seen = Some(records.len() as u64);
+                snapshot.health.discovery_mode = Some(discovery_mode_spooler.clone());
+                snapshot.health.discovery_capable = Some(true);
+                snapshot.health.inventory_schema_version = Some(1);
+                if let Some(block) = sc_agent::discovery::build_device_block(
+                    &records,
+                    &mut last_reported_devices,
+                    discovery_max_devices,
+                    anonymize_hosts,
+                ) {
+                    snapshot.devices = Some(block);
+                }
+            }
             let now = chrono::Utc::now();
             // Historial para `/status`: se registra al construir la ventana y no
             // al enviarla, porque un 2xx borra la fila del spool (ADR-0008) y la
@@ -1571,7 +1608,8 @@ pub(crate) async fn run_agent(args: Args) -> i32 {
                 && snapshot.top_ports.is_empty()
                 && snapshot.top_countries.is_empty()
                 && snapshot.top_asns.is_empty()
-                && snapshot.ot.is_none();
+                && snapshot.ot.is_none()
+                && snapshot.devices.is_none();
             if should_skip_window(no_traffic, detected.alerts.len()) {
                 tracing::debug!(
                     event = "empty_window_skipped",

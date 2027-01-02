@@ -118,6 +118,10 @@ impl HealthRegistry {
             ot_protocols: None,
             ot_events_count: None,
             blacklist_entries: Some(self.blacklist_entries.load(Ordering::Relaxed)),
+            devices_seen: None,
+            discovery_mode: None,
+            discovery_capable: None,
+            inventory_schema_version: None,
             last_error: self.last_error.lock().unwrap().clone(),
         }
     }

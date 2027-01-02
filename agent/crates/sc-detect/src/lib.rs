@@ -551,6 +551,10 @@ mod tests {
             ot_protocols: None,
             ot_events_count: None,
             blacklist_entries: None,
+            devices_seen: None,
+            discovery_mode: None,
+            discovery_capable: None,
+            inventory_schema_version: None,
             last_error: None,
         }
     }
@@ -929,6 +933,7 @@ mod tests {
             health: health(),
             totals: None,
             ot: None,
+            devices: None,
             anomaly_candidate: None,
         };
 
