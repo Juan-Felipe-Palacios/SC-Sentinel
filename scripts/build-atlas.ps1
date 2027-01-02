@@ -52,6 +52,21 @@ Get-ChildItem $docs -Recurse -Filter *.md -File |
   Sort-Object FullName |
   ForEach-Object { $elegidos.Add($_.FullName) }
 
+# Solo documentos versionados (git ls-files): un .md local sin versionar no
+# debe entrar al atlas porque la CI lo genera sobre el arbol del commit.
+$versionados = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+$tracked = & git -C $root ls-files -- 'docs'
+if ($LASTEXITCODE -ne 0) { throw 'git ls-files fallo al listar docs/' }
+foreach ($rel in $tracked) {
+  $full = [System.IO.Path]::GetFullPath((Join-Path $root $rel))
+  [void]$versionados.Add($full)
+}
+$excluidos = $elegidos | Where-Object { -not $versionados.Contains($_) }
+if ($excluidos.Count -gt 0) {
+  Write-Host ("Docs sin versionar excluidos: {0}" -f $excluidos.Count)
+}
+$elegidos = [System.Collections.Generic.List[string]]($elegidos | Where-Object { $versionados.Contains($_) })
+
 if ($elegidos.Count -eq 0) { throw 'No se encontraron .md en docs/' }
 Write-Host ("Docs incluidos: {0}" -f $elegidos.Count)
 
