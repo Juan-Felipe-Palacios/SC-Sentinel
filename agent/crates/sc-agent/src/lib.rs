@@ -3,4 +3,5 @@
 
 pub mod anomaly;
 pub mod baseline;
+pub mod discovery;
 pub mod update;

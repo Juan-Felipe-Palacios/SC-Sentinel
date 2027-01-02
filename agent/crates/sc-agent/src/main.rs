@@ -1,10 +1,14 @@
 //! sc-sentinel-agent — daemon headless SCNet.
 
 use clap::Parser;
+use sc_agent::discovery::{
+    fetch_oui_to_cache, load_oui_cache, observe_frame, DeviceCache, DiscoveryStore, OuiFetch,
+    DEVICE_TTL_SECS,
+};
 use sc_agent::{anomaly, baseline, update};
 use sc_aggregate::{AggregatedWindow, AggregatorConfig, CaptureCounters, WindowAggregator};
 use sc_capture::{
-    list_interfaces, local_ips_for_interface, run_live_with_updates, run_offline,
+    list_interfaces, local_ips_for_interface, run_live_with_discovery, run_offline_with_discovery,
     start_local_ip_monitor, CaptureChannel, CaptureChannelPair, FlowProducer, LocalIpMonitor,
     LocalIpSet,
 };
@@ -50,6 +54,8 @@ const FEED_BLACKLIST_ERROR_PREFIX: &str = "blacklist refresh:";
 /// de 60 req/min permite recuperar ~600 ventanas por ciclo sin bloquear el
 /// loop indefinidamente cuando el backend sigue pidiendo backoff.
 const SYNC_DRAIN_BUDGET: Duration = Duration::from_secs(600);
+/// Registro OUI MA-L del IEEE (ADR-0042: descarga en runtime, nunca empaquetado).
+const DISCOVERY_OUI_URL: &str = "https://standards-oui.ieee.org/oui/oui.csv";
 
 /// Traduce la fase del auto-update al estado breve que expone `/status`.
 fn publish_update_phase(shared: &StatusShared, phase: &update::UpdatePhase) {
@@ -987,7 +993,37 @@ pub(crate) async fn run_agent(args: Args) -> i32 {
     // sin captura live queda en `None`.
     let mut _local_ip_monitor: Option<LocalIpMonitor> = None;
 
-    let capture = if args.no_capture {
+    // Descubrimiento pasivo (v0.2.0, tarea 2.3): opt-in, requiere interfaces
+    // explícitas y clave HMAC propia. Cualquier fallo lo deja deshabilitado con
+    // motivo en /status; nunca usa «todas» ni una clave de otro dominio.
+    let mut discovery_degraded: Option<String> = None;
+    let mut discovery_key: Option<Vec<u8>> = None;
+    let discovery_enabled = if config.discovery.enabled {
+        match config.validate_discovery() {
+            Err(error) => {
+                discovery_degraded = Some(error.to_string());
+                false
+            }
+            Ok(()) if config.discovery.interfaces.is_empty() => {
+                discovery_degraded = Some("discovery: interfaces vacío; deshabilitado".to_string());
+                false
+            }
+            Ok(()) => match config.resolve_discovery_hmac_key() {
+                Ok(resolved) => {
+                    discovery_key = Some(resolved.key);
+                    true
+                }
+                Err(error) => {
+                    discovery_degraded = Some(error.to_string());
+                    false
+                }
+            },
+        }
+    } else {
+        false
+    };
+
+    let mut capture = if args.no_capture {
         // Solo colector (M4): sin captura live ni offline; el pipeline sigue
         // idéntico pero el canal de captura no recibe nada. Así el colector
         // UDP es la única fuente (política de fuente exclusiva).
@@ -1005,7 +1041,12 @@ pub(crate) async fn run_agent(args: Args) -> i32 {
             );
             return 2;
         };
-        match run_offline(fixture, LocalIpSet::default(), ot_hmac_key_bytes.clone()) {
+        match run_offline_with_discovery(
+            fixture,
+            LocalIpSet::default(),
+            ot_hmac_key_bytes.clone(),
+            discovery_enabled,
+        ) {
             Ok(capture) => capture,
             Err(error) => {
                 tracing::error!(event = "offline_load_failed", %error, "no se pudo abrir el fixture pcap");
@@ -1063,12 +1104,13 @@ pub(crate) async fn run_agent(args: Args) -> i32 {
                     ),
                 }
 
-                match run_live_with_updates(
+                match run_live_with_discovery(
                     iface,
                     initial,
                     ip_rx,
                     ip_dirty,
                     ot_hmac_key_bytes.clone(),
+                    discovery_enabled,
                 ) {
                     Ok(capture) => capture,
                     Err(error) => {
@@ -1085,6 +1127,8 @@ pub(crate) async fn run_agent(args: Args) -> i32 {
             }
         }
     };
+
+    let discovery_rx = capture.discovery.take();
 
     // §9: el aggregator publica los contadores crudos de captura en cada snapshot
     // (sin esperar un tick periódico, que dejaba el primer health en 0).
@@ -1294,6 +1338,117 @@ pub(crate) async fn run_agent(args: Args) -> i32 {
     // Canal de apagado: se crea aquí para que el spooler y el refresco lo observen.
     let (shutdown_tx, shutdown_rx) = watch::channel(false);
     let spooler_shutdown = shutdown_rx.clone();
+
+    // Descubrimiento pasivo (tarea 2.3): estado en /status y tarea que consume
+    // el canal de captura 2.1. Sin interfaces o sin clave queda deshabilitado y
+    // el motivo se publica en /status.
+    status_shared.set_discovery_mode(discovery_enabled.then_some(config.discovery.mode.as_str()));
+    if discovery_enabled {
+        status_shared.set_discovery_listeners(config.discovery.interfaces.clone());
+    }
+    status_shared.set_discovery_degraded(discovery_degraded.as_deref());
+    let oui_table = if discovery_enabled {
+        load_oui_cache(&config.discovery.oui_cache).map(Arc::new)
+    } else {
+        None
+    };
+    status_shared.set_oui_loaded(oui_table.is_some(), None);
+    if discovery_enabled {
+        if let (Some(disc), Some(key)) = (discovery_rx, discovery_key.clone()) {
+            let mut rx = disc.rx;
+            let store = match DiscoveryStore::open(&config.discovery.local_db) {
+                Ok(store) => Some(Arc::new(std::sync::Mutex::new(store))),
+                Err(error) => {
+                    tracing::warn!(
+                        event = "discovery_store_failed",
+                        %error,
+                        "almacén local de descubrimiento no disponible"
+                    );
+                    status_shared.set_discovery_degraded(Some(
+                        "almacén local de descubrimiento no disponible",
+                    ));
+                    None
+                }
+            };
+            let task_status = status_shared.clone();
+            let task_oui = oui_table.clone();
+            let task_device = device.id.clone();
+            let max_devices = config.discovery.max_devices;
+            let mut shutdown_disc = shutdown_rx.clone();
+            tokio::spawn(async move {
+                let mut cache = DeviceCache::new(max_devices, DEVICE_TTL_SECS);
+                let mut ticker = tokio::time::interval(Duration::from_secs(30));
+                loop {
+                    tokio::select! {
+                        maybe = rx.recv() => match maybe {
+                            Some(frame) => {
+                                let now = chrono::Utc::now().timestamp();
+                                if let Some(record) = observe_frame(
+                                    &mut cache,
+                                    &frame,
+                                    &key,
+                                    &task_device,
+                                    task_oui.as_deref(),
+                                    now,
+                                ) {
+                                    if let Some(store) = &store {
+                                        if let Ok(guard) = store.lock() {
+                                            if let Err(error) = guard.upsert(&record) {
+                                                tracing::warn!(
+                                                    event = "discovery_upsert_failed",
+                                                    %error,
+                                                    "no se pudo persistir el dispositivo"
+                                                );
+                                            }
+                                        }
+                                    }
+                                    task_status.set_devices_seen(cache.len() as u64);
+                                }
+                            }
+                            None => break,
+                        },
+                        _ = ticker.tick() => {
+                            let now = chrono::Utc::now().timestamp();
+                            cache.expire(now);
+                            task_status.set_devices_seen(cache.len() as u64);
+                            if let Some(store) = &store {
+                                if let Ok(guard) = store.lock() {
+                                    let _ = guard.prune_older_than(now - DEVICE_TTL_SECS);
+                                }
+                            }
+                        }
+                        _ = shutdown_disc.changed() => break,
+                    }
+                }
+            });
+        }
+        // Registro OUI: si no hay caché local válida se intenta una descarga
+        // puntual con techo de bytes y escritura atómica (ADR-0042).
+        if oui_table.is_none() {
+            let path = config.discovery.oui_cache.clone();
+            let status_oui = status_shared.clone();
+            tokio::spawn(async move {
+                match fetch_oui_to_cache(DISCOVERY_OUI_URL, &path, None).await {
+                    Ok(OuiFetch::Updated {
+                        emitted_at,
+                        entries,
+                    }) => {
+                        status_oui.set_oui_loaded(true, Some(&emitted_at));
+                        tracing::info!(event = "oui_loaded", entries, "registro OUI cargado");
+                    }
+                    Ok(OuiFetch::NotModified) => {}
+                    Err(error) => {
+                        status_oui.set_oui_loaded(false, None);
+                        tracing::warn!(
+                            event = "oui_fetch_failed",
+                            %error,
+                            "sin datos de fabricante"
+                        );
+                    }
+                }
+            });
+        }
+    }
     let spooler_health = health.clone();
 
     // Process snapshots

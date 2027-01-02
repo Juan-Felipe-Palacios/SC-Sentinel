@@ -167,6 +167,24 @@ pub struct AgentStatus {
     /// Detalle legible del último estado de actualización (sin secretos).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub update_message: Option<String>,
+    /// Modo de descubrimiento vigente (`passive`/`active`), si está activo.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub discovery_mode: Option<String>,
+    /// Dispositivos distintos observados (derivado; nunca MAC, IP ni hostname).
+    #[serde(default)]
+    pub devices_seen: u64,
+    /// Registro OUI cargado y parseado.
+    #[serde(default)]
+    pub oui_loaded: bool,
+    /// Hora UTC de la última carga/descarga válida del registro OUI.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub oui_fetched_at: Option<String>,
+    /// Fuentes/tapas de escucha del descubrimiento (solo interfaces configuradas).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub listeners: Vec<String>,
+    /// Motivo de degradación del descubrimiento, si lo hay (sin datos de clase C).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub degraded: Option<String>,
 }
 
 /// Estado breve del ciclo de actualización, publicado en `/status`.
@@ -221,6 +239,12 @@ pub struct StatusShared {
     update_notify: Notify,
     /// Último estado del ciclo de actualización, para `/status`.
     update_status: Mutex<UpdateStatus>,
+    discovery_mode: Mutex<Option<String>>,
+    devices_seen: AtomicU64,
+    oui_loaded: AtomicBool,
+    oui_fetched_at: Mutex<Option<String>>,
+    listeners: Mutex<Vec<String>>,
+    degraded: Mutex<Option<String>>,
 }
 
 impl StatusShared {
@@ -244,6 +268,12 @@ impl StatusShared {
                 version: None,
                 message: None,
             }),
+            discovery_mode: Mutex::new(None),
+            devices_seen: AtomicU64::new(0),
+            oui_loaded: AtomicBool::new(false),
+            oui_fetched_at: Mutex::new(None),
+            listeners: Mutex::new(Vec::new()),
+            degraded: Mutex::new(None),
         })
     }
 
@@ -323,6 +353,24 @@ impl StatusShared {
                 .lock()
                 .ok()
                 .and_then(|guard| guard.message.clone()),
+            discovery_mode: self
+                .discovery_mode
+                .lock()
+                .ok()
+                .and_then(|guard| guard.clone()),
+            devices_seen: self.devices_seen.load(Ordering::Relaxed),
+            oui_loaded: self.oui_loaded.load(Ordering::Relaxed),
+            oui_fetched_at: self
+                .oui_fetched_at
+                .lock()
+                .ok()
+                .and_then(|guard| guard.clone()),
+            listeners: self
+                .listeners
+                .lock()
+                .map(|guard| guard.clone())
+                .unwrap_or_default(),
+            degraded: self.degraded.lock().ok().and_then(|guard| guard.clone()),
         }
     }
 
@@ -388,6 +436,40 @@ impl StatusShared {
     /// Espera el próximo disparo manual de actualización.
     pub async fn wait_update_request(&self) {
         self.update_notify.notified().await;
+    }
+
+    /// Publica el modo de descubrimiento vigente.
+    pub fn set_discovery_mode(&self, mode: Option<&str>) {
+        if let Ok(mut slot) = self.discovery_mode.lock() {
+            *slot = mode.map(str::to_string);
+        }
+    }
+
+    /// Publica el conteo de dispositivos descubiertos (solo un número).
+    pub fn set_devices_seen(&self, count: u64) {
+        self.devices_seen.store(count, Ordering::Relaxed);
+    }
+
+    /// Publica si el registro OUI está cargado y cuándo se obtuvo.
+    pub fn set_oui_loaded(&self, loaded: bool, fetched_at: Option<&str>) {
+        self.oui_loaded.store(loaded, Ordering::Relaxed);
+        if let Ok(mut slot) = self.oui_fetched_at.lock() {
+            *slot = fetched_at.map(str::to_string);
+        }
+    }
+
+    /// Publica las interfaces donde el descubrimiento observa tráfico.
+    pub fn set_discovery_listeners(&self, listeners: Vec<String>) {
+        if let Ok(mut slot) = self.listeners.lock() {
+            *slot = listeners;
+        }
+    }
+
+    /// Publica el motivo de degradación del descubrimiento (sin clase C).
+    pub fn set_discovery_degraded(&self, reason: Option<&str>) {
+        if let Ok(mut slot) = self.degraded.lock() {
+            *slot = reason.map(str::to_string);
+        }
     }
 
     /// Publica el estado breve del ciclo de actualización en `/status`.

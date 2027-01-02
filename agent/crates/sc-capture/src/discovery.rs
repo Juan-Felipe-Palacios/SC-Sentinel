@@ -31,6 +31,8 @@ pub struct DiscoveryFrame {
     pub src_mac: [u8; 6],
     /// EtherType de la trama (0x0806 ARP, 0x0800 IPv4).
     pub ethertype: u16,
+    /// IP origen IPv4, si es IPv4.
+    pub src_ip: Option<[u8; 4]>,
     /// TTL IPv4 (`packet[ip_start+8]`), si es IPv4.
     pub ttl: Option<u8>,
     /// Ventana TCP recibida, si es TCP.
@@ -65,6 +67,7 @@ pub fn observe_discovery(packet: &[u8], ts: i64) -> Option<DiscoveryFrame> {
                 ts,
                 src_mac,
                 ethertype,
+                src_ip: None,
                 ttl: None,
                 tcp_window: None,
                 udp_port: None,
@@ -97,11 +100,13 @@ fn observe_ipv4(packet: &[u8], ts: i64, src_mac: [u8; 6]) -> Option<DiscoveryFra
     let datagram_end = total_length.max(ihl).min(ip.len());
     let ttl = ip[8];
     let protocol = ip[9];
+    let src_ip = [ip[12], ip[13], ip[14], ip[15]];
 
     let mut frame = DiscoveryFrame {
         ts,
         src_mac,
         ethertype: 0x0800,
+        src_ip: Some(src_ip),
         ttl: Some(ttl),
         tcp_window: None,
         udp_port: None,
@@ -309,6 +314,7 @@ mod tests {
             ts: 0,
             src_mac: [0; 6],
             ethertype: 0x0806,
+            src_ip: None,
             ttl: None,
             tcp_window: None,
             udp_port: None,
