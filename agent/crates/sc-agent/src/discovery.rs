@@ -28,7 +28,7 @@ pub const MAX_SOURCES_PER_DEVICE: usize = 8;
 pub const MAX_OUI_BYTES: usize = 8 * 1024 * 1024;
 
 /// Identidad y atributos de un dispositivo observado.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct DeviceRecord {
     pub device_key: String,
     pub ip: Option<String>,

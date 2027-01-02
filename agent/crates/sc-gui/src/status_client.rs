@@ -116,6 +116,19 @@ pub struct StatusSnapshot {
     pub update_version: Option<String>,
     #[serde(default)]
     pub update_message: Option<String>,
+    /// Modo de descubrimiento vigente; `None` con un agente anterior.
+    #[serde(default)]
+    pub discovery_mode: Option<String>,
+    #[serde(default)]
+    pub devices_seen: u64,
+    #[serde(default)]
+    pub oui_loaded: bool,
+    #[serde(default)]
+    pub oui_fetched_at: Option<String>,
+    #[serde(default)]
+    pub listeners: Vec<String>,
+    #[serde(default)]
+    pub degraded: Option<String>,
 }
 
 /// Contadores de una ventana tal como los publica `/status`. Solo conteos.
