@@ -7,7 +7,7 @@
 > Fecha de redacción de esta versión: 2026-11-15. Los límites de proveedores se
 > verificaron en las URLs indicadas en §7.
 >
-> **Actualización 2027-01-02:** se agrega §1.2 (programa v0.2.0: DESC-5 y O-1 a O-5, descubrimiento de dispositivos).
+> **Actualización 2027-01-02:** se agrega §1.2 (programa v0.2.0: DESC-5 y O-1 a O-5, descubrimiento de dispositivos). **Tarea 0.3 (2027-01-02):** se registra el umbral preliminar 0.3 y el estado del umbral definitivo (pendiente de datos reales).
 >
 > **Actualización 2026-12-16:** se agrega PD-17 (Opción A para PD-16 y aprobación del presupuesto de Neon).
 >
@@ -95,6 +95,14 @@ decisiones **no autoriza** tareas N2, N3 ni N4 (AGENTS.md §3.2).
 Las recomendaciones de O-1 a O-5 se aceptaron en bloque el 2027-01-02 y se
 ratificaron con fecha en este documento. Las decisiones DESC-1 a DESC-4 y DESC-6
 a DESC-8 ya estaban cerradas el 2027-01-01/02 y están en el plan §11.1.
+
+#### 1.2.1 Umbral de aceptación del clasificador (tarea 0.3, 2027-01-02)
+
+| Campo | Valor |
+|---|---|
+| Umbral preliminar | **0.3**, fijado el **2027-01-02** por el propietario. Aplica sobre el corpus sintético de 11 casos (Fase 0/1.5). El corpus sobreestima la precisión y no se publica como tasa de campo. |
+| Medición de referencia | Banco de `agent/crates/sc-discover/tests/bench.rs` (2027-01-02): precisión 1.00 en camera, desktop, laptop, printer, router y tv; `unknown` 0.00; 0 falsos positivos de tipo en 11 casos. |
+| Umbral definitivo | **Pendiente de datos reales.** Se fija con mediciones de campo antes de exponer el tipo de dispositivo en la UI. Hasta entonces, un tipo que no supera 0.3 no se expone en la UI. |
 
 ## 2. SYNC-30 — Sync cada 30 minutos
 
