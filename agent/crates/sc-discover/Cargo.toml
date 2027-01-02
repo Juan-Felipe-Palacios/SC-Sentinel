@@ -1,0 +1,14 @@
+[package]
+name = "sc-discover"
+description = "Decoders puros de descubrimiento de dispositivos LAN (mDNS, SSDP, WS-Discovery, NetBIOS, ARP)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license-file = "../../../LICENSE"
+authors.workspace = true
+
+# Sin dependencias: el parser no puede abrir un socket (ADR-0022, plan §3.1).
+[dependencies]
+
+[dev-dependencies]
+proptest = "1.5"

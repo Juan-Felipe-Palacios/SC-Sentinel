@@ -1,0 +1,13 @@
+[
+  {"file":"arp-reply.hex","decoder":"arp","expected_ip":"192.0.2.10","expected_mac":"02:1a:2b:3c:4d:5e","expected_hostname":null,"expected_model":null,"expected_device_type":"unknown","expected_os_family":null,"sources":"arp"},
+  {"file":"mdns-device-info.hex","decoder":"mdns","expected_ip":"192.0.2.10","expected_mac":null,"expected_hostname":"MacBook-Pro","expected_model":"MacBookPro15,1","expected_device_type":"laptop","expected_os_family":"macos","sources":"mdns"},
+  {"file":"mdns-printer.hex","decoder":"mdns","expected_ip":"192.0.2.31","expected_mac":null,"expected_hostname":"HP-LaserJet-1020","expected_model":"HP LaserJet 1020","expected_device_type":"printer","expected_os_family":"embedded","sources":"mdns"},
+  {"file":"ssdp-notify-igd.hex","decoder":"ssdp","expected_ip":"192.0.2.1","expected_mac":null,"expected_hostname":null,"expected_model":null,"expected_device_type":"router","expected_os_family":"embedded","sources":"ssdp"},
+  {"file":"ssdp-response-mediarenderer.hex","decoder":"ssdp","expected_ip":"192.0.2.40","expected_mac":null,"expected_hostname":null,"expected_model":null,"expected_device_type":"tv","expected_os_family":"linux","sources":"ssdp"},
+  {"file":"wsdd-hello-camera.hex","decoder":"wsdd","expected_ip":"192.0.2.30","expected_mac":null,"expected_hostname":null,"expected_model":null,"expected_device_type":"camera","expected_os_family":"embedded","sources":"wsdd"},
+  {"file":"wsdd-announce.hex","decoder":"wsdd","expected_ip":"192.0.2.21","expected_mac":null,"expected_hostname":null,"expected_model":null,"expected_device_type":"desktop","expected_os_family":"windows","sources":"wsdd"},
+  {"file":"netbios-name-status.hex","decoder":"netbios","expected_ip":"192.0.2.20","expected_mac":"02:1a:2b:3c:4d:5e","expected_hostname":"WORKSTATION","expected_model":null,"expected_device_type":"desktop","expected_os_family":"windows","sources":"netbios"},
+  {"file":"ipv4-ttl64-linux.hex","decoder":"ipv4","expected_ip":"192.0.2.10","expected_mac":null,"expected_hostname":null,"expected_model":null,"expected_device_type":"unknown","expected_os_family":"linux","sources":"ttl"},
+  {"file":"ipv4-ttl128-windows.hex","decoder":"ipv4","expected_ip":"192.0.2.20","expected_mac":null,"expected_hostname":null,"expected_model":null,"expected_device_type":"unknown","expected_os_family":"windows","sources":"ttl"},
+  {"file":"ipv4-ttl255-network.hex","decoder":"ipv4","expected_ip":"192.0.2.1","expected_mac":null,"expected_hostname":null,"expected_model":null,"expected_device_type":"router","expected_os_family":"network","sources":"ttl"}
+]

@@ -1,0 +1,15 @@
+# Invariante pasivo (AGENTS.md §10.1, ADR-0022, ADR-0041): sc-discover solo
+# analiza bytes ya capturados. Estos tipos y métodos no deben aparecer en el
+# crate base. El modo activo vive en sc-discover-active.
+
+disallowed-types = [
+    "std::net::TcpStream",
+    "std::net::UdpSocket",
+    "std::net::TcpListener",
+]
+
+disallowed-methods = [
+    "std::net::TcpStream::connect",
+    "std::net::UdpSocket::bind",
+    "std::net::TcpListener::bind",
+]
