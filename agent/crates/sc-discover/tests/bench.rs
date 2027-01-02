@@ -1,4 +1,5 @@
-//! Arnés de métricas del corpus sintético (Fase 0, tarea 0.2).
+//! Arnés de métricas del corpus sintético (Fase 0, tarea 0.2; detector
+//! conectado en la tarea 1.5).
 //!
 //! Ignorado por defecto; se corre a mano:
 //!
@@ -7,14 +8,15 @@
 //! ```
 //!
 //! Lee `tests/cases.json` y `tests/fixtures/*.hex` (tramas sintéticas escritas a
-//! mano, sin capturas reales). Mientras el detector no exista (Fase 1), la
-//! salida muestra «sin detector» y todas las métricas en 0. El corpus sintético
-//! propio **sobreestima** la precisión: el umbral definitivo se fija con datos
-//! reales (AGENTS.md §9.6).
+//! mano, sin capturas reales) y pasa cada trama por `classify_frame`. El corpus
+//! sintético propio **sobreestima** la precisión: el umbral definitivo se fija
+//! con datos reales (AGENTS.md §9.6).
 
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::PathBuf;
+
+use sc_discover::classify_frame;
 
 fn fixtures_dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests")
@@ -36,10 +38,16 @@ fn field(line: &str, key: &str) -> Option<String> {
     Some(rest[..end].trim().to_string())
 }
 
-/// Detector todavía vacío (Fase 1 lo reemplaza). Devuelve el tipo predicho y la
-/// familia de SO; `None` significa «sin detección».
-fn detect(_frame: &[u8]) -> (Option<String>, Option<String>) {
-    (None, None)
+/// Detector: `classify_frame` de `sc-discover`. Devuelve el tipo predicho y la
+/// familia de SO; `None` significa «sin detección» (tipo `Unknown` o sin SO).
+fn detect(frame: &[u8]) -> (Option<String>, Option<String>) {
+    let c = classify_frame(frame);
+    let ty = if c.device_type.as_str() == "unknown" {
+        None
+    } else {
+        Some(c.device_type.as_str().to_string())
+    };
+    (ty, c.os_family.map(|os| os.as_str().to_string()))
 }
 
 fn percentile(values: &[usize], p: f64) -> f64 {
@@ -103,9 +111,6 @@ fn corpus_precision() {
         percentile(&bytes_len, 0.5),
         percentile(&bytes_len, 1.0)
     );
-    if predicted == 0 {
-        println!("Detector: SIN DETECTOR (Fase 1 pendiente). Métricas en 0; no usar como tasa.");
-    }
     let mut types: BTreeMap<String, (usize, usize, usize)> = BTreeMap::new();
     for (t, n) in &true_pos {
         types.entry(t.clone()).or_default().0 = *n;
@@ -133,8 +138,17 @@ fn corpus_precision() {
     } else {
         os_hits as f64 / os_total as f64
     };
+    let fp_total: usize = false_pos.values().sum();
+    let fp_rate = if total == 0 {
+        0.0
+    } else {
+        fp_total as f64 / total as f64
+    };
     println!("\nSO: aciertos {os_hits}/{os_total} ({os_rate:.2})");
-    println!("Falsos positivos por dispositivo: 0 (sin predicciones).\n");
+    println!(
+        "Falsos positivos de tipo: {fp_total}/{total} ({fp_rate:.2}) · FN: {}\n",
+        false_neg.values().sum::<usize>()
+    );
 }
 
 fn hex_decode(s: &str) -> Vec<u8> {
