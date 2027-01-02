@@ -1,5 +1,6 @@
 // Copyright (c) 2026 Strategic Connex. Todos los derechos reservados.
 
+use crate::discovery::DiscoveryChannel;
 use crate::flow::FlowUpdate;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
@@ -48,6 +49,8 @@ pub struct CaptureChannel {
     pub packets_seen: Arc<AtomicU64>,
     /// Paquetes que el parser rechazó.
     pub parse_errors: Arc<AtomicU64>,
+    /// Canal de descubrimiento pasivo; `None` si no se habilitó.
+    pub discovery: Option<DiscoveryChannel>,
 }
 
 impl Default for CaptureChannel {
@@ -64,6 +67,7 @@ impl Default for CaptureChannel {
             sent,
             packets_seen,
             parse_errors,
+            discovery: None,
         }
     }
 }
@@ -97,6 +101,7 @@ impl CaptureChannelPair {
                 sent: sent.clone(),
                 packets_seen,
                 parse_errors,
+                discovery: None,
             },
             producer: FlowProducer { tx, drops, sent },
         }

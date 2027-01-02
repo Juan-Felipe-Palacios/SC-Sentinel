@@ -3,6 +3,8 @@
 use crate::channel::CaptureChannel;
 #[cfg(feature = "live")]
 use crate::channel::CaptureChannelPair;
+#[cfg(feature = "live")]
+use crate::discovery::{observe_discovery, DiscoveryChannelPair, DiscoveryProducer};
 use crate::flow::LocalIpSet;
 use crate::CaptureError;
 use std::sync::atomic::AtomicBool;
@@ -33,10 +35,25 @@ pub fn run_live(iface: &str, local: LocalIpSet) -> Result<CaptureChannel, Captur
 #[cfg(feature = "live")]
 pub fn run_live_with_updates(
     iface: &str,
+    local: LocalIpSet,
+    updates: Receiver<LocalIpSet>,
+    updates_dirty: Arc<AtomicBool>,
+    ot_hmac_key: Option<Vec<u8>>,
+) -> Result<CaptureChannel, CaptureError> {
+    run_live_with_discovery(iface, local, updates, updates_dirty, ot_hmac_key, false)
+}
+
+/// Igual que `run_live_with_updates`, con el gancho de descubrimiento
+/// activable (tarea 2.1). Con descubrimiento activo el filtro del kernel
+/// incluye ARP además de IPv4/IPv6.
+#[cfg(feature = "live")]
+pub fn run_live_with_discovery(
+    iface: &str,
     mut local: LocalIpSet,
     updates: Receiver<LocalIpSet>,
     updates_dirty: Arc<AtomicBool>,
     ot_hmac_key: Option<Vec<u8>>,
+    discovery_enabled: bool,
 ) -> Result<CaptureChannel, CaptureError> {
     use crate::parser::PacketParser;
     use std::sync::atomic::Ordering;
@@ -44,6 +61,14 @@ pub fn run_live_with_updates(
     use tokio::sync::mpsc::error::TrySendError;
 
     let pair = CaptureChannelPair::new();
+    let mut discovery_channel = None;
+    let discovery_producer: Option<DiscoveryProducer> = if discovery_enabled {
+        let dpair = DiscoveryChannelPair::new();
+        discovery_channel = Some(dpair.channel);
+        Some(dpair.producer)
+    } else {
+        None
+    };
     let rx = pair.channel.rx;
     let drops = pair.channel.drops.clone();
     let sent = pair.channel.sent.clone();
@@ -75,8 +100,14 @@ pub fn run_live_with_updates(
         .map_err(|e| CaptureError::OpenFailure(e.to_string()))?;
 
     // El parser solo entiende IPv4/IPv6; filtrar en el kernel ahorra ring y CPU.
+    // Con descubrimiento activo se necesita también ARP (tarea 2.1).
+    let bpf = if discovery_enabled {
+        "arp or ip or ip6"
+    } else {
+        "ip or ip6"
+    };
     capture
-        .filter("ip or ip6", true)
+        .filter(bpf, true)
         .map_err(|e| CaptureError::OpenFailure(e.to_string()))?;
 
     thread::spawn(move || {
@@ -112,6 +143,11 @@ pub fn run_live_with_updates(
                             thread_parse_errors.fetch_add(1, Ordering::Relaxed);
                         }
                     }
+                    if let Some(dp) = &discovery_producer {
+                        if let Some(frame) = observe_discovery(packet.data, ts) {
+                            dp.try_push(frame);
+                        }
+                    }
                 }
                 // Sin paquetes en la ventana del timeout: normal, seguimos.
                 Err(pcap::Error::TimeoutExpired) => {}
@@ -129,6 +165,7 @@ pub fn run_live_with_updates(
         sent,
         packets_seen,
         parse_errors,
+        discovery: discovery_channel,
     })
 }
 
@@ -147,6 +184,20 @@ pub fn run_live_with_updates(
     _updates: Receiver<LocalIpSet>,
     _updates_dirty: Arc<AtomicBool>,
     _ot_hmac_key: Option<Vec<u8>>,
+) -> Result<CaptureChannel, CaptureError> {
+    Err(CaptureError::Runtime(
+        "captura live no compilada: recompilar con --features live".to_string(),
+    ))
+}
+
+#[cfg(not(feature = "live"))]
+pub fn run_live_with_discovery(
+    _iface: &str,
+    _local: LocalIpSet,
+    _updates: Receiver<LocalIpSet>,
+    _updates_dirty: Arc<AtomicBool>,
+    _ot_hmac_key: Option<Vec<u8>>,
+    _discovery_enabled: bool,
 ) -> Result<CaptureChannel, CaptureError> {
     Err(CaptureError::Runtime(
         "captura live no compilada: recompilar con --features live".to_string(),
