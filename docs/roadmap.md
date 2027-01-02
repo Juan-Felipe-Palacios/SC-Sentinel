@@ -7,6 +7,8 @@
 > Fecha de redacción de esta versión: 2026-11-15. Los límites de proveedores se
 > verificaron en las URLs indicadas en §7.
 >
+> **Actualización 2027-01-02:** se agrega §1.2 (programa v0.2.0: DESC-5 y O-1 a O-5, descubrimiento de dispositivos).
+>
 > **Actualización 2026-12-16:** se agrega PD-17 (Opción A para PD-16 y aprobación del presupuesto de Neon).
 >
 > **Actualización 2026-11-30:** se agrega D8 (aprobación de la Fase 2 de instaladores: D14/B1/N6).
@@ -74,6 +76,25 @@ Los once ADR se crearon en la Fase 0 del plan de release v0.1.18 con el mapeo PD
 | [ADR-0036](../adr/0036-siem.md) | PD-11 (SIEM) |
 | [ADR-0037](../adr/0037-motor-de-alertas.md) | PD-12 (motor de alertas) |
 | [ADR-0038](../adr/0038-planes-ml-pdf.md) | PD-13, PD-14, PD-15 (planes, ML y PDF) |
+
+### 1.2 Decisiones del programa v0.2.0 (2027-01-02)
+
+Decisiones del propietario para el descubrimiento de dispositivos en la LAN
+(`docs/plans/plan-descubrimiento-dispositivos.md` v1.3). La aprobación de estas
+decisiones **no autoriza** tareas N2, N3 ni N4 (AGENTS.md §3.2).
+
+| ID | Decisión | Consecuencia directa |
+|---|---|---|
+| DESC-5 / versión | **Release objetivo `v0.2.0`.** El pedido inicial mencionó «v0.1.20»; el propietario confirmó `v0.2.0` (2027-01-02). | `v0.1.19` no se toca; `versioning.md` («features = minor») aplica. El plan usa `v0.2.0` en todas las tareas y en el release. |
+| O-1 | **Cifrado en reposo de MAC/modelo: opción (b), AES-GCM con clave fuera de la base** (recomendación del plan aceptada). Mínimo obligatorio: no exponer MAC ni modelo en logs ni en exportaciones por defecto. | Se aplica en ADR-0043, tareas 2.5 y 2.6. La clave de cifrado vive fuera de Neon y del repo (misma disciplina que la clave HMAC). |
+| O-2 | **`anonymize_hosts = true` anula IP, hostname, MAC y modelo con causa `anonymized`** (opción (a) recomendada). | Se aplica en ADR-0043 y en el saneamiento de nodo y nube (tareas 2.5 y 2.6). |
+| O-3 | **`device_key = HMAC(mac)` con clave propia del dominio**; sin MAC ni ARP se usa una derivación documentada de `(device_id, IP, instancia mDNS)` (opción (a) recomendada). | Se aplica en ADR-0043, tareas 2.1 y 2.6. La fórmula de fallback no se inventa en la implementación. |
+| O-4 | **MAC enmascarada por defecto; revelar y exportar solo con rol autorizado y auditoría** (opción (a) recomendada). | Se aplica en ADR-0043 y en `/devices` (tarea 3.1); sin exportación por defecto. |
+| O-5 | **Alcance activo v0.2.0: solo `SendARP` unicast.** NetBIOS solo pasivo capturado; M-SEARCH, WS-D `Probe`, consulta NetBIOS activa y `GET DESC.xml` pasan a backlog. (opción (a) recomendada). | Cierra el alcance de ADR-0041 y de la Fase 4. |
+
+Las recomendaciones de O-1 a O-5 se aceptaron en bloque el 2027-01-02 y se
+ratificaron con fecha en este documento. Las decisiones DESC-1 a DESC-4 y DESC-6
+a DESC-8 ya estaban cerradas el 2027-01-01/02 y están en el plan §11.1.
 
 ## 2. SYNC-30 — Sync cada 30 minutos
 
