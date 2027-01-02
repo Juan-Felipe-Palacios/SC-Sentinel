@@ -27,6 +27,7 @@ describe('lib/cleanup/retention', () => {
       alertRuleState: 90,
       anomalyCandidates: 30,
       baselineCommands: 30,
+      deviceInventory: 30,
     });
   });
 

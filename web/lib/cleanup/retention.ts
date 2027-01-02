@@ -29,6 +29,8 @@ import { readRetentionConfig } from '@/lib/config/retention';
  * - security_alert_state: 90 días sin actualizar (estado de episodio del webhook;
  *   una fila por tipo de evento, no crece con el tráfico).
  * - daily_trends: 90 días por `day` (serie diaria agregada de clase A/B, ADR-0032).
+ * - device_inventory: 30 días por `last_seen` (inventario LAN, ADR-0043 y
+ *   decisión DESC-3 del propietario 2027-01-02; sin excepción).
  *
  * `devices` y `settings` NUNCA se tocan (runbook: prohibido TRUNCATE sobre ellos).
  * `ot_assets` está FUERA de RETENTION_DAYS: poda propia según ADR-0021.
@@ -59,6 +61,7 @@ export const RETENTION_DAYS = {
   alertRuleState: 90,
   anomalyCandidates: 30,
   baselineCommands: 30,
+  deviceInventory: 30,
 } as const;
 
 export type RetentionTable = keyof typeof RETENTION_DAYS;
@@ -115,6 +118,7 @@ export async function runRetentionCleanup(now: Date = new Date()): Promise<Clean
     alertRuleState: retentionCutoff(effectiveDays.alertRuleState, now),
     anomalyCandidates: retentionCutoff(effectiveDays.anomalyCandidates, now),
     baselineCommands: retentionCutoff(effectiveDays.baselineCommands, now),
+    deviceInventory: retentionCutoff(effectiveDays.deviceInventory, now),
   };
 
   // 1. Alertas colgadas de ventanas más viejas que 30 días.
@@ -282,6 +286,13 @@ export async function runRetentionCleanup(now: Date = new Date()): Promise<Clean
     RETURNING id
   `);
 
+  // 8k. Inventario de dispositivos sin avistamiento en 30 días (ADR-0043, DESC-3).
+  const deviceInventoryResult = await db.execute(sql`
+    DELETE FROM device_inventory
+    WHERE last_seen < ${cutoffs.deviceInventory}
+    RETURNING id
+  `);
+
   // 9. Tamaño total de la DB para el umbral de 400 MB (spec §12.4). No crítico si falla.
   let databaseBytes: number | null = null;
   try {
@@ -317,6 +328,7 @@ export async function runRetentionCleanup(now: Date = new Date()): Promise<Clean
       alertRuleState: alertRuleStateResult.rows.length,
       anomalyCandidates: anomalyCandidatesResult.rows.length,
       baselineCommands: baselineCommandsResult.rows.length,
+      deviceInventory: deviceInventoryResult.rows.length,
     },
     keptWindowsDueToAlerts: Number(keptResult.rows[0]?.kept ?? 0),
     durationMs: Date.now() - started,
